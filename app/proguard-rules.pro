@@ -1,0 +1,6 @@
+-keep class com.stay.XposedEntry { *; }
+-keep class com.stay.ui.MainActivity { *; }
+-keepattributes *Annotation*, InnerClasses, Signature, EnclosingMethod
+-keep class org.luckypray.dexkit.** { *; }
+-dontwarn org.luckypray.dexkit.**
+-dontwarn de.robv.android.xposed.**

@@ -1,0 +1,178 @@
+package com.stay.hook
+
+import com.stay.core.Log2
+import com.stay.core.Prefs
+import com.stay.core.RecallStore
+import com.stay.dex.Symbols
+import de.robv.android.xposed.XC_MethodHook
+import de.robv.android.xposed.XposedBridge
+import java.lang.reflect.Field
+import java.util.Collections
+import java.util.WeakHashMap
+
+object ShanhaiHook {
+
+    private const val TYPE_KEY = ".sysmsg.\$type"
+    private const val NEW_MSG_ID_KEY = ".sysmsg.revokemsg.newmsgid"
+    private const val ROOT_TAG = "sysmsg"
+    private const val REVOKE_TAG = "revokemsg"
+
+    private val pendingSelfRecalls = Collections.synchronizedMap(WeakHashMap<Any, MessageInfo>())
+
+    fun install() {
+        installXmlParserHooks()
+        installRevokeSceneHooks()
+    }
+
+    private inline fun guard(what: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (t: Throwable) {
+            Log2.e("$what 异常（已忽略）", t)
+        }
+    }
+
+    private fun installXmlParserHooks() {
+        val parserClass = Symbols.xmlParserClass
+        if (parserClass == null) {
+            Log2.e("未解析到 XmlParser，防撤回不可用")
+            return
+        }
+        var count = 0
+        for (m in parserClass.declaredMethods) {
+            val types = m.parameterTypes
+            if (types.size >= 2 && types[0] == String::class.java && types[1] == String::class.java &&
+                Map::class.java.isAssignableFrom(m.returnType)
+            ) {
+                count += runCatching {
+                    XposedBridge.hookMethod(m, object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            guard("XmlParser") { onXmlParsed(param) }
+                        }
+                    })
+                    1
+                }.getOrElse {
+                    Log2.d { "hook ${m.name} 失败：${it.message}" }
+                    0
+                }
+            }
+        }
+        Log2.i("XmlParser hook：$count 处")
+    }
+
+    private fun onXmlParsed(param: XC_MethodHook.MethodHookParam) {
+        if (!Prefs.enabled()) return
+
+        val xml = param.args.getOrNull(0) as? String ?: return
+        val rootTag = param.args.getOrNull(1) as? String ?: return
+        if (rootTag != ROOT_TAG || !xml.contains(REVOKE_TAG)) return
+
+        @Suppress("UNCHECKED_CAST")
+        val result = param.result as? MutableMap<String, Any?> ?: return
+        if (result[TYPE_KEY] != REVOKE_TAG) return
+
+        val newMsgId = result[NEW_MSG_ID_KEY] as? String
+        val row = newMsgId?.let { Db.findMessage(it) }
+
+        if (row == null) {
+            if (!Db.ready()) {
+                Log2.w("命中撤回但数据库通道未建立，无法判断发送者（svrId=$newMsgId）")
+            } else {
+                Log2.w("命中撤回但查不到原消息（svrId=$newMsgId），DB 通道就绪但查询失败/无此行")
+            }
+            return
+        }
+
+        if (row.isSelfSender && !Prefs.recallOutgoing()) {
+            Log2.d { "自己撤回且未开启出站拦截，交回微信处理" }
+            return
+        }
+
+        result[TYPE_KEY] = null
+
+        if (RecallStore.record(row.talker, row.serverId)) {
+            Log2.i("已拦截撤回：talker=${row.talker} svrId=${row.serverId} self=${row.isSelfSender}")
+        }
+        ChatNotice.refresh(row.talker, row.serverId)
+    }
+
+    private fun installRevokeSceneHooks() {
+        val ctor = Symbols.revokeSceneCtor
+        val end = Symbols.revokeSceneEnd
+        if (ctor == null || end == null) {
+            Log2.w("未解析到撤回场景，出站撤回拦截不可用")
+            return
+        }
+
+        runCatching {
+            ctor.isAccessible = true
+            XposedBridge.hookMethod(ctor, object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    guard("撤回场景构造器") {
+                        val scene = param.thisObject ?: return@guard
+                        val msg = MessageInfo.find(param.args.getOrNull(0), 1) ?: return@guard
+                        pendingSelfRecalls[scene] = msg
+                    }
+                }
+            })
+        }.onFailure { Log2.w("hook 撤回场景构造器失败：${it.message}") }
+
+        runCatching {
+            XposedBridge.hookMethod(end, object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    guard("onGYNetEnd") { onRevokeSceneEnd(param) }
+                }
+            })
+        }.onFailure { Log2.w("hook onGYNetEnd 失败：${it.message}") }
+
+        Log2.i("撤回场景 hook 已安装")
+    }
+
+    private fun onRevokeSceneEnd(param: XC_MethodHook.MethodHookParam) {
+        if (!Prefs.enabled() || !Prefs.recallOutgoing()) return
+
+        val scene = param.thisObject ?: return
+        val msg = pendingSelfRecalls.remove(scene) ?: return
+
+        val errType = param.args.getOrNull(1) as? Int ?: return
+        val errCode = param.args.getOrNull(2) as? Int ?: return
+        if (errType != 0 || errCode != 0) {
+            Log2.d { "撤回场景失败（errType=$errType errCode=$errCode），交回微信" }
+            return
+        }
+        if (!msg.isSelfSender) return
+
+        val completed = runCatching {
+            val field = interfaceFieldOf(scene) { type ->
+                type.isInterface && type.declaredMethods.any { it.name == "onSceneEnd" }
+            } ?: return@runCatching false
+            field.isAccessible = true
+            val wrapper = field.get(scene) ?: return@runCatching false
+            val onSceneEnd = field.type.declaredMethods.firstOrNull {
+                it.name == "onSceneEnd" && it.parameterTypes.size == 4
+            } ?: return@runCatching false
+            onSceneEnd.isAccessible = true
+            onSceneEnd.invoke(wrapper, errType, errCode, param.args.getOrNull(3), scene)
+            true
+        }.onFailure { Log2.w("补全撤回场景失败：${it.message}") }.getOrDefault(false)
+
+        if (!completed) return
+
+        param.result = null
+        if (RecallStore.record(msg.talker, msg.serverId)) {
+            Log2.i("已保留自己撤回的消息：$msg")
+        }
+        ChatNotice.refresh(msg.talker, msg.serverId)
+    }
+
+    private fun interfaceFieldOf(obj: Any, predicate: (Class<*>) -> Boolean): Field? {
+        var c: Class<*>? = obj.javaClass
+        while (c != null && c != Any::class.java) {
+            for (f in c.declaredFields) {
+                if (predicate(f.type)) return f
+            }
+            c = c.superclass
+        }
+        return null
+    }
+}

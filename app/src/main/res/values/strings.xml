@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Stay</string>
+    <string name="xposed_description">Stay —— 微信增强模块：防撤回、对话分组与液态玻璃底栏。</string>
+
+    <string name="tab_home">首页</string>
+    <string name="tab_features">功能</string>
+    <string name="tab_about">关于</string>
+    <string name="action_restart_wechat">重启微信</string>
+    <string name="restarting_wechat">正在重启微信…</string>
+    <string name="restart_failed">重启失败，请确认已授予 Root 权限</string>
+
+    <string name="section_primary">常用</string>
+    <string name="section_more_settings">更多设置</string>
+    <string name="section_advanced">防撤回选项</string>
+    <string name="section_grouping">对话分组</string>
+    <string name="section_moments">朋友圈</string>
+    <string name="feature_moments_ads">朋友圈去广告</string>
+    <string name="feature_moments_original">上传原图</string>
+    <string name="feature_moments_fake_likes">伪集赞</string>
+    <string name="feature_moments_comments">朋友圈评论防撤回</string>
+    <string name="section_other">其他</string>
+    <string name="feature_biz_message_list">订阅号消息列表</string>
+    <string name="feature_voice_forward">语音转发</string>
+    <string name="section_friend_links">友情链接</string>
+    <string name="dialog_done">完成</string>
+
+    <string name="avatar_title">好友头像</string>
+    <string name="avatar_search">搜索好友</string>
+    <string name="avatar_clear">清除</string>
+    <string name="avatar_set">已设置</string>
+    <string name="avatar_no_contacts">未读取到好友，请先打开微信后重试</string>
+    <string name="avatar_retry">重试</string>
+    <string name="avatar_saved">已设置，重启微信后生效</string>
+    <string name="avatar_encode_failed">图片读取失败</string>
+
+    <string name="section_beautify">界面美化</string>
+    <string name="feature_liquid_glass">液态玻璃底栏</string>
+    <string name="status_active">已激活</string>
+    <string name="status_inactive">未激活</string>
+    <string name="status_active_summary">模块正在微信中运行</string>
+    <string name="status_inactive_summary">模块尚未在微信中生效</string>
+
+    <string name="label_wechat_version">微信版本</string>
+    <string name="label_activation_time">激活时间</string>
+    <string name="label_module_version">模块版本</string>
+    <string name="value_unknown">—</string>
+    <string name="value_not_installed">未安装</string>
+    <string name="value_read_failed">读取失败</string>
+
+    <string name="feature_recall_master">防撤回</string>
+    <string name="feature_moments">朋友圈防撤回</string>
+    <string name="feature_outgoing">自己撤回也保留</string>
+    <string name="feature_notice">撤回提示</string>
+    <string name="feature_grouping">对话分组</string>
+    <string name="feature_group_unread">显示分组未读</string>
+    <string name="feature_group_official">计入公众号未读</string>
+
+    <string name="link_miuix">Miuix</string>
+    <string name="link_miuix_summary">compose-miuix-ui/miuix</string>
+    <string name="link_coui">COUI-Kit</string>
+    <string name="link_coui_summary">ItosEO/COUI-Kit</string>
+
+    <string name="section_appearance">外观</string>
+    <string name="theme_title">主题</string>
+
+    <string name="log_title">日志</string>
+    <string name="log_summary">导出日志</string>
+    <string name="log_export">导出日志</string>
+    <string name="log_export_done">已导出到 %1$s</string>
+    <string name="log_export_failed">导出失败</string>
+
+    <string name="developer_name">QiuYe</string>
+    <string name="developer_role">开发者</string>
+</resources>
