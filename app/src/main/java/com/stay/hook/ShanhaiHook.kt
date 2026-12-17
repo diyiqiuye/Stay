@@ -4,8 +4,9 @@ import com.stay.core.Log2
 import com.stay.core.Prefs
 import com.stay.core.RecallStore
 import com.stay.dex.Symbols
-import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
+import com.stay.core.HookCallback
+import com.stay.core.HookParam
+import com.stay.core.Hooks
 import java.lang.reflect.Field
 import java.util.Collections
 import java.util.WeakHashMap
@@ -45,8 +46,8 @@ object ShanhaiHook {
                 Map::class.java.isAssignableFrom(m.returnType)
             ) {
                 count += runCatching {
-                    XposedBridge.hookMethod(m, object : XC_MethodHook() {
-                        override fun afterHookedMethod(param: MethodHookParam) {
+                    Hooks.hookMethod(m, object : HookCallback() {
+                        override fun afterHookedMethod(param: HookParam) {
                             guard("XmlParser") { onXmlParsed(param) }
                         }
                     })
@@ -60,7 +61,7 @@ object ShanhaiHook {
         Log2.i("XmlParser hook：$count 处")
     }
 
-    private fun onXmlParsed(param: XC_MethodHook.MethodHookParam) {
+    private fun onXmlParsed(param: HookParam) {
         if (!Prefs.enabled()) return
 
         val xml = param.args.getOrNull(0) as? String ?: return
@@ -106,8 +107,8 @@ object ShanhaiHook {
 
         runCatching {
             ctor.isAccessible = true
-            XposedBridge.hookMethod(ctor, object : XC_MethodHook() {
-                override fun beforeHookedMethod(param: MethodHookParam) {
+            Hooks.hookMethod(ctor, object : HookCallback() {
+                override fun beforeHookedMethod(param: HookParam) {
                     guard("撤回场景构造器") {
                         val scene = param.thisObject ?: return@guard
                         val msg = MessageInfo.find(param.args.getOrNull(0), 1) ?: return@guard
@@ -118,8 +119,8 @@ object ShanhaiHook {
         }.onFailure { Log2.w("hook 撤回场景构造器失败：${it.message}") }
 
         runCatching {
-            XposedBridge.hookMethod(end, object : XC_MethodHook() {
-                override fun beforeHookedMethod(param: MethodHookParam) {
+            Hooks.hookMethod(end, object : HookCallback() {
+                override fun beforeHookedMethod(param: HookParam) {
                     guard("onGYNetEnd") { onRevokeSceneEnd(param) }
                 }
             })
@@ -128,7 +129,7 @@ object ShanhaiHook {
         Log2.i("撤回场景 hook 已安装")
     }
 
-    private fun onRevokeSceneEnd(param: XC_MethodHook.MethodHookParam) {
+    private fun onRevokeSceneEnd(param: HookParam) {
         if (!Prefs.enabled() || !Prefs.recallOutgoing()) return
 
         val scene = param.thisObject ?: return

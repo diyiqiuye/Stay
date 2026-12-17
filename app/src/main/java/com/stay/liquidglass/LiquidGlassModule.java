@@ -3,19 +3,17 @@ package com.stay.liquidglass;
 import android.app.Activity;
 import android.app.Instrumentation;
 
+import com.stay.core.Hooks;
 import com.stay.core.Log2;
 
 import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
-import java.lang.reflect.Member;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XposedBridge;
+import io.github.libxposed.api.XposedInterface;
 
 public final class LiquidGlassModule {
 
@@ -40,24 +38,17 @@ public final class LiquidGlassModule {
         try {
             Method callOnResume = Instrumentation.class.getMethod(
                     "callActivityOnResume", Activity.class);
-            XposedBridge.hookMethod(callOnResume, new XC_MethodHook() {
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    try {
-                        Object arg0 = param.args.length > 0 ? param.args[0] : null;
-                        if (!(arg0 instanceof Activity)) {
-                            return;
-                        }
-                        Activity activity = (Activity) arg0;
-                        if (!HostApp.WECHAT.launcherActivity.equals(activity.getClass().getName())) {
-                            return;
-                        }
-                        GlassConfig.load(activity);
-                        LiquidGlassInstaller.scheduleInstall(activity);
-                    } catch (Throwable t) {
-                        logErr("resume hook error", t);
-                    }
+            hookAfter(callOnResume, chain -> {
+                Object arg0 = chain.getArg(0);
+                if (!(arg0 instanceof Activity)) {
+                    return;
                 }
+                Activity activity = (Activity) arg0;
+                if (!HostApp.WECHAT.launcherActivity.equals(activity.getClass().getName())) {
+                    return;
+                }
+                GlassConfig.load(activity);
+                LiquidGlassInstaller.scheduleInstall(activity);
             });
             log(android.util.Log.INFO, "hooked Instrumentation.callActivityOnResume");
         } catch (Throwable t) {
@@ -114,15 +105,14 @@ public final class LiquidGlassModule {
 
     static void hookAfter(Executable executable, AfterCallback fn) {
         try {
-            XposedBridge.hookMethod((Member) executable, new XC_MethodHook() {
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    try {
-                        fn.after(new Chain(param, false));
-                    } catch (Throwable t) {
-                        logErr("after-hook failed", t);
-                    }
+            Hooks.INSTANCE.getModule().hook(executable).intercept(chain -> {
+                Object result = chain.proceed();
+                try {
+                    fn.after(new Chain(chain, result));
+                } catch (Throwable t) {
+                    logErr("after-hook failed", t);
                 }
+                return result;
             });
         } catch (Throwable t) {
             logErr("hookAfter failed: " + executable, t);
@@ -131,17 +121,12 @@ public final class LiquidGlassModule {
 
     static void hookIntercept(Executable executable, InterceptCallback fn) {
         try {
-            XposedBridge.hookMethod((Member) executable, new XC_MethodHook() {
-                @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
-                    try {
-                        Object result = fn.intercept(new Chain(param, true));
-                        if (result != Chain.PROCEED) {
-                            param.setResult(result);
-                        }
-                    } catch (Throwable t) {
-                        logErr("intercept hook failed", t);
-                    }
+            Hooks.INSTANCE.getModule().hook(executable).intercept(chain -> {
+                try {
+                    return fn.intercept(new Chain(chain, null));
+                } catch (Throwable t) {
+                    logErr("intercept hook failed", t);
+                    return chain.proceed();
                 }
             });
         } catch (Throwable t) {
@@ -159,38 +144,32 @@ public final class LiquidGlassModule {
 
     static final class Chain {
 
-        static final Object PROCEED = new Object();
+        private final XposedInterface.Chain chain;
+        private final Object result;
 
-        private final XC_MethodHook.MethodHookParam param;
-        private final boolean before;
-
-        Chain(XC_MethodHook.MethodHookParam param, boolean before) {
-            this.param = param;
-            this.before = before;
+        Chain(XposedInterface.Chain chain, Object result) {
+            this.chain = chain;
+            this.result = result;
         }
 
         Object getThisObject() {
-            return param.thisObject;
+            return chain.getThisObject();
         }
 
         List<Object> getArgs() {
-            return new ArrayList<>(Arrays.asList(param.args));
+            return new ArrayList<>(chain.getArgs());
         }
 
         Object getArg(int index) {
-            return param.args[index];
+            return chain.getArg(index);
         }
 
-        void setArg(int index, Object value) {
-            param.args[index] = value;
-        }
-
-        Object proceed() {
-            return before ? PROCEED : null;
+        Object proceed() throws Throwable {
+            return chain.proceed();
         }
 
         Object getResult() {
-            return param.getResult();
+            return result;
         }
     }
 }

@@ -5,8 +5,9 @@ import android.content.ComponentName
 import android.content.Intent
 import com.stay.core.Log2
 import com.stay.core.Prefs
-import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
+import com.stay.core.HookCallback
+import com.stay.core.HookParam
+import com.stay.core.Hooks
 
 object BizMessageListHook {
 
@@ -23,8 +24,8 @@ object BizMessageListHook {
                 if (!m.name.startsWith("startActivity")) continue
                 if (m.parameterTypes.firstOrNull() != Intent::class.java) continue
                 count += runCatching {
-                    XposedBridge.hookMethod(m, object : XC_MethodHook() {
-                        override fun beforeHookedMethod(param: MethodHookParam) {
+                    Hooks.hookMethod(m, object : HookCallback() {
+                        override fun beforeHookedMethod(param: HookParam) {
                             if (!Prefs.bizMessageList()) return
                             val intent = param.args.getOrNull(0) as? Intent ?: return
                             val target = intent.component?.className ?: return
@@ -50,8 +51,8 @@ object BizMessageListHook {
                     m.parameterTypes[0] == android.os.Bundle::class.java
                 ) {
                     runCatching {
-                        XposedBridge.hookMethod(m, object : XC_MethodHook() {
-                            override fun afterHookedMethod(param: MethodHookParam) {
+                        Hooks.hookMethod(m, object : HookCallback() {
+                            override fun afterHookedMethod(param: HookParam) {
                                 if (!Prefs.bizMessageList()) return
                                 val activity = param.thisObject as? Activity ?: return
                                 runCatching {

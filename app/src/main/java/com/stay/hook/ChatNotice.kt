@@ -18,8 +18,9 @@ import com.stay.core.Prefs
 import com.stay.core.RecallStore
 import com.stay.core.Refl
 import com.stay.dex.Symbols
-import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
+import com.stay.core.HookCallback
+import com.stay.core.HookParam
+import com.stay.core.Hooks
 import java.text.SimpleDateFormat
 import java.util.Collections
 import java.util.Date
@@ -64,8 +65,8 @@ object ChatNotice {
     fun install() {
         Symbols.chatItemBind?.let { m ->
             runCatching {
-                XposedBridge.hookMethod(m, object : XC_MethodHook() {
-                    override fun afterHookedMethod(param: MethodHookParam) {
+                Hooks.hookMethod(m, object : HookCallback() {
+                    override fun afterHookedMethod(param: HookParam) {
                         guard("onBind") { onBind(param) }
                     }
                 })
@@ -75,8 +76,8 @@ object ChatNotice {
 
         Symbols.chatItemRecycled?.let { m ->
             runCatching {
-                XposedBridge.hookMethod(m, object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
+                Hooks.hookMethod(m, object : HookCallback() {
+                    override fun beforeHookedMethod(param: HookParam) {
                         guard("onRecycled") { onRecycled(param) }
                     }
                 })
@@ -99,7 +100,7 @@ object ChatNotice {
         }
     }
 
-    private fun onBind(param: XC_MethodHook.MethodHookParam) {
+    private fun onBind(param: HookParam) {
         val holder = param.args.getOrNull(0) ?: return
         val row = rowViewOf(holder) ?: return
         val msg = MessageInfo.find(param.args.getOrNull(1), 2) ?: return
@@ -113,7 +114,7 @@ object ChatNotice {
         }
     }
 
-    private fun onRecycled(param: XC_MethodHook.MethodHookParam) {
+    private fun onRecycled(param: HookParam) {
         val row = param.args.getOrNull(0) as? View ?: return
         bindings.remove(row)
         row.postOnAnimation { guard("recycle") { clearStyle(row) } }

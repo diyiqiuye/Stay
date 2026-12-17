@@ -3,8 +3,6 @@ package com.stay.core
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
-import de.robv.android.xposed.callbacks.XC_LoadPackage
-import java.io.File
 
 object Core {
 
@@ -12,7 +10,6 @@ object Core {
     const val MODULE_PACKAGE = "com.stay"
 
     const val PREFS_NAME = "anti_recall"
-
     const val MODULE_PREFS_NAME = "anti_recall_config"
 
     const val CUSTOM_AVATARS = "custom_avatars"
@@ -67,17 +64,5 @@ object Core {
             val code = if (android.os.Build.VERSION.SDK_INT >= 28) pi.longVersionCode else @Suppress("DEPRECATION") pi.versionCode.toLong()
             "${pi.versionName}($code)"
         }.getOrDefault("unknown").also { hostVersion = it }
-    }
-
-    fun markModuleActive(lpparam: XC_LoadPackage.LoadPackageParam) {
-        runCatching {
-            val dir = File(lpparam.appInfo.dataDir, "files")
-            dir.mkdirs()
-            val marker = File(dir, ACTIVATION_MARKER)
-            val recorded = marker.takeIf { it.isFile }?.readText()?.trim()?.toLongOrNull()
-            if (recorded == null) {
-                marker.writeText(System.currentTimeMillis().toString())
-            }
-        }
     }
 }

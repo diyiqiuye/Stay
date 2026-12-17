@@ -4,8 +4,9 @@ import android.app.Activity
 import android.content.Intent
 import com.stay.core.Log2
 import com.stay.core.Prefs
-import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
+import com.stay.core.HookCallback
+import com.stay.core.HookParam
+import com.stay.core.Hooks
 import java.lang.reflect.Method
 
 object MomentsEnhancements {
@@ -30,8 +31,8 @@ object MomentsEnhancements {
             if (ctor.parameterTypes.size == 1 && ctor.parameterTypes[0] == String::class.java) {
                 count += runCatching {
                     ctor.isAccessible = true
-                    XposedBridge.hookMethod(ctor, object : XC_MethodHook() {
-                        override fun beforeHookedMethod(param: MethodHookParam) {
+                    Hooks.hookMethod(ctor, object : HookCallback() {
+                        override fun beforeHookedMethod(param: HookParam) {
                             if (!Prefs.momentsAds()) return
                             Log2.d { "已过滤朋友圈广告" }
                             param.result = null
@@ -75,8 +76,8 @@ object MomentsEnhancements {
         }.getOrNull()
         if (setResult != null) {
             runCatching {
-                XposedBridge.hookMethod(setResult, object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
+                Hooks.hookMethod(setResult, object : HookCallback() {
+                    override fun beforeHookedMethod(param: HookParam) {
                         if (!Prefs.momentsOriginal()) return
                         val intent = param.args.getOrNull(1) as? Intent ?: return
                         if (intent.getIntExtra("query_source_type", -1) != 4) return
@@ -95,8 +96,8 @@ object MomentsEnhancements {
 
     private fun hookSend(method: Method): Int = runCatching {
         method.isAccessible = true
-        XposedBridge.hookMethod(method, object : XC_MethodHook() {
-            override fun beforeHookedMethod(param: MethodHookParam) {
+        Hooks.hookMethod(method, object : HookCallback() {
+            override fun beforeHookedMethod(param: HookParam) {
                 if (!Prefs.momentsOriginal()) return
                 val activity = param.thisObject as? Activity ?: return
                 if (activity.intent?.getIntExtra("query_source_type", -1) != 4) return

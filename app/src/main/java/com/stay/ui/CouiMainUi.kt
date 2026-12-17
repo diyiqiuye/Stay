@@ -13,9 +13,15 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,27 +32,25 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text as M3Text
 import androidx.compose.runtime.Composable
@@ -62,16 +66,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.itos.coui.button.Button as CouiButton
 import com.itos.coui.button.CouiButtonStyle
@@ -90,9 +95,12 @@ import com.itos.coui.layout.Divider
 import com.itos.coui.layout.Group
 import com.itos.coui.layout.Item
 import com.itos.coui.layout.Scaffold
+import com.itos.coui.layout.rememberCouiImeInsets
 import com.itos.coui.menu.rememberCouiWindowBackdrop
-import com.itos.coui.navigation.CouiNavigationItem
+import com.itos.coui.motion.couiScaleVisibility
+import com.itos.coui.motion.rememberCouiScaleVisibility
 import com.itos.coui.navigation.CouiNavigationBarDefaults
+import com.itos.coui.navigation.CouiNavigationItem
 import com.itos.coui.navigation.NavigationBar
 import com.itos.coui.scroll.rememberCouiOverscrollEffect
 import com.itos.coui.shape.CouiShape
@@ -103,17 +111,27 @@ import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text as CouiText
 import com.itos.coui.textfield.TextField as CouiTextField
 import com.itos.coui.theme.CouiTheme
-import com.itos.coui.theme.LocalCouiTextStyle
+import com.itos.coui.topappbar.CouiTopAppBarButtonDefaults
+import com.itos.coui.topappbar.CouiTopAppBarDefaults
 import com.itos.coui.topappbar.TopAppBar
 import com.itos.coui.topappbar.TopAppBarButton
 import com.stay.R
 import com.stay.core.Core
 import com.stay.core.Prefs
+import com.stay.core.UpdateCenter
+import com.stay.core.UpdateCheckResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.util.UUID
+
+private enum class CouiSubPage {
+    MAIN,
+    UPDATE_SETTINGS,
+    ABOUT_STAY,
+    UPDATE_HISTORY,
+}
 
 @Composable
 internal fun CouiModuleHome(
@@ -159,6 +177,23 @@ internal fun CouiModuleHome(
     val dark = CouiTheme.isDark
     val colors = CouiPageDefaults.themeColors(dark)
 
+    var subPage by remember { mutableStateOf(CouiSubPage.MAIN) }
+    BackHandler(enabled = subPage != CouiSubPage.MAIN) {
+        subPage = when (subPage) {
+            CouiSubPage.ABOUT_STAY -> CouiSubPage.UPDATE_SETTINGS
+            CouiSubPage.UPDATE_HISTORY -> CouiSubPage.ABOUT_STAY
+            else -> CouiSubPage.MAIN
+        }
+    }
+    BackHandler(enabled = subPage == CouiSubPage.MAIN && pagerState.currentPage != 0) {
+        scope.launch {
+            pagerState.animateScrollToPage(
+                page = 0,
+                animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+            )
+        }
+    }
+
     var restartTick by remember { mutableIntStateOf(0) }
     val restartRotation by animateFloatAsState(
         targetValue = restartTick * 360f,
@@ -176,88 +211,147 @@ internal fun CouiModuleHome(
         }
     }
 
-    CouiPagerBackHandler(pagerState) { switchTo(0) }
-
     val bottomRenderer = remember {
         if (Build.VERSION.SDK_INT >= 34) runCatching { CouiFloatingRenderer() }.getOrNull() else null
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = colors.background,
-        topBar = {
-            CouiTopBar(
-                pagerState = pagerState,
-                navigationItems = navigationItems,
-                restartRotation = restartRotation,
-                onRestart = {
-                    restartTick++
-                    onRestartWeChat()
+    AnimatedContent(
+        targetState = subPage,
+        transitionSpec = {
+            val forward = targetState.ordinal > initialState.ordinal
+            val direction = if (forward) 1 else -1
+            (slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { it * direction / 3 } +
+                fadeIn(tween(220))) togetherWith
+                (slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { -it * direction / 3 } +
+                    fadeOut(tween(180)))
+        },
+        label = "coui-page",
+    ) { page ->
+        when (page) {
+            CouiSubPage.UPDATE_SETTINGS -> CouiUpdateSettingsPage(
+                onBack = { subPage = CouiSubPage.MAIN },
+                onOpenAboutStay = { subPage = CouiSubPage.ABOUT_STAY },
+            )
+            CouiSubPage.ABOUT_STAY -> CouiAboutStayPage(
+                onBack = { subPage = CouiSubPage.UPDATE_SETTINGS },
+                onOpenHistory = { subPage = CouiSubPage.UPDATE_HISTORY },
+            )
+            CouiSubPage.UPDATE_HISTORY -> CouiUpdateHistoryPage(
+                onBack = { subPage = CouiSubPage.ABOUT_STAY },
+            )
+            CouiSubPage.MAIN -> Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = colors.background,
+                topBar = {
+                    CouiTopBar(
+                        title = navigationItems[pagerState.currentPage].title,
+                        restartRotation = restartRotation,
+                        onRestart = {
+                            restartTick++
+                            onRestartWeChat()
+                        },
+                    )
                 },
-            )
-        },
-        bottomBar = {
-            CouiBottomBar(
-                pagerState = pagerState,
-                navigationItems = navigationItems,
-                bottomRenderer = bottomRenderer,
-                onSelect = { index: Int -> switchTo(index) },
-            )
-        },
-    ) { padding ->
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxSize(),
-            verticalAlignment = Alignment.Top,
-
-            beyondViewportPageCount = navigationItems.size - 1,
-        ) { page ->
-            when (page) {
-                0 -> CouiHomePage(moduleStatus, padding)
-                1 -> CouiFeaturesPage(padding)
-                else -> CouiAboutPage(padding, uiStyle, onStyleSelected)
+                bottomBar = {
+                    CouiBottomBar(
+                        pagerState = pagerState,
+                        navigationItems = navigationItems,
+                        bottomRenderer = bottomRenderer,
+                        onSelect = { index: Int -> switchTo(index) },
+                    )
+                },
+            ) { padding ->
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.Top,
+                    beyondViewportPageCount = navigationItems.size - 1,
+                ) { pageIndex ->
+                    when (pageIndex) {
+                        0 -> CouiHomePage(
+                            status = moduleStatus,
+                            padding = padding,
+                            onOpenUpdateSettings = { subPage = CouiSubPage.UPDATE_SETTINGS },
+                        )
+                        1 -> CouiFeaturesPage(padding)
+                        else -> CouiAboutPage(
+                            padding = padding,
+                            uiStyle = uiStyle,
+                            onStyleSelected = onStyleSelected,
+                            onOpenUpdateSettings = { subPage = CouiSubPage.UPDATE_SETTINGS },
+                        )
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun CouiPagerBackHandler(
-    pagerState: androidx.compose.foundation.pager.PagerState,
-    onBack: () -> Unit,
-) {
-    BackHandler(enabled = pagerState.currentPage != 0, onBack = onBack)
-}
-
-@Composable
 private fun CouiTopBar(
-    pagerState: androidx.compose.foundation.pager.PagerState,
-    navigationItems: List<CouiNavigationItem>,
+    title: String,
     restartRotation: Float,
     onRestart: () -> Unit,
 ) {
-    val colors = CouiPageDefaults.themeColors()
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(colors.background)
-            .statusBarsPadding()
-            .height(52.dp)
-            .padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(modifier = Modifier.weight(1f)) {
-            BasicText(
-                text = navigationItems[pagerState.currentPage].title,
-                style = LocalCouiTextStyle.current,
+    val dark = CouiTheme.isDark
+    val colors = CouiPageDefaults.themeColors(dark)
+    TopAppBar(
+        title = {
+            M3Text(
+                text = title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        actions = {
+            CouiTopBarActionButton(
+                onClick = onRestart,
+                icon = CouiIcons.Filled.Transfer,
+                contentDescription = stringResource(R.string.action_restart_wechat),
+                modifier = Modifier.graphicsLayer { rotationZ = restartRotation },
+            )
+        },
+        dark = dark,
+        colors = CouiTopAppBarDefaults.colors(titleColor = colors.title, dark = dark),
+    )
+}
+
+@Composable
+private fun CouiTopBarActionButton(
+    onClick: () -> Unit,
+    icon: ImageVector,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+) {
+    val dark = CouiTheme.isDark
+    if (Build.VERSION.SDK_INT >= 34) {
+        TopAppBarButton(
+            onClick = onClick,
+            style = CouiTopAppBarButtonDefaults.style(dark),
+        ) {
+            Icon(
+                modifier = Modifier.size(24.dp).then(modifier),
+                imageVector = icon,
+                contentDescription = contentDescription,
             )
         }
-        CouiActionIconButton(
-            onClick = onRestart,
-            icon = CouiIcons.Filled.Transfer,
-            contentDescription = stringResource(R.string.action_restart_wechat),
-            modifier = Modifier.graphicsLayer { rotationZ = restartRotation },
-        )
+    } else {
+        val source = remember { MutableInteractionSource() }
+        Box(
+            modifier = Modifier
+                .padding(end = 8.dp)
+                .size(48.dp)
+                .clip(CouiShape(24.dp, 2f))
+                .couiButtonFeedback(dark, source, true)
+                .clickable(source, indication = null, role = Role.Button, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                modifier = Modifier.size(24.dp).then(modifier),
+                imageVector = icon,
+                contentDescription = contentDescription,
+            )
+        }
     }
 }
 
@@ -285,32 +379,6 @@ private fun CouiBottomBar(
             items = navigationItems,
             selectedIndex = selectedIndex,
             onSelect = onSelect,
-        )
-    }
-}
-
-@Composable
-private fun CouiActionIconButton(
-    onClick: () -> Unit,
-    icon: ImageVector,
-    contentDescription: String,
-    modifier: Modifier = Modifier,
-) {
-    val dark = CouiTheme.isDark
-    val source = remember { MutableInteractionSource() }
-    Box(
-        modifier = Modifier
-            .padding(end = 8.dp)
-            .size(40.dp)
-            .clip(CouiShape(20.dp, 2f))
-            .couiButtonFeedback(dark, source, true)
-            .clickable(source, indication = null, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            modifier = modifier.size(24.dp),
-            imageVector = icon,
-            contentDescription = contentDescription,
         )
     }
 }
@@ -377,9 +445,49 @@ private fun CouiPageList(
 }
 
 @Composable
-private fun CouiHomePage(status: ModuleStatus, padding: PaddingValues) {
+private fun CouiHomePage(
+    status: ModuleStatus,
+    padding: PaddingValues,
+    onOpenUpdateSettings: () -> Unit,
+) {
+    val dark = CouiTheme.isDark
     val colors = CouiPageDefaults.themeColors()
+    val pillVisible = UpdateCenter.hasUpdate
+    val pillMotion = rememberCouiScaleVisibility(pillVisible)
+    val pillSource = remember { MutableInteractionSource() }
     CouiPageList(padding) {
+        if (pillMotion.isPresent) {
+            item(key = "update-pill") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .couiScaleVisibility(pillMotion)
+                            .clip(CouiShape(20.dp, 2f))
+                            .background(colors.accent)
+                            .couiButtonFeedback(dark, pillSource, pillVisible, list = true)
+                            .clickable(
+                                pillSource,
+                                null,
+                                pillVisible,
+                                role = Role.Button,
+                                onClick = onOpenUpdateSettings,
+                            )
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CouiText(
+                            text = stringResource(R.string.update_new_version_pill),
+                            kind = CouiTextKind.ItemTitle,
+                            color = Color.White,
+                        )
+                    }
+                }
+            }
+        }
         item {
             Group {
                 Item(
@@ -690,15 +798,20 @@ private fun CouiSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    summary: String? = null,
+    enabled: Boolean = true,
+    loading: Boolean = false,
+    loadingDescription: String? = null,
 ) {
     val dark = CouiTheme.isDark
     val colors = CouiPageDefaults.themeColors(dark)
     val view = LocalView.current
     val source = remember { MutableInteractionSource() }
+    val interactive = enabled && !loading
     Item(
         modifier = modifier
-            .couiButtonFeedback(dark, source, true, list = true)
-            .toggleable(checked, source, null, true, Role.Switch) { target ->
+            .couiButtonFeedback(dark, source, interactive, list = true)
+            .toggleable(checked, source, null, interactive, Role.Switch) { target ->
                 view.performCouiHapticFeedback(CouiHapticFeedback.Switch)
                 onCheckedChange(target)
             },
@@ -707,20 +820,37 @@ private fun CouiSwitchRow(
                 modifier = Modifier.size(CouiPageDefaults.iconSize),
                 imageVector = icon,
                 contentDescription = null,
-                tint = colors.accent,
+                tint = if (enabled) colors.accent else colors.disabled,
             )
         },
         title = {
-            CouiText(text = title, kind = CouiTextKind.ItemTitle, color = colors.title)
+            CouiText(
+                text = title,
+                kind = CouiTextKind.ItemTitle,
+                color = if (enabled) colors.title else colors.disabled,
+            )
         },
+        summary = summary?.let {
+            {
+                CouiText(
+                    text = it,
+                    kind = CouiTextKind.ItemSummary,
+                    color = if (enabled) colors.summary else colors.disabled,
+                )
+            }
+        },
+        enabled = enabled,
         trailing = {
             Switch(
                 modifier = Modifier.padding(start = 16.dp),
                 checked = checked,
                 onCheckedChange = null,
                 dark = dark,
+                enabled = enabled,
                 interactionSource = source,
                 onDragCheckedChange = onCheckedChange,
+                loading = loading,
+                loadingDescription = loadingDescription,
             )
         },
     )
@@ -1005,8 +1135,8 @@ private fun CouiAboutPage(
     padding: PaddingValues,
     uiStyle: UiStyle,
     onStyleSelected: (UiStyle) -> Unit,
+    onOpenUpdateSettings: () -> Unit,
 ) {
-    val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
     val colors = CouiPageDefaults.themeColors()
     var showThemeDialog by remember { mutableStateOf(false) }
@@ -1044,19 +1174,32 @@ private fun CouiAboutPage(
             }
         }
         item {
-            Group(title = stringResource(R.string.section_friend_links)) {
-                CouiLinkItem(
-                    title = stringResource(R.string.link_miuix),
-                    summary = stringResource(R.string.link_miuix_summary),
-                    icon = CouiIcons.Outlined.LayoutSpliced,
-                    onClick = { uriHandler.openUri("https://github.com/compose-miuix-ui/miuix") },
-                )
-                Divider()
-                CouiLinkItem(
-                    title = stringResource(R.string.link_coui),
-                    summary = stringResource(R.string.link_coui_summary),
-                    icon = CouiIcons.Filled.Grid,
-                    onClick = { uriHandler.openUri("https://github.com/ItosEO/COUI-Kit") },
+            Group(title = stringResource(R.string.update_settings_title)) {
+                Item(
+                    icon = {
+                        Icon(
+                            modifier = Modifier.size(CouiPageDefaults.iconSize),
+                            imageVector = CouiIcons.Filled.SettingDetail,
+                            contentDescription = null,
+                            tint = colors.accent,
+                        )
+                    },
+                    title = {
+                        CouiText(
+                            text = stringResource(R.string.update_settings_title),
+                            kind = CouiTextKind.ItemTitle,
+                            color = colors.title,
+                        )
+                    },
+                    summary = {
+                        CouiText(
+                            text = stringResource(R.string.update_settings_summary),
+                            kind = CouiTextKind.ItemSummary,
+                            color = colors.summary,
+                        )
+                    },
+                    trailing = { CouiChevron() },
+                    onClick = onOpenUpdateSettings,
                 )
             }
         }
@@ -1166,11 +1309,343 @@ private fun CouiAboutPage(
 }
 
 @Composable
-private fun CouiLinkItem(
+private fun CouiSubPageScaffold(
     title: String,
-    summary: String,
+    onBack: () -> Unit,
+    bottomBar: @Composable () -> Unit = {},
+    content: LazyListScope.() -> Unit,
+) {
+    val dark = CouiTheme.isDark
+    val colors = CouiPageDefaults.themeColors(dark)
+    val listState = rememberLazyListState()
+    val overscroll = rememberCouiOverscrollEffect()
+    val imeInsets = rememberCouiImeInsets()
+    Scaffold(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .windowInsetsPadding(imeInsets),
+        containerColor = colors.background,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CouiText(
+                            text = title,
+                            kind = CouiTextKind.TopBar,
+                            color = colors.title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+                navigationIcon = { CouiBackButton(onBack = onBack) },
+                actions = { Spacer(Modifier.width(48.dp)) },
+                dark = dark,
+                colors = CouiTopAppBarDefaults.colors(titleColor = colors.title, dark = dark),
+            )
+        },
+        bottomBar = bottomBar,
+    ) { innerPadding ->
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding),
+            contentPadding = PaddingValues(bottom = 24.dp),
+            overscrollEffect = overscroll,
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun CouiBackButton(onBack: () -> Unit) {
+    val dark = CouiTheme.isDark
+    if (Build.VERSION.SDK_INT >= 34) {
+        TopAppBarButton(
+            onClick = onBack,
+            style = CouiTopAppBarButtonDefaults.style(dark),
+        ) {
+            Icon(
+                modifier = Modifier.size(24.dp),
+                imageVector = CouiIcons.Filled.Back,
+                contentDescription = stringResource(R.string.action_back),
+            )
+        }
+    } else {
+        val source = remember { MutableInteractionSource() }
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CouiShape(24.dp, 2f))
+                .couiButtonFeedback(dark, source, true)
+                .clickable(source, indication = null, role = Role.Button, onClick = onBack),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                modifier = Modifier.size(24.dp),
+                imageVector = CouiIcons.Filled.Back,
+                contentDescription = stringResource(R.string.action_back),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CouiUpdateSettingsPage(
+    onBack: () -> Unit,
+    onOpenAboutStay: () -> Unit,
+) {
+    val context = LocalContext.current
+    val colors = CouiPageDefaults.themeColors()
+    var hidden by remember { mutableStateOf(LauncherIcon.isHidden(context)) }
+    var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val versionName = UpdateCenter.currentVersionName(context)
+    CouiSubPageScaffold(
+        title = stringResource(R.string.update_settings_title),
+        onBack = onBack,
+    ) {
+        item {
+            Group {
+                CouiSwitchRow(
+                    title = stringResource(R.string.hide_icon_title),
+                    summary = when {
+                        busy -> stringResource(R.string.hide_icon_busy_summary)
+                        failed -> stringResource(R.string.hide_icon_failed_summary)
+                        hidden -> stringResource(R.string.hide_icon_hidden_summary)
+                        else -> stringResource(R.string.hide_icon_summary)
+                    },
+                    icon = CouiIcons.Filled.SquareEyeClosed,
+                    checked = hidden,
+                    loading = busy,
+                    loadingDescription = stringResource(R.string.hide_icon_busy_summary),
+                    onCheckedChange = { target ->
+                        if (!busy) {
+                            busy = true
+                            failed = false
+                            LauncherIcon.setHiddenAsync(context, target) { ok ->
+                                busy = false
+                                if (ok) {
+                                    hidden = target
+                                } else {
+                                    failed = true
+                                }
+                            }
+                        }
+                    },
+                )
+                Divider()
+                Item(
+                    icon = {
+                        Icon(
+                            modifier = Modifier.size(CouiPageDefaults.iconSize),
+                            imageVector = CouiIcons.Filled.Info,
+                            contentDescription = null,
+                            tint = colors.accent,
+                        )
+                    },
+                    title = {
+                        CouiText(
+                            text = stringResource(R.string.about_stay_title),
+                            kind = CouiTextKind.ItemTitle,
+                            color = colors.title,
+                        )
+                    },
+                    trailing = {
+                        Row(
+                            modifier = Modifier.padding(start = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            CouiText(
+                                text = stringResource(R.string.about_stay_version_format, versionName),
+                                kind = CouiTextKind.ItemValue,
+                                color = colors.summary,
+                            )
+                            CouiChevron()
+                        }
+                    },
+                    onClick = onOpenAboutStay,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CouiAboutStayPage(
+    onBack: () -> Unit,
+    onOpenHistory: () -> Unit,
+) {
+    val context = LocalContext.current
+    val colors = CouiPageDefaults.themeColors()
+    val versionName = UpdateCenter.currentVersionName(context)
+    val windowBackdrop = rememberCouiWindowBackdrop()
+    val dialogMaterial = rememberCouiDialogMaterial()
+    var showUpdateDialog by remember { mutableStateOf(false) }
+    var updateMessage by remember { mutableStateOf("") }
+    var updateUrl by remember { mutableStateOf<String?>(null) }
+    val checkUpdate: () -> Unit = {
+        if (!UpdateCenter.checking) {
+            updateMessage = context.getString(R.string.update_checking)
+            updateUrl = null
+            showUpdateDialog = true
+            UpdateCenter.checkManual(context) { result ->
+                updateMessage = when (result) {
+                    UpdateCheckResult.UPDATE_FOUND -> context.getString(
+                        R.string.update_found_message,
+                        UpdateCenter.latestRelease?.tag.orEmpty(),
+                    )
+                    UpdateCheckResult.UP_TO_DATE -> context.getString(R.string.update_latest)
+                    UpdateCheckResult.FAILED -> context.getString(R.string.update_failed)
+                }
+                updateUrl = if (result == UpdateCheckResult.UPDATE_FOUND) {
+                    val release = UpdateCenter.latestRelease
+                    release?.htmlUrl?.takeIf { it.isNotBlank() }
+                        ?: "https://github.com/diyiqiuye/Stay/releases/tag/${release?.tag.orEmpty()}"
+                } else {
+                    null
+                }
+            }
+        }
+    }
+    CouiSubPageScaffold(
+        title = stringResource(R.string.about_stay_title),
+        onBack = onBack,
+        bottomBar = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                CouiFooterLine(text = stringResource(R.string.about_stay_tagline))
+                Spacer(Modifier.height(8.dp))
+                CouiFooterLine(text = stringResource(R.string.about_stay_license))
+                Spacer(Modifier.height(8.dp))
+                CouiFooterLine(text = stringResource(R.string.about_stay_disclaimer))
+                Spacer(Modifier.height(8.dp))
+                CouiFooterLine(text = stringResource(R.string.about_stay_copyright))
+                Spacer(Modifier.height(8.dp))
+                CouiFooterLine(text = stringResource(R.string.about_stay_affiliation))
+            }
+        },
+    ) {
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp, bottom = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(88.dp)
+                        .clip(CouiShape(22.dp, 2f))
+                        .background(Color.White),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.stay_foreground),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxWidth(0.9f)
+                            .aspectRatio(1f),
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                CouiText(
+                    text = stringResource(R.string.app_name),
+                    kind = CouiTextKind.SheetTitle,
+                    color = colors.title,
+                )
+                Spacer(Modifier.height(2.dp))
+                CouiText(
+                    text = stringResource(R.string.about_stay_version_format, versionName),
+                    kind = CouiTextKind.ItemSummary,
+                    color = colors.summary,
+                )
+            }
+        }
+        item {
+            Group {
+                CouiAboutRow(
+                    title = stringResource(R.string.update_history_title),
+                    icon = CouiIcons.Filled.BookOpen,
+                    onClick = onOpenHistory,
+                )
+                Divider()
+                CouiAboutRow(
+                    title = stringResource(R.string.about_stay_version_update),
+                    icon = CouiIcons.Filled.Transfer,
+                    onClick = checkUpdate,
+                )
+                Divider()
+                CouiAboutRow(
+                    title = stringResource(R.string.about_stay_join_group),
+                    icon = CouiIcons.Filled.Users,
+                    onClick = { UrlOpener.open(context, "https://t.me/QiuYestay") },
+                )
+                Divider()
+                CouiAboutRow(
+                    title = stringResource(R.string.about_stay_project_title),
+                    icon = CouiIcons.Filled.CloudLink,
+                    value = stringResource(R.string.about_stay_project_summary),
+                    onClick = { UrlOpener.open(context, "https://github.com/diyiqiuye/Stay") },
+                )
+            }
+        }
+    }
+
+    Dialog(
+        visible = showUpdateDialog,
+        onDismissRequest = { showUpdateDialog = false },
+        title = stringResource(R.string.update_dialog_title),
+        message = updateMessage,
+        confirmAction = if (updateUrl != null) {
+            CouiDialogAction(
+                text = stringResource(R.string.update_dialog_update),
+                onClick = {
+                    val url = updateUrl
+                    showUpdateDialog = false
+                    if (url != null) UrlOpener.open(context, url)
+                },
+                style = CouiButtonStyle.Primary,
+            )
+        } else {
+            CouiDialogAction(
+                text = stringResource(R.string.update_dialog_close),
+                onClick = { showUpdateDialog = false },
+            )
+        },
+        dismissAction = if (updateUrl != null) {
+            CouiDialogAction(
+                text = stringResource(R.string.update_dialog_close),
+                onClick = { showUpdateDialog = false },
+            )
+        } else {
+            null
+        },
+        backdrop = windowBackdrop,
+        material = dialogMaterial,
+    )
+
+}
+
+@Composable
+private fun CouiAboutRow(
+    title: String,
     icon: ImageVector,
     onClick: () -> Unit,
+    value: String? = null,
 ) {
     val colors = CouiPageDefaults.themeColors()
     Item(
@@ -1183,12 +1658,150 @@ private fun CouiLinkItem(
             )
         },
         title = {
-            CouiText(text = title, kind = CouiTextKind.ItemTitle, color = colors.title)
+            CouiText(
+                text = title,
+                kind = CouiTextKind.ItemTitle,
+                color = colors.title,
+            )
         },
-        summary = {
-            CouiText(text = summary, kind = CouiTextKind.ItemSummary, color = colors.summary)
+        trailing = {
+            Row(
+                modifier = Modifier.padding(start = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!value.isNullOrEmpty()) {
+                    CouiText(
+                        text = value,
+                        kind = CouiTextKind.ItemValue,
+                        color = colors.summary,
+                    )
+                }
+                CouiChevron()
+            }
         },
-        trailing = { CouiChevron() },
         onClick = onClick,
     )
+}
+
+@Composable
+private fun CouiFooterLine(text: String) {
+    val colors = CouiPageDefaults.themeColors()
+    CouiText(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        text = text,
+        kind = CouiTextKind.GroupFooter,
+        color = colors.summary.copy(alpha = 0.65f),
+        textAlign = TextAlign.Center,
+    )
+}
+
+@Composable
+private fun CouiUpdateHistoryPage(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val colors = CouiPageDefaults.themeColors()
+    LaunchedEffect(Unit) {
+        UpdateCenter.refreshHistory(context)
+    }
+    CouiSubPageScaffold(
+        title = stringResource(R.string.update_history_title),
+        onBack = onBack,
+    ) {
+        when {
+            UpdateCenter.history.isEmpty() && UpdateCenter.historyLoading -> item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 48.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CouiText(
+                        text = stringResource(R.string.update_history_loading),
+                        kind = CouiTextKind.ItemSummary,
+                        color = colors.summary,
+                    )
+                }
+            }
+            UpdateCenter.history.isEmpty() && UpdateCenter.historyError -> item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    CouiButton(
+                        onClick = { UpdateCenter.refreshHistory(context) },
+                        style = CouiButtonStyle.Secondary,
+                    ) {
+                        M3Text(stringResource(R.string.update_history_failed))
+                    }
+                }
+            }
+            UpdateCenter.history.isEmpty() -> item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 48.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CouiText(
+                        text = stringResource(R.string.update_history_empty),
+                        kind = CouiTextKind.ItemSummary,
+                        color = colors.summary,
+                    )
+                }
+            }
+            else -> {
+                items(UpdateCenter.history, key = { it.tag }) { release ->
+                    Group {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                        ) {
+                            CouiText(
+                                text = release.title,
+                                kind = CouiTextKind.ItemTitle,
+                                color = colors.title,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            CouiText(
+                                text = listOf(
+                                    release.tag,
+                                    UpdateCenter.formatDate(release.publishedAt),
+                                ).filter { it.isNotBlank() }.joinToString(" · "),
+                                kind = CouiTextKind.ItemSummary,
+                                color = colors.summary,
+                            )
+                            if (release.body.isNotBlank()) {
+                                Spacer(Modifier.height(10.dp))
+                                CouiText(
+                                    text = release.body.trim(),
+                                    kind = CouiTextKind.ItemSummary,
+                                    color = colors.title,
+                                )
+                            }
+                        }
+                    }
+                }
+                if (UpdateCenter.historyLoading) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CouiText(
+                                text = stringResource(R.string.update_history_loading),
+                                kind = CouiTextKind.ItemSummary,
+                                color = colors.summary,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

@@ -2,7 +2,6 @@ package com.stay.core
 
 import android.content.Context
 import android.content.SharedPreferences
-import de.robv.android.xposed.XSharedPreferences
 
 object Prefs {
 
@@ -10,14 +9,11 @@ object Prefs {
     const val RECALL_OUTGOING = "recall_outgoing"
 
     const val MOMENTS_ENABLED = "moments_enabled"
-
     const val MOMENTS_ADS = "moments_ads"
     const val MOMENTS_ORIGINAL = "moments_original"
     const val MOMENTS_FAKE_LIKES = "moments_fake_likes"
     const val MOMENTS_COMMENTS_ANTI = "moments_comments_anti"
-
     const val BIZ_MESSAGE_LIST = "biz_message_list"
-
     const val VOICE_FORWARD = "voice_forward"
     const val NOTICE_ENABLED = "notice_enabled"
     const val NOTICE_DIM = "notice_dim"
@@ -42,28 +38,15 @@ object Prefs {
     const val RECALL_RECORDS = "recall_records"
 
     @Volatile
-    private var modulePrefs: XSharedPreferences? = null
+    private var modulePrefs: SharedPreferences? = null
 
     private fun sp() = Core.app?.getSharedPreferences(Core.PREFS_NAME, Context.MODE_PRIVATE)
 
     fun initModulePrefs() {
         runCatching {
-            val prefs = XSharedPreferences(Core.MODULE_PACKAGE, Core.MODULE_PREFS_NAME)
-            if (!prefs.file.canRead()) {
-                Log2.w("App 配置不可读（检查 LSPosed 作用域是否勾选了本模块）：${prefs.file}")
-                return@runCatching
-            }
-            prefs.reload()
-            modulePrefs = prefs
-            runCatching {
-                prefs.registerOnSharedPreferenceChangeListener(
-                    SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
-                        runCatching { prefs.reload() }
-                    },
-                )
-            }
-            Log2.i("已载入 App 配置：${prefs.file}")
-        }.onFailure { Log2.w("载入 App 配置失败：${it.message}") }
+            modulePrefs = Hooks.module.getRemotePreferences(Core.MODULE_PREFS_NAME)
+            Log2.i("已连接远程配置")
+        }.onFailure { Log2.w("连接远程配置失败：${it.message}") }
     }
 
     fun enabled(): Boolean = getBool(ENABLED, false)
@@ -78,20 +61,15 @@ object Prefs {
     fun anyMomentsEnhancement(): Boolean =
         momentsAds() || momentsOriginal() || momentsFakeLikes() || momentsCommentsAnti()
     fun noticeEnabled(): Boolean = getBool(NOTICE_ENABLED, false)
-
     fun noticeDim(): Boolean = getBool(NOTICE_DIM, true)
     fun noticeBadge(): Boolean = getBool(NOTICE_BADGE, true)
-
     fun badgeType(): String = getString(BADGE_TYPE) ?: BADGE_TYPE_TEXT
     fun noticeLabel(): String = getString(NOTICE_LABEL)?.takeIf { it.isNotBlank() } ?: DEFAULT_LABEL
     fun verbose(): Boolean = getBool(VERBOSE, false)
-
     fun groupingEnabled(): Boolean = getBool(GROUPING_ENABLED, false)
     fun showGroupUnread(): Boolean = getBool(GROUP_SHOW_UNREAD, false)
     fun includeOfficialUnread(): Boolean = getBool(GROUP_INCLUDE_OFFICIAL_UNREAD, false)
-
     fun allTabLabel(): String = getString(GROUP_ALL_LABEL)?.takeIf { it.isNotBlank() } ?: "全部"
-
     fun liquidGlassEnabled(): Boolean = getBool(LIQUID_GLASS_ENABLED, false)
 
     fun setBool(key: String, value: Boolean) = putBool(key, value)

@@ -52,4 +52,4 @@ keyPassword=...
 
 提交 Issue 时请附上：机型、Android 版本、微信版本、模块版本，以及复现步骤（可附导出的日志）。
 
-Telegram 群组：<https://t.imem.me/QiuYestay>
+Telegram 群组：<https://t.me/QiuYestay>

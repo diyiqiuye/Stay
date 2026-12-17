@@ -10,8 +10,9 @@ import android.widget.HeaderViewListAdapter
 import android.widget.ListView
 import com.stay.core.Log2
 import com.stay.dex.Symbols
-import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
+import com.stay.core.HookCallback
+import com.stay.core.HookParam
+import com.stay.core.Hooks
 import java.lang.ref.WeakReference
 import java.lang.reflect.Method
 import java.util.Collections
@@ -66,8 +67,8 @@ object ConversationGroupHook {
 
         for (methods in resolved) {
             runCatching {
-                XposedBridge.hookMethod(methods.getCount, hookGetCount(methods))
-                XposedBridge.hookMethod(methods.getView, hookGetView())
+                Hooks.hookMethod(methods.getCount, hookGetCount(methods))
+                Hooks.hookMethod(methods.getView, hookGetView())
             }.onFailure { Log2.w("hook 会话适配器失败：${it.message}") }
         }
         Log2.i("对话分组过滤已安装：${resolved.map { it.getView.declaringClass.simpleName }}")
@@ -92,8 +93,8 @@ object ConversationGroupHook {
         }
     }
 
-    private fun hookGetCount(methods: AdapterMethods) = object : XC_MethodHook() {
-        override fun afterHookedMethod(param: MethodHookParam) {
+    private fun hookGetCount(methods: AdapterMethods) = object : HookCallback() {
+        override fun afterHookedMethod(param: HookParam) {
             try {
                 val adapter = param.thisObject ?: return
                 if (bypassing) return
@@ -113,8 +114,8 @@ object ConversationGroupHook {
         }
     }
 
-    private fun hookGetView() = object : XC_MethodHook(XC_MethodHook.PRIORITY_HIGHEST) {
-        override fun beforeHookedMethod(param: MethodHookParam) {
+    private fun hookGetView() = object : HookCallback(HookCallback.PRIORITY_HIGHEST) {
+        override fun beforeHookedMethod(param: HookParam) {
             try {
                 val adapter = param.thisObject ?: return
                 if (bypassing) return
@@ -135,7 +136,7 @@ object ConversationGroupHook {
             }
         }
 
-        override fun afterHookedMethod(param: MethodHookParam) {
+        override fun afterHookedMethod(param: HookParam) {
             if (bindingAdapter.get() === param.thisObject) bindingAdapter.remove()
         }
     }
@@ -210,8 +211,8 @@ object ConversationGroupHook {
         val listener = listView.onItemClickListener ?: return
         val click = findMethod(listener.javaClass, "onItemClick", 4, null) ?: return
         runCatching {
-            XposedBridge.hookMethod(click, object : XC_MethodHook() {
-                override fun beforeHookedMethod(param: MethodHookParam) {
+            Hooks.hookMethod(click, object : HookCallback() {
+                override fun beforeHookedMethod(param: HookParam) {
                     try {
                         val lv = param.args.getOrNull(0) as? ListView ?: return
                         val adapter = lv.adapter as? HeaderViewListAdapter ?: return

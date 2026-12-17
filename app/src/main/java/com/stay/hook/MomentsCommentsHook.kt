@@ -7,8 +7,9 @@ import com.stay.core.Prefs
 import com.stay.core.ProtoEdit
 import com.stay.dex.Descriptor
 import com.stay.dex.DexKitLoader
-import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
+import com.stay.core.HookCallback
+import com.stay.core.HookParam
+import com.stay.core.Hooks
 import org.luckypray.dexkit.DexKitBridge
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
@@ -106,8 +107,8 @@ object MomentsCommentsHook {
             return
         }
         runCatching {
-            XposedBridge.hookMethod(method, object : XC_MethodHook() {
-                override fun beforeHookedMethod(param: MethodHookParam) {
+            Hooks.hookMethod(method, object : HookCallback() {
+                override fun beforeHookedMethod(param: HookParam) {
                     if (!Prefs.momentsCommentsAnti()) return
                     val snsId = (param.args.getOrNull(0) as? Number)?.toLong() ?: return
                     val commentSvrId = (param.args.getOrNull(1) as? Number)?.toLong() ?: return
@@ -131,8 +132,8 @@ object MomentsCommentsHook {
             return
         }
         runCatching {
-            XposedBridge.hookMethod(method, object : XC_MethodHook() {
-                override fun beforeHookedMethod(param: MethodHookParam) {
+            Hooks.hookMethod(method, object : HookCallback() {
+                override fun beforeHookedMethod(param: HookParam) {
                     if (!Prefs.momentsCommentsAnti()) return
                     val snsId = (param.args.getOrNull(0) as? Number)?.toLong() ?: return
                     Log2.i("朋友圈评论防撤回：拦截整条朋友圈评论清理 snsId=$snsId")
@@ -151,8 +152,8 @@ object MomentsCommentsHook {
             return
         }
         runCatching {
-            XposedBridge.hookMethod(method, object : XC_MethodHook() {
-                override fun beforeHookedMethod(param: MethodHookParam) {
+            Hooks.hookMethod(method, object : HookCallback() {
+                override fun beforeHookedMethod(param: HookParam) {
                     if (!Prefs.momentsCommentsAnti()) return
                     Log2.i("朋友圈评论防撤回：拦截内存删除标记")
                     param.result = if (method.returnType == Boolean::class.javaPrimitiveType) false else null
@@ -167,8 +168,8 @@ object MomentsCommentsHook {
             return
         }
         runCatching {
-            XposedBridge.hookMethod(method, object : XC_MethodHook() {
-                override fun afterHookedMethod(param: MethodHookParam) {
+            Hooks.hookMethod(method, object : HookCallback() {
+                override fun afterHookedMethod(param: HookParam) {
                     if (!Prefs.momentsCommentsAnti()) return
                     val obj = param.thisObject ?: return
                     val flagField = findField(obj.javaClass, "field_commentflag") ?: return
@@ -199,8 +200,8 @@ object MomentsCommentsHook {
                 return
             }
         runCatching {
-            XposedBridge.hookMethod(method, object : XC_MethodHook() {
-                override fun beforeHookedMethod(param: MethodHookParam) {
+            Hooks.hookMethod(method, object : HookCallback() {
+                override fun beforeHookedMethod(param: HookParam) {
                     if (!Prefs.momentsCommentsAnti()) return
                     val newAttr = param.args.getOrNull(0) as? ByteArray ?: return
                     val oldAttr = runCatching { findField(param.thisObject!!.javaClass, "field_attrBuf")?.get(param.thisObject) as? ByteArray }
@@ -274,8 +275,8 @@ object MomentsCommentsHook {
                     m.parameterTypes[2] == Array<String>::class.java
                 ) {
                     runCatching {
-                        XposedBridge.hookMethod(m, object : XC_MethodHook() {
-                            override fun beforeHookedMethod(param: MethodHookParam) {
+                        Hooks.hookMethod(m, object : HookCallback() {
+                            override fun beforeHookedMethod(param: HookParam) {
                                 if (!Prefs.momentsCommentsAnti()) return
                                 val table = param.args.getOrNull(0) as? String ?: return
                                 if (table != SNS_COMMENT) return
@@ -294,8 +295,8 @@ object MomentsCommentsHook {
                     m.parameterTypes[1] == ContentValues::class.java
                 ) {
                     runCatching {
-                        XposedBridge.hookMethod(m, object : XC_MethodHook() {
-                            override fun beforeHookedMethod(param: MethodHookParam) {
+                        Hooks.hookMethod(m, object : HookCallback() {
+                            override fun beforeHookedMethod(param: HookParam) {
                                 if (!Prefs.momentsCommentsAnti()) return
                                 val table = param.args.getOrNull(0) as? String ?: return
                                 if (table != SNS_COMMENT) return

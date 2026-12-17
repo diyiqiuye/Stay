@@ -12,6 +12,9 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.stay.core.Core
+import com.stay.core.HookCallback
+import com.stay.core.HookParam
+import com.stay.core.Hooks
 import com.stay.core.Log2
 import com.stay.core.Prefs
 import com.stay.core.Refl
@@ -74,10 +77,10 @@ object FakeLikes {
         for (m in detail.declaredMethods) {
             if (m.name != "onResume" || m.parameterTypes.isNotEmpty()) continue
             count += runCatching {
-                de.robv.android.xposed.XposedBridge.hookMethod(
+                Hooks.hookMethod(
                     m,
-                    object : de.robv.android.xposed.XC_MethodHook() {
-                        override fun afterHookedMethod(param: MethodHookParam) {
+                    object : HookCallback() {
+                        override fun afterHookedMethod(param: HookParam) {
                             (param.thisObject as? Activity)?.let { activity ->
                                 runCatching { installDetailMenu(activity) }
                                     .onFailure { Log2.w("伪集赞详情菜单异常：${it.message}") }

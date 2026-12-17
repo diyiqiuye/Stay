@@ -29,8 +29,8 @@ android {
         applicationId = "com.stay"
         minSdk = 31
         targetSdk = 34
-        versionCode = 100
-        versionName = "1.0"
+        versionCode = 101
+        versionName = "1.1"
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
@@ -56,7 +56,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     packaging {
-        resources.excludes += setOf("META-INF/*.kotlin_module", "kotlin/**", "DebugProbesKt.bin")
+        resources {
+            merges += "META-INF/xposed/*"
+            excludes += setOf("META-INF/*.kotlin_module", "kotlin/**", "DebugProbesKt.bin")
+        }
         jniLibs {
             useLegacyPackaging = true
         }
@@ -68,7 +71,8 @@ kotlin {
     }
 }
 dependencies {
-    compileOnly("de.robv.android.xposed:api:82")
+    compileOnly("io.github.libxposed:api:102.0.0")
+    implementation("io.github.libxposed:service:102.0.0")
     implementation("org.luckypray:dexkit:2.2.0")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))

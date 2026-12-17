@@ -10,6 +10,7 @@ import android.util.Base64
 import android.util.Log
 import android.widget.Toast
 import com.stay.R
+import com.stay.StayApp
 import com.stay.core.Core
 import com.stay.core.Prefs
 import org.json.JSONObject
@@ -19,12 +20,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-internal fun uiModulePreferences(context: Context): SharedPreferences = try {
-    @Suppress("DEPRECATION")
-    context.getSharedPreferences(Core.MODULE_PREFS_NAME, Context.MODE_WORLD_READABLE)
-} catch (_: SecurityException) {
-    context.getSharedPreferences(Core.MODULE_PREFS_NAME, Context.MODE_PRIVATE)
-}
+internal fun uiModulePreferences(context: Context): SharedPreferences =
+    StayApp.modulePreferences(context)
 
 internal fun uiReadModuleStatus(context: Context): ModuleStatus {
     val marker = File(context.filesDir, Core.ACTIVATION_MARKER)

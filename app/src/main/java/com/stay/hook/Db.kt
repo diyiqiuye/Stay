@@ -5,8 +5,9 @@ import android.database.MatrixCursor
 import com.stay.core.Log2
 import com.stay.core.Refl
 import com.stay.dex.Symbols
-import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
+import com.stay.core.HookCallback
+import com.stay.core.HookParam
+import com.stay.core.Hooks
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 import java.util.Collections
@@ -35,8 +36,8 @@ object Db {
 
         Symbols.getStorage?.let { getStorage ->
             runCatching {
-                XposedBridge.hookMethod(getStorage, object : XC_MethodHook() {
-                    override fun afterHookedMethod(param: MethodHookParam) {
+                Hooks.hookMethod(getStorage, object : HookCallback() {
+                    override fun afterHookedMethod(param: HookParam) {
                         (param.result as? Any)?.let { captureFromStorage(it) }
                     }
                 })
@@ -102,9 +103,9 @@ object Db {
         Log2.i("数据库 wrapper hook：$count 处")
     }
 
-    private fun hook(m: Method, body: (XC_MethodHook.MethodHookParam) -> Unit): Int = runCatching {
-        XposedBridge.hookMethod(m, object : XC_MethodHook() {
-            override fun afterHookedMethod(param: MethodHookParam) {
+    private fun hook(m: Method, body: (HookParam) -> Unit): Int = runCatching {
+        Hooks.hookMethod(m, object : HookCallback() {
+            override fun afterHookedMethod(param: HookParam) {
 
                 runCatching { body(param) }.onFailure { Log2.d { "数据库 hook 异常：${it.message}" } }
             }

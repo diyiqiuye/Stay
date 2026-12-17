@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -23,11 +22,23 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -37,9 +48,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -48,6 +65,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -58,18 +76,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.stay.R
 import com.stay.core.Core
 import com.stay.core.Prefs
+import com.stay.core.UpdateCenter
+import com.stay.core.UpdateCheckResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -90,6 +111,7 @@ import top.yukonga.miuix.kmp.basic.NavigationItem
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
@@ -98,9 +120,9 @@ import top.yukonga.miuix.kmp.extra.SuperArrow
 import top.yukonga.miuix.kmp.extra.SuperDialog
 import top.yukonga.miuix.kmp.extra.SuperSwitch
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Blocklist
+import top.yukonga.miuix.kmp.icon.extended.Back
+import top.yukonga.miuix.kmp.icon.extended.ChevronForward
 import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Community
 import top.yukonga.miuix.kmp.icon.extended.Contacts
 import top.yukonga.miuix.kmp.icon.extended.GridView
 import top.yukonga.miuix.kmp.icon.extended.HorizontalSplit
@@ -108,19 +130,19 @@ import top.yukonga.miuix.kmp.icon.extended.Info
 import top.yukonga.miuix.kmp.icon.extended.Messages
 import top.yukonga.miuix.kmp.icon.extended.Notes
 import top.yukonga.miuix.kmp.icon.extended.Ok
-import top.yukonga.miuix.kmp.icon.extended.Photos
 import top.yukonga.miuix.kmp.icon.extended.Reset
-import top.yukonga.miuix.kmp.icon.extended.Send
-import top.yukonga.miuix.kmp.icon.extended.Sort
 import top.yukonga.miuix.kmp.icon.extended.Stopwatch
 import top.yukonga.miuix.kmp.icon.extended.Tune
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
-import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+
+private enum class MiuixSubPage {
+    MAIN,
+    UPDATE_SETTINGS,
+    ABOUT_STAY,
+    UPDATE_HISTORY,
+}
 
 class MainActivity : ComponentActivity() {
 
@@ -131,6 +153,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         ensureFeatureDefaults()
         status.value = readStatus()
+        UpdateCenter.init(applicationContext)
+        UpdateCenter.checkAuto(applicationContext)
         setContent {
             var uiStyle by remember { mutableStateOf(UiStyleStore.read(this@MainActivity)) }
             when (uiStyle) {
@@ -206,61 +230,107 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        BackHandler(enabled = pagerState.currentPage != 0) {
+        var subPage by remember { mutableStateOf(MiuixSubPage.MAIN) }
+
+        BackHandler(enabled = subPage != MiuixSubPage.MAIN) {
+            subPage = when (subPage) {
+                MiuixSubPage.ABOUT_STAY -> MiuixSubPage.UPDATE_SETTINGS
+                MiuixSubPage.UPDATE_HISTORY -> MiuixSubPage.ABOUT_STAY
+                else -> MiuixSubPage.MAIN
+            }
+        }
+        BackHandler(enabled = subPage == MiuixSubPage.MAIN && pagerState.currentPage != 0) {
             switchTo(0)
         }
 
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = navigationItems[pagerState.currentPage].label,
-                    scrollBehavior = topAppBarScrollBehavior,
-                    actions = {
-                        IconButton(
-                            onClick = {
-                                restartTick++
-                                restartWeChat()
+        AnimatedContent(
+            targetState = subPage,
+            transitionSpec = {
+                val forward = targetState.ordinal > initialState.ordinal
+                val direction = if (forward) 1 else -1
+                (slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { it * direction / 3 } +
+                    fadeIn(tween(220))) togetherWith
+                    (slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { -it * direction / 3 } +
+                        fadeOut(tween(180)))
+            },
+            label = "miuix-page",
+        ) { page ->
+            when (page) {
+                MiuixSubPage.UPDATE_SETTINGS -> MiuixUpdateSettingsPage(
+                    onBack = { subPage = MiuixSubPage.MAIN },
+                    onOpenAboutStay = { subPage = MiuixSubPage.ABOUT_STAY },
+                )
+                MiuixSubPage.ABOUT_STAY -> MiuixAboutStayPage(
+                    onBack = { subPage = MiuixSubPage.UPDATE_SETTINGS },
+                    onOpenHistory = { subPage = MiuixSubPage.UPDATE_HISTORY },
+                )
+                MiuixSubPage.UPDATE_HISTORY -> MiuixUpdateHistoryPage(
+                    onBack = { subPage = MiuixSubPage.ABOUT_STAY },
+                )
+                MiuixSubPage.MAIN -> Scaffold(
+                    topBar = {
+                        TopAppBar(
+                            title = navigationItems[pagerState.currentPage].label,
+                            scrollBehavior = topAppBarScrollBehavior,
+                            actions = {
+                                IconButton(
+                                    onClick = {
+                                        restartTick++
+                                        restartWeChat()
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector = MiuixIcons.Reset,
+                                        contentDescription = stringResource(R.string.action_restart_wechat),
+                                        tint = MiuixTheme.colorScheme.onSurface,
+                                        modifier = Modifier.graphicsLayer { rotationZ = restartRotation },
+                                    )
+                                }
                             },
+                        )
+                    },
+                    bottomBar = {
+                        FloatingNavigationBar(
+                            mode = FloatingNavigationBarDisplayMode.IconAndText,
                         ) {
-                            Icon(
-                                imageVector = MiuixIcons.Reset,
-                                contentDescription = stringResource(R.string.action_restart_wechat),
-                                tint = MiuixTheme.colorScheme.onSurface,
-                                modifier = Modifier.graphicsLayer { rotationZ = restartRotation },
-                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(40.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                navigationItems.forEachIndexed { index, item ->
+                                    FloatingNavigationBarItem(
+                                        selected = pagerState.currentPage == index,
+                                        onClick = { switchTo(index) },
+                                        icon = item.icon,
+                                        label = item.label,
+                                    )
+                                }
+                            }
                         }
                     },
-                )
-            },
-            bottomBar = {
-                FloatingNavigationBar(
-                    mode = FloatingNavigationBarDisplayMode.IconAndText,
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(40.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        navigationItems.forEachIndexed { index, item ->
-                            FloatingNavigationBarItem(
-                                selected = pagerState.currentPage == index,
-                                onClick = { switchTo(index) },
-                                icon = item.icon,
-                                label = item.label,
+                ) { padding ->
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxSize(),
+                        verticalAlignment = Alignment.Top,
+                    ) { index ->
+                        when (index) {
+                            0 -> HomePage(
+                                status = moduleStatus,
+                                padding = padding,
+                                scrollBehavior = topAppBarScrollBehavior,
+                                onOpenUpdateSettings = { subPage = MiuixSubPage.UPDATE_SETTINGS },
+                            )
+                            1 -> FeaturesPage(padding, topAppBarScrollBehavior)
+                            else -> AboutPage(
+                                padding = padding,
+                                scrollBehavior = topAppBarScrollBehavior,
+                                uiStyle = uiStyle,
+                                onStyleSelected = onStyleSelected,
+                                onOpenUpdateSettings = { subPage = MiuixSubPage.UPDATE_SETTINGS },
                             )
                         }
                     }
-                }
-            },
-        ) { padding ->
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier.fillMaxSize(),
-                verticalAlignment = Alignment.Top,
-            ) { page ->
-                when (page) {
-                    0 -> HomePage(moduleStatus, padding, topAppBarScrollBehavior)
-                    1 -> FeaturesPage(padding, topAppBarScrollBehavior)
-                    else -> AboutPage(padding, topAppBarScrollBehavior, uiStyle, onStyleSelected)
                 }
             }
         }
@@ -271,8 +341,36 @@ class MainActivity : ComponentActivity() {
         status: ModuleStatus,
         padding: PaddingValues,
         scrollBehavior: ScrollBehavior,
+        onOpenUpdateSettings: () -> Unit,
     ) {
         PageList(padding, scrollBehavior) {
+            item {
+                AnimatedVisibility(
+                    visible = UpdateCenter.hasUpdate,
+                    enter = fadeIn(tween(220)) + scaleIn(initialScale = 0.9f, animationSpec = tween(220)),
+                    exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.9f, animationSpec = tween(160)),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(MiuixTheme.colorScheme.primary)
+                                .clickable(onClick = onOpenUpdateSettings)
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.update_new_version_pill),
+                                style = MiuixTheme.textStyles.body2,
+                                color = Color.White,
+                            )
+                        }
+                    }
+                }
+            }
             item {
                 Card(
                     modifier = Modifier
@@ -738,8 +836,8 @@ class MainActivity : ComponentActivity() {
         scrollBehavior: ScrollBehavior,
         uiStyle: UiStyle,
         onStyleSelected: (UiStyle) -> Unit,
+        onOpenUpdateSettings: () -> Unit,
     ) {
-        val uriHandler = LocalUriHandler.current
         val context = LocalContext.current
         var showThemeDialog by remember { mutableStateOf(false) }
         var showLogDialog by remember { mutableStateOf(false) }
@@ -774,7 +872,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
-            item { SmallTitle(text = stringResource(R.string.section_friend_links)) }
+            item { SmallTitle(text = stringResource(R.string.update_settings_title)) }
             item {
                 Card(
                     modifier = Modifier
@@ -782,29 +880,16 @@ class MainActivity : ComponentActivity() {
                         .padding(horizontal = 12.dp),
                 ) {
                     SuperArrow(
-                        title = stringResource(R.string.link_miuix),
-                        summary = stringResource(R.string.link_miuix_summary),
+                        title = stringResource(R.string.update_settings_title),
+                        summary = stringResource(R.string.update_settings_summary),
                         startAction = {
                             Icon(
-                                imageVector = MiuixIcons.GridView,
+                                imageVector = MiuixIcons.Notes,
                                 contentDescription = null,
                                 tint = MiuixTheme.colorScheme.primary,
                             )
                         },
-                        onClick = { uriHandler.openUri("https://github.com/compose-miuix-ui/miuix") },
-                    )
-                    HorizontalDivider(Modifier.padding(start = 16.dp))
-                    SuperArrow(
-                        title = stringResource(R.string.link_coui),
-                        summary = stringResource(R.string.link_coui_summary),
-                        startAction = {
-                            Icon(
-                                imageVector = MiuixIcons.GridView,
-                                contentDescription = null,
-                                tint = MiuixTheme.colorScheme.primary,
-                            )
-                        },
-                        onClick = { uriHandler.openUri("https://github.com/ItosEO/COUI-Kit") },
+                        onClick = onOpenUpdateSettings,
                     )
                 }
             }
@@ -927,12 +1012,7 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private fun modulePreferences(context: Context): SharedPreferences = try {
-        @Suppress("DEPRECATION")
-        context.getSharedPreferences(Core.MODULE_PREFS_NAME, Context.MODE_WORLD_READABLE)
-    } catch (_: SecurityException) {
-        context.getSharedPreferences(Core.MODULE_PREFS_NAME, Context.MODE_PRIVATE)
-    }
+    private fun modulePreferences(context: Context): SharedPreferences = uiModulePreferences(context)
 
     private fun ensureFeatureDefaults() {
         val prefs = modulePreferences(this)
@@ -1057,6 +1137,420 @@ class MainActivity : ComponentActivity() {
         } catch (t: Throwable) {
             Log.e("ShanhaiAvatar", "encodeAvatar exception: $uri", t)
             null
+        }
+    }
+
+    @Composable
+    private fun MiuixSubPageScaffold(
+        title: String,
+        onBack: () -> Unit,
+        bottomBar: @Composable () -> Unit = {},
+        content: @Composable (PaddingValues, ScrollBehavior) -> Unit,
+    ) {
+        val scrollBehavior = MiuixScrollBehavior()
+        Scaffold(
+            topBar = {
+                SmallTopAppBar(
+                    title = title,
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = MiuixIcons.Back,
+                                contentDescription = stringResource(R.string.action_back),
+                                tint = MiuixTheme.colorScheme.onSurface,
+                            )
+                        }
+                    },
+                    scrollBehavior = scrollBehavior,
+                )
+            },
+            bottomBar = bottomBar,
+        ) { padding -> content(padding, scrollBehavior) }
+    }
+
+    @Composable
+    private fun MiuixUpdateSettingsPage(
+        onBack: () -> Unit,
+        onOpenAboutStay: () -> Unit,
+    ) {
+        val context = LocalContext.current
+        var hidden by remember { mutableStateOf(LauncherIcon.isHidden(context)) }
+        var busy by remember { mutableStateOf(false) }
+        var failed by remember { mutableStateOf(false) }
+        val versionName = UpdateCenter.currentVersionName(context)
+        MiuixSubPageScaffold(
+            title = stringResource(R.string.update_settings_title),
+            onBack = onBack,
+        ) { padding, scrollBehavior ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp),
+            ) {
+                Spacer(Modifier.height(8.dp))
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    SuperSwitch(
+                        checked = hidden,
+                        onCheckedChange = { target ->
+                            if (!busy) {
+                                busy = true
+                                failed = false
+                                LauncherIcon.setHiddenAsync(context, target) { ok ->
+                                    busy = false
+                                    if (ok) {
+                                        hidden = target
+                                    } else {
+                                        failed = true
+                                    }
+                                }
+                            }
+                        },
+                        title = stringResource(R.string.hide_icon_title),
+                        summary = when {
+                            busy -> stringResource(R.string.hide_icon_busy_summary)
+                            failed -> stringResource(R.string.hide_icon_failed_summary)
+                            hidden -> stringResource(R.string.hide_icon_hidden_summary)
+                            else -> stringResource(R.string.hide_icon_summary)
+                        },
+                        enabled = !busy,
+                        startAction = {
+                            Icon(
+                                imageVector = MiuixIcons.Tune,
+                                contentDescription = null,
+                                tint = MiuixTheme.colorScheme.primary,
+                            )
+                        },
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    BasicComponent(
+                        title = stringResource(R.string.about_stay_title),
+                        endActions = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = stringResource(R.string.about_stay_version_format, versionName),
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Icon(
+                                    imageVector = MiuixIcons.ChevronForward,
+                                    contentDescription = null,
+                                    tint = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.4f),
+                                )
+                            }
+                        },
+                        onClick = onOpenAboutStay,
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun MiuixAboutStayPage(
+        onBack: () -> Unit,
+        onOpenHistory: () -> Unit,
+    ) {
+        val context = LocalContext.current
+        val versionName = UpdateCenter.currentVersionName(context)
+        var showDialog by remember { mutableStateOf(false) }
+        var dialogMessage by remember { mutableStateOf("") }
+        var dialogUrl by remember { mutableStateOf<String?>(null) }
+        MiuixSubPageScaffold(
+            title = stringResource(R.string.about_stay_title),
+            onBack = onBack,
+            bottomBar = {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 12.dp)
+                        .padding(top = 8.dp, bottom = 16.dp),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        MiuixFooterText(stringResource(R.string.about_stay_tagline))
+                        Spacer(Modifier.height(8.dp))
+                        MiuixFooterText(stringResource(R.string.about_stay_license))
+                        Spacer(Modifier.height(8.dp))
+                        MiuixFooterText(stringResource(R.string.about_stay_disclaimer))
+                        Spacer(Modifier.height(8.dp))
+                        MiuixFooterText(stringResource(R.string.about_stay_copyright))
+                        Spacer(Modifier.height(8.dp))
+                        MiuixFooterText(stringResource(R.string.about_stay_affiliation))
+                    }
+                }
+            },
+        ) { padding, scrollBehavior ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp, bottom = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(88.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(Color.White),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.stay_foreground),
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxWidth(0.9f)
+                                .aspectRatio(1f),
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = stringResource(R.string.app_name),
+                        style = MiuixTheme.textStyles.title2,
+                        color = MiuixTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.about_stay_version_format, versionName),
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    )
+                }
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp),
+                ) {
+                    MiuixAboutRow(
+                        title = stringResource(R.string.update_history_title),
+                        onClick = onOpenHistory,
+                    )
+                    HorizontalDivider(Modifier.padding(start = 16.dp))
+                    MiuixAboutRow(
+                        title = stringResource(R.string.about_stay_version_update),
+                        onClick = {
+                            if (!UpdateCenter.checking) {
+                                dialogMessage = context.getString(R.string.update_checking)
+                                dialogUrl = null
+                                showDialog = true
+                                UpdateCenter.checkManual(context) { result ->
+                                    dialogMessage = when (result) {
+                                        UpdateCheckResult.UPDATE_FOUND -> context.getString(
+                                            R.string.update_found_message,
+                                            UpdateCenter.latestRelease?.tag.orEmpty(),
+                                        )
+                                        UpdateCheckResult.UP_TO_DATE -> context.getString(R.string.update_latest)
+                                        UpdateCheckResult.FAILED -> context.getString(R.string.update_failed)
+                                    }
+                                    dialogUrl = if (result == UpdateCheckResult.UPDATE_FOUND) {
+                                        val release = UpdateCenter.latestRelease
+                                        release?.htmlUrl?.takeIf { it.isNotBlank() }
+                                            ?: "https://github.com/diyiqiuye/Stay/releases/tag/${release?.tag.orEmpty()}"
+                                    } else {
+                                        null
+                                    }
+                                }
+                            }
+                        },
+                    )
+                    HorizontalDivider(Modifier.padding(start = 16.dp))
+                    MiuixAboutRow(
+                        title = stringResource(R.string.about_stay_join_group),
+                        onClick = { UrlOpener.open(context, "https://t.me/QiuYestay") },
+                    )
+                    HorizontalDivider(Modifier.padding(start = 16.dp))
+                    MiuixAboutRow(
+                        title = stringResource(R.string.about_stay_project_title),
+                        summary = stringResource(R.string.about_stay_project_summary),
+                        onClick = { UrlOpener.open(context, "https://github.com/diyiqiuye/Stay") },
+                    )
+                }
+            }
+        }
+        SuperDialog(
+            show = showDialog,
+            title = stringResource(R.string.update_dialog_title),
+            onDismissRequest = { showDialog = false },
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = dialogMessage,
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+                Spacer(Modifier.height(8.dp))
+                val url = dialogUrl
+                if (url != null) {
+                    TextButton(
+                        text = stringResource(R.string.update_dialog_update),
+                        onClick = {
+                            showDialog = false
+                            UrlOpener.open(context, url)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                TextButton(
+                    text = stringResource(R.string.update_dialog_close),
+                    onClick = { showDialog = false },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun MiuixAboutRow(
+        title: String,
+        onClick: () -> Unit,
+        summary: String? = null,
+    ) {
+        SuperArrow(
+            title = title,
+            summary = summary,
+            onClick = onClick,
+        )
+    }
+
+    @Composable
+    private fun MiuixFooterText(text: String) {
+        Text(
+            text = text,
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 2.dp),
+        )
+    }
+
+    @Composable
+    private fun MiuixUpdateHistoryPage(onBack: () -> Unit) {
+        val context = LocalContext.current
+        LaunchedEffect(Unit) {
+            UpdateCenter.refreshHistory(context)
+        }
+        MiuixSubPageScaffold(
+            title = stringResource(R.string.update_history_title),
+            onBack = onBack,
+        ) { padding, scrollBehavior ->
+            when {
+                UpdateCenter.history.isEmpty() && UpdateCenter.historyLoading -> {
+                    Box(
+                        modifier = Modifier.fillMaxSize().padding(padding),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.update_history_loading),
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+                UpdateCenter.history.isEmpty() && UpdateCenter.historyError -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(padding)
+                            .clickable { UpdateCenter.refreshHistory(context) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.update_history_failed),
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+                UpdateCenter.history.isEmpty() -> {
+                    Box(
+                        modifier = Modifier.fillMaxSize().padding(padding),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.update_history_empty),
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(padding)
+                            .nestedScroll(scrollBehavior.nestedScrollConnection),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(UpdateCenter.history, key = { it.tag }) { release ->
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                ) {
+                                    Text(
+                                        text = release.title,
+                                        style = MiuixTheme.textStyles.title2,
+                                        color = MiuixTheme.colorScheme.onSurface,
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = listOf(
+                                            release.tag,
+                                            UpdateCenter.formatDate(release.publishedAt),
+                                        ).filter { it.isNotBlank() }.joinToString(" · "),
+                                        style = MiuixTheme.textStyles.body2,
+                                        color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                                    )
+                                    if (release.body.isNotBlank()) {
+                                        Spacer(Modifier.height(10.dp))
+                                        Text(
+                                            text = release.body.trim(),
+                                            style = MiuixTheme.textStyles.body2,
+                                            color = MiuixTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (UpdateCenter.historyLoading) {
+                            item {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.update_history_loading),
+                                        style = MiuixTheme.textStyles.body2,
+                                        color = MiuixTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

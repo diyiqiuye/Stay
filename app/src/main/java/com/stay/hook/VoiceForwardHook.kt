@@ -12,8 +12,9 @@ import com.stay.core.Log2
 import com.stay.core.Prefs
 import com.stay.dex.Descriptor
 import com.stay.dex.DexKitLoader
-import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
+import com.stay.core.HookCallback
+import com.stay.core.HookParam
+import com.stay.core.Hooks
 import org.luckypray.dexkit.DexKitBridge
 import java.io.File
 import java.lang.ref.WeakReference
@@ -117,8 +118,8 @@ object VoiceForwardHook {
         for (data in createList) {
             val method = data.resolve(loader) ?: continue
             hooked += runCatching {
-                XposedBridge.hookMethod(method, object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
+                Hooks.hookMethod(method, object : HookCallback() {
+                    override fun beforeHookedMethod(param: HookParam) {
                         if (!Prefs.voiceForward()) return
                         val view = param.args.getOrNull(1) as? View ?: return
                         currentView = WeakReference(view)
@@ -154,8 +155,8 @@ object VoiceForwardHook {
         for (data in selectList) {
             val method = data.resolve(loader) ?: continue
             hooked += runCatching {
-                XposedBridge.hookMethod(method, object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
+                Hooks.hookMethod(method, object : HookCallback() {
+                    override fun beforeHookedMethod(param: HookParam) {
                         if (!Prefs.voiceForward()) return
                         val item = param.args.getOrNull(0) as? android.view.MenuItem ?: return
                         if (item.itemId != MENU_ID) return
@@ -179,8 +180,8 @@ object VoiceForwardHook {
         for (m in activityClass.declaredMethods) {
             if (m.name != "onActivityResult" || m.parameterTypes.size != 3) continue
             runCatching {
-                XposedBridge.hookMethod(m, object : XC_MethodHook() {
-                    override fun afterHookedMethod(param: MethodHookParam) {
+                Hooks.hookMethod(m, object : HookCallback() {
+                    override fun afterHookedMethod(param: HookParam) {
                         val requestCode = param.args.getOrNull(0) as? Int ?: return
                         if (requestCode != REQ_SELECT_CONTACT) return
                         val resultCode = param.args.getOrNull(1) as? Int ?: return

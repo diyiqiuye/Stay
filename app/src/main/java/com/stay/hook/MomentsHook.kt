@@ -4,8 +4,9 @@ import android.content.ContentValues
 import com.stay.core.Log2
 import com.stay.core.Prefs
 import com.stay.core.ProtoEdit
-import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
+import com.stay.core.HookCallback
+import com.stay.core.HookParam
+import com.stay.core.Hooks
 import java.lang.reflect.Method
 
 object MomentsHook {
@@ -51,8 +52,8 @@ object MomentsHook {
 
     private fun hookUpdate(m: Method): Int = runCatching {
         m.isAccessible = true
-        XposedBridge.hookMethod(m, object : XC_MethodHook() {
-            override fun beforeHookedMethod(param: MethodHookParam) {
+        Hooks.hookMethod(m, object : HookCallback() {
+            override fun beforeHookedMethod(param: HookParam) {
                 runCatching { intercept(param) }.onFailure {
                     Log2.e("朋友圈拦截异常（已忽略）", it)
                 }
@@ -64,7 +65,7 @@ object MomentsHook {
         0
     }
 
-    private fun intercept(param: XC_MethodHook.MethodHookParam) {
+    private fun intercept(param: HookParam) {
         if (!Prefs.enabled() || !Prefs.momentsEnabled()) return
 
         val table = param.args.getOrNull(0) as? String ?: return

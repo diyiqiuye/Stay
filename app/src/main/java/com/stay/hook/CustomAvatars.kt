@@ -15,8 +15,9 @@ import com.stay.core.Prefs
 import com.stay.dex.Descriptor
 import com.stay.dex.DexKitLoader
 import com.stay.group.GroupResolver
-import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
+import com.stay.core.HookCallback
+import com.stay.core.HookParam
+import com.stay.core.Hooks
 import org.json.JSONArray
 import org.json.JSONObject
 import org.luckypray.dexkit.DexKitBridge
@@ -49,8 +50,8 @@ object CustomAvatars {
         var hooked = 0
         methods.forEach { method ->
             runCatching {
-                XposedBridge.hookMethod(method, object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
+                Hooks.hookMethod(method, object : HookCallback() {
+                    override fun beforeHookedMethod(param: HookParam) {
                         runCatching { applyAvatar(param) }
                             .onFailure { Log2.d { "自定义头像 hook 异常：${it.message}" } }
                     }
@@ -61,7 +62,7 @@ object CustomAvatars {
         Log2.i("自定义好友头像：解析到 ${methods.size} 个挂点，成功 hook $hooked 个")
     }
 
-    private fun applyAvatar(param: XC_MethodHook.MethodHookParam) {
+    private fun applyAvatar(param: HookParam) {
         val imageView = param.args.getOrNull(0) as? ImageView ?: return
         val username = param.args.getOrNull(1) as? String ?: return
         val base64 = avatarFor(username) ?: return

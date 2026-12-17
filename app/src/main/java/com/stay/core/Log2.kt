@@ -1,7 +1,6 @@
 package com.stay.core
 
 import android.util.Log
-import de.robv.android.xposed.XposedBridge
 
 object Log2 {
 
@@ -12,30 +11,23 @@ object Log2 {
 
     fun i(msg: String) {
         Log.i(TAG, msg)
-        bridge { XposedBridge.log("[$TAG] $msg") }
+        Hooks.log(Log.INFO, TAG, msg)
     }
 
     fun w(msg: String, t: Throwable? = null) {
         Log.w(TAG, msg, t)
-        bridge { XposedBridge.log("[$TAG] W: $msg${t?.let { " ${it.javaClass.simpleName}: ${it.message}" } ?: ""}") }
+        Hooks.log(Log.WARN, TAG, msg + (t?.let { " ${it.javaClass.simpleName}: ${it.message}" } ?: ""), t)
     }
 
     fun e(msg: String, t: Throwable? = null) {
         Log.e(TAG, msg, t)
-        bridge { XposedBridge.log("[$TAG] E: $msg${t?.let { " ${it.javaClass.simpleName}: ${it.message}" } ?: ""}") }
+        Hooks.log(Log.ERROR, TAG, msg + (t?.let { " ${it.javaClass.simpleName}: ${it.message}" } ?: ""), t)
     }
 
     fun d(msg: () -> String) {
         if (!verbose) return
         val s = runCatching(msg).getOrElse { return }
         Log.d(TAG, s)
-        bridge { XposedBridge.log("[$TAG] D: $s") }
-    }
-
-    private inline fun bridge(block: () -> Unit) {
-        try {
-            block()
-        } catch (_: Throwable) {
-        }
+        Hooks.log(Log.DEBUG, TAG, s)
     }
 }
