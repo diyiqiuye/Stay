@@ -82,8 +82,8 @@ object LogExport {
         sb.appendLine(collectLogcat())
         sb.appendLine()
 
-        sb.appendLine("=== LSPosed 模块日志 ===")
-        sb.appendLine(collectLsposedLog())
+        sb.appendLine("=== Zygisk 模块日志 ===")
+        sb.appendLine(collectZygiskLog())
         return sb.toString()
     }
 
@@ -93,10 +93,10 @@ object LogExport {
             ?: ""
     }
 
-    private fun collectLsposedLog(): String {
-        val text = runProcess("su", "-c", "cat /data/adb/lspd/log/modules_*.log")
+    private fun collectZygiskLog(): String {
+        val text = runProcess("su", "-c", "logcat -d -v threadtime -s StayZygisk:* Shanhai:*")
             ?: return ""
-        val lines = text.lineSequence().filter { it.contains("com.stay") }.toList()
+        val lines = text.lineSequence().toList()
         return if (lines.size > 3000) lines.takeLast(3000).joinToString("\n") else lines.joinToString("\n")
     }
 

@@ -21,8 +21,12 @@
     <string name="feature_moments_fake_likes">伪集赞</string>
     <string name="feature_moments_comments">朋友圈评论防撤回</string>
     <string name="section_other">其他</string>
+    <string name="section_chat">聊天</string>
+    <string name="feature_message_time">消息时间增强</string>
     <string name="feature_biz_message_list">订阅号消息列表</string>
     <string name="feature_voice_forward">语音转发</string>
+    <string name="feature_auto_raw_image">自动勾选原图</string>
+    <string name="feature_force_notify_unlimited">提醒无限制</string>
     <string name="dialog_done">完成</string>
 
     <string name="avatar_title">好友头像</string>
@@ -36,6 +40,37 @@
 
     <string name="section_beautify">界面美化</string>
     <string name="feature_liquid_glass">液态玻璃底栏</string>
+    <string name="feature_center_profile_card">资料卡居中</string>
+    <string name="feature_center_profile_card_desc">居中「我」界面的资料卡</string>
+    <string name="feature_hide_me_tab">「我」页面精简</string>
+    <string name="feature_hide_me_tab_desc">精简「我」页面的部分组件</string>
+
+    <string name="center_profile_title">资料卡居中</string>
+    <string name="center_profile_visibility">内容可见性</string>
+    <string name="center_profile_show_name">显示昵称</string>
+    <string name="center_profile_show_alias">显示微信号</string>
+    <string name="center_profile_show_signature">显示签名</string>
+    <string name="center_profile_replacements">文本替换设置</string>
+    <string name="center_profile_custom_name">自定义昵称（留空使用原文）</string>
+    <string name="center_profile_custom_alias">自定义微信号（留空使用原文）</string>
+    <string name="center_profile_custom_signature">自定义签名（留空使用原文）</string>
+    <string name="center_profile_layout">布局与尺寸配置</string>
+    <string name="center_profile_avatar_top_margin">头像顶部边距 dp</string>
+    <string name="center_profile_avatar_size">头像大小 dp</string>
+    <string name="center_profile_name_top_margin">昵称顶部边距 dp</string>
+    <string name="center_profile_alias_top_margin">微信号顶部边距 dp</string>
+    <string name="center_profile_signature_top_margin">签名顶部边距 dp</string>
+    <string name="center_profile_colors">背景颜色配置</string>
+    <string name="center_profile_light_bg">亮色背景</string>
+    <string name="center_profile_dark_bg">暗色背景</string>
+
+    <string name="hide_me_title">「我」页面精简</string>
+    <string name="hide_me_moments">隐藏朋友圈标签</string>
+    <string name="hide_me_works">隐藏作品标签</string>
+    <string name="hide_me_works_summary">取决于微信版本，可能为“视频号”“视频号和公众号”“作品”</string>
+    <string name="hide_me_cards">隐藏卡包标签</string>
+    <string name="hide_me_cards_summary">取决于微信版本，可能为“卡包”“小店与卡包”</string>
+    <string name="hide_me_stickers">隐藏表情标签</string>
     <string name="status_active">已激活</string>
     <string name="status_inactive">未激活</string>
     <string name="status_active_summary">模块正在微信中运行</string>
@@ -99,4 +134,26 @@
 
     <string name="developer_name">QiuYe</string>
     <string name="developer_role">开发者</string>
+
+    <string name="message_time_title">消息时间增强</string>
+    <string name="message_time_row_summary">点击展开详细设置</string>
+    <string name="message_time_expand_settings">点击展开详细设置</string>
+    <string name="message_time_template">显示格式模板</string>
+    <string name="message_time_placeholders">点击插入占位符：</string>
+    <string name="message_time_placeholder_time">具体时间</string>
+    <string name="message_time_placeholder_relative">相对时间</string>
+    <string name="message_time_placeholder_type">消息类型</string>
+    <string name="message_time_placeholder_msg_id">消息 ID</string>
+    <string name="message_time_placeholder_msg_svr_id">服务器 ID</string>
+    <string name="message_time_placeholder_mentioned">@ 成员</string>
+    <string name="message_time_format">时间格式</string>
+    <string name="message_time_size">字体大小</string>
+    <string name="message_time_color_light">字体颜色（亮色模式）</string>
+    <string name="message_time_color_dark">字体颜色（暗色模式）</string>
+    <string name="message_time_color_hint">gray / #808080</string>
+    <string name="message_time_centered">时间居中显示</string>
+    <string name="message_time_centered_summary">时间是否始终居中，不根据发送方居左或居右</string>
+    <string name="message_time_save">保存</string>
+    <string name="message_time_cancel">取消</string>
+    <string name="message_time_invalid_number">数字格式不正确</string>
 </resources>

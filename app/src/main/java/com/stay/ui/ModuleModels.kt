@@ -6,6 +6,7 @@ import com.stay.core.Prefs
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Blocklist
 import top.yukonga.miuix.kmp.icon.extended.Community
+import top.yukonga.miuix.kmp.icon.extended.Contacts
 import top.yukonga.miuix.kmp.icon.extended.GridView
 import top.yukonga.miuix.kmp.icon.extended.HorizontalSplit
 import top.yukonga.miuix.kmp.icon.extended.Messages
@@ -13,6 +14,7 @@ import top.yukonga.miuix.kmp.icon.extended.Notes
 import top.yukonga.miuix.kmp.icon.extended.Photos
 import top.yukonga.miuix.kmp.icon.extended.Send
 import top.yukonga.miuix.kmp.icon.extended.Sort
+import top.yukonga.miuix.kmp.icon.extended.Stopwatch
 
 internal data class ModuleStatus(
     val active: Boolean = false,
@@ -39,8 +41,23 @@ internal data class AvatarContact(
     val display: String,
 )
 
+internal val MESSAGE_TIME_PLACEHOLDERS = listOf(
+    R.string.message_time_placeholder_time to "\$time",
+    R.string.message_time_placeholder_relative to "\$relativeTime",
+    R.string.message_time_placeholder_type to "\$type",
+    R.string.message_time_placeholder_msg_id to "\$msgId",
+    R.string.message_time_placeholder_msg_svr_id to "\$msgSvrId",
+    R.string.message_time_placeholder_mentioned to "\$mentionedUsers",
+)
+
 internal fun primaryFeatures(): List<FeatureSpec> = listOf(
     FeatureSpec(Prefs.ENABLED, R.string.feature_recall_master, MiuixIcons.Messages, false),
+)
+
+internal fun chatFeatures(): List<FeatureSpec> = listOf(
+    FeatureSpec(Prefs.MESSAGE_TIME_ENABLED, R.string.feature_message_time, MiuixIcons.Stopwatch, false),
+    FeatureSpec(Prefs.AUTO_RAW_IMAGE, R.string.feature_auto_raw_image, MiuixIcons.Photos, false),
+    FeatureSpec(Prefs.FORCE_NOTIFY_UNLIMITED, R.string.feature_force_notify_unlimited, MiuixIcons.Notes, false),
 )
 
 internal fun featureGroups(): List<FeatureGroup> = listOf(
@@ -68,6 +85,8 @@ internal fun featureGroups(): List<FeatureGroup> = listOf(
         MiuixIcons.Photos,
         listOf(
             FeatureSpec(Prefs.LIQUID_GLASS_ENABLED, R.string.feature_liquid_glass, MiuixIcons.HorizontalSplit, false),
+            FeatureSpec(Prefs.CENTER_PROFILE_CARD_ENABLED, R.string.feature_center_profile_card, MiuixIcons.Contacts, false),
+            FeatureSpec(Prefs.HIDE_ME_TAB_ENABLED, R.string.feature_hide_me_tab, MiuixIcons.Blocklist, false),
         ),
     ),
     FeatureGroup(

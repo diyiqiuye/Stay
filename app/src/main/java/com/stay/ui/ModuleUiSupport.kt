@@ -69,7 +69,7 @@ internal fun uiRestartWeChat(context: Context) {
             ProcessBuilder(
                 "su",
                 "-c",
-                "am force-stop ${Core.HOST_PACKAGE}; sleep 1; " +
+                "sleep 2; am force-stop ${Core.HOST_PACKAGE}; sleep 1; " +
                     "monkey -p ${Core.HOST_PACKAGE} -c android.intent.category.LAUNCHER 1",
             ).redirectErrorStream(true).start().waitFor() == 0
         }.getOrDefault(false)
@@ -88,7 +88,7 @@ internal fun uiEnsureFeatureDefaults(context: Context) {
     val prefs = uiModulePreferences(context)
     val editor = prefs.edit()
     var changed = false
-    val all = primaryFeatures() + featureGroups().flatMap { it.features }
+    val all = primaryFeatures() + chatFeatures() + featureGroups().flatMap { it.features }
 
     val baselineKey = "shanhai_config_baseline_v1"
     if (!prefs.contains(baselineKey)) {

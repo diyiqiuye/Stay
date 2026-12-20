@@ -52,6 +52,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -112,6 +113,7 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
+import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
@@ -121,6 +123,7 @@ import top.yukonga.miuix.kmp.extra.SuperDialog
 import top.yukonga.miuix.kmp.extra.SuperSwitch
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
+import top.yukonga.miuix.kmp.icon.extended.Blocklist
 import top.yukonga.miuix.kmp.icon.extended.ChevronForward
 import top.yukonga.miuix.kmp.icon.extended.Close
 import top.yukonga.miuix.kmp.icon.extended.Contacts
@@ -139,6 +142,7 @@ import top.yukonga.miuix.kmp.theme.ThemeController
 
 private enum class MiuixSubPage {
     MAIN,
+    CHAT,
     UPDATE_SETTINGS,
     ABOUT_STAY,
     UPDATE_HISTORY,
@@ -256,6 +260,9 @@ class MainActivity : ComponentActivity() {
             label = "miuix-page",
         ) { page ->
             when (page) {
+                MiuixSubPage.CHAT -> MiuixChatPage(
+                    onBack = { subPage = MiuixSubPage.MAIN },
+                )
                 MiuixSubPage.UPDATE_SETTINGS -> MiuixUpdateSettingsPage(
                     onBack = { subPage = MiuixSubPage.MAIN },
                     onOpenAboutStay = { subPage = MiuixSubPage.ABOUT_STAY },
@@ -321,7 +328,11 @@ class MainActivity : ComponentActivity() {
                                 scrollBehavior = topAppBarScrollBehavior,
                                 onOpenUpdateSettings = { subPage = MiuixSubPage.UPDATE_SETTINGS },
                             )
-                            1 -> FeaturesPage(padding, topAppBarScrollBehavior)
+                            1 -> FeaturesPage(
+                                padding = padding,
+                                scrollBehavior = topAppBarScrollBehavior,
+                                onOpenChat = { subPage = MiuixSubPage.CHAT },
+                            )
                             else -> AboutPage(
                                 padding = padding,
                                 scrollBehavior = topAppBarScrollBehavior,
@@ -463,14 +474,16 @@ class MainActivity : ComponentActivity() {
     private fun FeaturesPage(
         padding: PaddingValues,
         scrollBehavior: ScrollBehavior,
+        onOpenChat: () -> Unit,
     ) {
         val context = LocalContext.current
         val prefs = remember(context) { modulePreferences(context) }
         val primary = remember { primaryFeatures() }
+        val chat = remember { chatFeatures() }
         val groups = remember { featureGroups() }
 
-        val allFeatures = remember(primary, groups) {
-            primary + groups.flatMap { it.features }
+        val allFeatures = remember(primary, groups, chat) {
+            primary + chat + groups.flatMap { it.features }
         }
         val states = remember(allFeatures, prefs) {
             mutableStateMapOf<String, Boolean>().apply {
@@ -489,6 +502,8 @@ class MainActivity : ComponentActivity() {
         var activeGroup by remember { mutableStateOf<FeatureGroup?>(null) }
         var showAvatarDialog by remember { mutableStateOf(false) }
         var showBeautifyDialog by remember { mutableStateOf(false) }
+        var showCenterProfileDialog by remember { mutableStateOf(false) }
+        var showHideMeDialog by remember { mutableStateOf(false) }
         PageList(padding, scrollBehavior) {
             item { SmallTitle(text = stringResource(R.string.section_primary)) }
             item {
@@ -517,7 +532,19 @@ class MainActivity : ComponentActivity() {
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp),
                 ) {
-                    groups.forEachIndexed { index, group ->
+                    SuperArrow(
+                        title = stringResource(R.string.section_chat),
+                        startAction = {
+                            Icon(
+                                imageVector = MiuixIcons.Messages,
+                                contentDescription = null,
+                                tint = MiuixTheme.colorScheme.primary,
+                            )
+                        },
+                        onClick = onOpenChat,
+                    )
+                    HorizontalDivider(Modifier.padding(start = 16.dp))
+                    groups.forEach { group ->
                         SuperArrow(
                             title = stringResource(group.titleRes),
                             startAction = {
@@ -536,22 +563,8 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                         )
-                        if (index != groups.lastIndex) {
-                            HorizontalDivider(Modifier.padding(start = 16.dp))
-                        }
+                        HorizontalDivider(Modifier.padding(start = 16.dp))
                     }
-                    HorizontalDivider(Modifier.padding(start = 16.dp))
-                    SuperArrow(
-                        title = stringResource(R.string.avatar_title),
-                        startAction = {
-                            Icon(
-                                imageVector = MiuixIcons.Contacts,
-                                contentDescription = null,
-                                tint = MiuixTheme.colorScheme.primary,
-                            )
-                        },
-                        onClick = { showAvatarDialog = true },
-                    )
                 }
             }
         }
@@ -575,6 +588,23 @@ class MainActivity : ComponentActivity() {
                             HorizontalDivider(Modifier.padding(start = 16.dp))
                         }
                     }
+                    if (group.titleRes == R.string.section_other) {
+                        HorizontalDivider(Modifier.padding(start = 16.dp))
+                        SuperArrow(
+                            title = stringResource(R.string.avatar_title),
+                            startAction = {
+                                Icon(
+                                    imageVector = MiuixIcons.Contacts,
+                                    contentDescription = null,
+                                    tint = MiuixTheme.colorScheme.primary,
+                                )
+                            },
+                            onClick = {
+                                showGroupDialog = false
+                                showAvatarDialog = true
+                            },
+                        )
+                    }
                     Spacer(Modifier.height(8.dp))
                     TextButton(
                         text = stringResource(R.string.dialog_done),
@@ -593,6 +623,24 @@ class MainActivity : ComponentActivity() {
         BeautifyDialog(
             show = showBeautifyDialog,
             onDismiss = { showBeautifyDialog = false },
+            onOpenCenterProfile = {
+                showBeautifyDialog = false
+                showCenterProfileDialog = true
+            },
+            onOpenHideMe = {
+                showBeautifyDialog = false
+                showHideMeDialog = true
+            },
+        )
+
+        CenterProfileCardDialog(
+            show = showCenterProfileDialog,
+            onDismiss = { showCenterProfileDialog = false },
+        )
+
+        HideMeTabDialog(
+            show = showHideMeDialog,
+            onDismiss = { showHideMeDialog = false },
         )
     }
 
@@ -600,11 +648,19 @@ class MainActivity : ComponentActivity() {
     private fun BeautifyDialog(
         show: Boolean,
         onDismiss: () -> Unit,
+        onOpenCenterProfile: () -> Unit,
+        onOpenHideMe: () -> Unit,
     ) {
         val context = LocalContext.current
         val prefs = remember(context) { modulePreferences(context) }
         var glassEnabled by remember(show) {
             mutableStateOf(prefs.getBoolean(Prefs.LIQUID_GLASS_ENABLED, false))
+        }
+        var centerEnabled by remember(show) {
+            mutableStateOf(prefs.getBoolean(Prefs.CENTER_PROFILE_CARD_ENABLED, false))
+        }
+        var hideMeEnabled by remember(show) {
+            mutableStateOf(prefs.getBoolean(Prefs.HIDE_ME_TAB_ENABLED, false))
         }
 
         SuperDialog(
@@ -630,8 +686,372 @@ class MainActivity : ComponentActivity() {
                             )
                         },
                     )
+                    HorizontalDivider(Modifier.padding(start = 16.dp))
+                    BasicComponent(
+                        title = stringResource(R.string.feature_center_profile_card),
+                        summary = stringResource(R.string.message_time_row_summary),
+                        startAction = {
+                            Icon(
+                                imageVector = MiuixIcons.Contacts,
+                                contentDescription = null,
+                                tint = MiuixTheme.colorScheme.primary,
+                            )
+                        },
+                        endActions = {
+                            Switch(
+                                checked = centerEnabled,
+                                onCheckedChange = {
+                                    centerEnabled = it
+                                    prefs.edit().putBoolean(Prefs.CENTER_PROFILE_CARD_ENABLED, it).apply()
+                                },
+                            )
+                        },
+                        onClick = onOpenCenterProfile,
+                    )
+                    HorizontalDivider(Modifier.padding(start = 16.dp))
+                    BasicComponent(
+                        title = stringResource(R.string.feature_hide_me_tab),
+                        summary = stringResource(R.string.message_time_row_summary),
+                        startAction = {
+                            Icon(
+                                imageVector = MiuixIcons.Blocklist,
+                                contentDescription = null,
+                                tint = MiuixTheme.colorScheme.primary,
+                            )
+                        },
+                        endActions = {
+                            Switch(
+                                checked = hideMeEnabled,
+                                onCheckedChange = {
+                                    hideMeEnabled = it
+                                    val editor = prefs.edit().putBoolean(Prefs.HIDE_ME_TAB_ENABLED, it)
+                                    if (!it) {
+                                        editor.putBoolean(Prefs.HIDE_ME_MOMENTS, false)
+                                        editor.putBoolean(Prefs.HIDE_ME_FINDER, false)
+                                        editor.putBoolean(Prefs.HIDE_ME_CARDS, false)
+                                        editor.putBoolean(Prefs.HIDE_ME_EMOJI, false)
+                                    }
+                                    editor.apply()
+                                },
+                            )
+                        },
+                        onClick = onOpenHideMe,
+                    )
                 }
 
+                Spacer(Modifier.height(8.dp))
+                TextButton(
+                    text = stringResource(R.string.dialog_done),
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun CenterProfileCardDialog(
+        show: Boolean,
+        onDismiss: () -> Unit,
+    ) {
+        val context = LocalContext.current
+        val prefs = remember(context) { modulePreferences(context) }
+        var showName by remember(show) {
+            mutableStateOf(prefs.getBoolean(Prefs.CENTER_PROFILE_SHOW_NAME, true))
+        }
+        var showAlias by remember(show) {
+            mutableStateOf(prefs.getBoolean(Prefs.CENTER_PROFILE_SHOW_ALIAS, true))
+        }
+        var showSignature by remember(show) {
+            mutableStateOf(prefs.getBoolean(Prefs.CENTER_PROFILE_SHOW_SIGNATURE, true))
+        }
+        var nameText by remember(show) {
+            mutableStateOf(prefs.getString(Prefs.CENTER_PROFILE_NAME_TEXT, "").orEmpty())
+        }
+        var aliasText by remember(show) {
+            mutableStateOf(prefs.getString(Prefs.CENTER_PROFILE_ALIAS_TEXT, "").orEmpty())
+        }
+        var signatureText by remember(show) {
+            mutableStateOf(prefs.getString(Prefs.CENTER_PROFILE_SIGNATURE_TEXT, "").orEmpty())
+        }
+        var avatarTopMargin by remember(show) {
+            mutableStateOf(
+                prefs.getInt(Prefs.CENTER_PROFILE_AVATAR_TOP_MARGIN, Prefs.DEFAULT_PROFILE_AVATAR_TOP_MARGIN).toString(),
+            )
+        }
+        var avatarSize by remember(show) {
+            mutableStateOf(
+                prefs.getInt(Prefs.CENTER_PROFILE_AVATAR_SIZE, Prefs.DEFAULT_PROFILE_AVATAR_SIZE).toString(),
+            )
+        }
+        var nameTopMargin by remember(show) {
+            mutableStateOf(
+                prefs.getInt(Prefs.CENTER_PROFILE_NAME_TOP_MARGIN, Prefs.DEFAULT_PROFILE_NAME_TOP_MARGIN).toString(),
+            )
+        }
+        var aliasTopMargin by remember(show) {
+            mutableStateOf(
+                prefs.getInt(Prefs.CENTER_PROFILE_ALIAS_TOP_MARGIN, Prefs.DEFAULT_PROFILE_ALIAS_TOP_MARGIN).toString(),
+            )
+        }
+        var signatureTopMargin by remember(show) {
+            mutableStateOf(
+                prefs.getInt(Prefs.CENTER_PROFILE_SIGNATURE_TOP_MARGIN, Prefs.DEFAULT_PROFILE_SIGNATURE_TOP_MARGIN).toString(),
+            )
+        }
+        var lightBg by remember(show) {
+            mutableStateOf(prefs.getString(Prefs.CENTER_PROFILE_LIGHT_BG, Prefs.DEFAULT_PROFILE_LIGHT_BG) ?: Prefs.DEFAULT_PROFILE_LIGHT_BG)
+        }
+        var darkBg by remember(show) {
+            mutableStateOf(prefs.getString(Prefs.CENTER_PROFILE_DARK_BG, Prefs.DEFAULT_PROFILE_DARK_BG) ?: Prefs.DEFAULT_PROFILE_DARK_BG)
+        }
+        SuperDialog(
+            show = show,
+            title = stringResource(R.string.center_profile_title),
+            onDismissRequest = onDismiss,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 520.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Text(
+                    text = stringResource(R.string.center_profile_visibility),
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp),
+                )
+                SuperSwitch(
+                    checked = showName,
+                    onCheckedChange = { showName = it },
+                    title = stringResource(R.string.center_profile_show_name),
+                )
+                SuperSwitch(
+                    checked = showAlias,
+                    onCheckedChange = { showAlias = it },
+                    title = stringResource(R.string.center_profile_show_alias),
+                )
+                SuperSwitch(
+                    checked = showSignature,
+                    onCheckedChange = { showSignature = it },
+                    title = stringResource(R.string.center_profile_show_signature),
+                )
+                Text(
+                    text = stringResource(R.string.center_profile_replacements),
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp),
+                )
+                MiuixDialogField(
+                    label = stringResource(R.string.center_profile_custom_name),
+                    value = nameText,
+                    onValueChange = { nameText = it },
+                )
+                MiuixDialogField(
+                    label = stringResource(R.string.center_profile_custom_alias),
+                    value = aliasText,
+                    onValueChange = { aliasText = it },
+                )
+                MiuixDialogField(
+                    label = stringResource(R.string.center_profile_custom_signature),
+                    value = signatureText,
+                    onValueChange = { signatureText = it },
+                )
+                Text(
+                    text = stringResource(R.string.center_profile_layout),
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp),
+                )
+                MiuixDialogField(
+                    label = stringResource(R.string.center_profile_avatar_top_margin),
+                    value = avatarTopMargin,
+                    onValueChange = { input -> avatarTopMargin = input.filter { it.isDigit() } },
+                )
+                MiuixDialogField(
+                    label = stringResource(R.string.center_profile_avatar_size),
+                    value = avatarSize,
+                    onValueChange = { input -> avatarSize = input.filter { it.isDigit() } },
+                )
+                MiuixDialogField(
+                    label = stringResource(R.string.center_profile_name_top_margin),
+                    value = nameTopMargin,
+                    onValueChange = { input -> nameTopMargin = input.filter { it.isDigit() } },
+                )
+                MiuixDialogField(
+                    label = stringResource(R.string.center_profile_alias_top_margin),
+                    value = aliasTopMargin,
+                    onValueChange = { input -> aliasTopMargin = input.filter { it.isDigit() } },
+                )
+                MiuixDialogField(
+                    label = stringResource(R.string.center_profile_signature_top_margin),
+                    value = signatureTopMargin,
+                    onValueChange = { input -> signatureTopMargin = input.filter { it.isDigit() } },
+                )
+                Text(
+                    text = stringResource(R.string.center_profile_colors),
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp),
+                )
+                MiuixDialogField(
+                    label = stringResource(R.string.center_profile_light_bg),
+                    value = lightBg,
+                    onValueChange = { lightBg = it },
+                )
+                MiuixDialogField(
+                    label = stringResource(R.string.center_profile_dark_bg),
+                    value = darkBg,
+                    onValueChange = { darkBg = it },
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                ) {
+                    TextButton(
+                        text = stringResource(R.string.message_time_cancel),
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        text = stringResource(R.string.message_time_save),
+                        onClick = {
+                            val avatarTop = avatarTopMargin.toIntOrNull()
+                            val avatar = avatarSize.toIntOrNull()
+                            val nameTop = nameTopMargin.toIntOrNull()
+                            val aliasTop = aliasTopMargin.toIntOrNull()
+                            val signatureTop = signatureTopMargin.toIntOrNull()
+                            if (avatarTop == null || avatar == null || nameTop == null ||
+                                aliasTop == null || signatureTop == null || avatar <= 0
+                            ) {
+                                Toast.makeText(
+                                    context,
+                                    R.string.message_time_invalid_number,
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                                return@TextButton
+                            }
+                            val validLight = lightBg.trim().takeIf {
+                                runCatching { android.graphics.Color.parseColor(it) }.isSuccess
+                            } ?: Prefs.DEFAULT_PROFILE_LIGHT_BG
+                            val validDark = darkBg.trim().takeIf {
+                                runCatching { android.graphics.Color.parseColor(it) }.isSuccess
+                            } ?: Prefs.DEFAULT_PROFILE_DARK_BG
+                            prefs.edit()
+                                .putBoolean(Prefs.CENTER_PROFILE_SHOW_NAME, showName)
+                                .putBoolean(Prefs.CENTER_PROFILE_SHOW_ALIAS, showAlias)
+                                .putBoolean(Prefs.CENTER_PROFILE_SHOW_SIGNATURE, showSignature)
+                                .putString(Prefs.CENTER_PROFILE_NAME_TEXT, nameText.trim())
+                                .putString(Prefs.CENTER_PROFILE_ALIAS_TEXT, aliasText.trim())
+                                .putString(Prefs.CENTER_PROFILE_SIGNATURE_TEXT, signatureText.trim())
+                                .putInt(Prefs.CENTER_PROFILE_AVATAR_TOP_MARGIN, avatarTop.coerceIn(0, 200))
+                                .putInt(Prefs.CENTER_PROFILE_AVATAR_SIZE, avatar.coerceIn(1, 200))
+                                .putInt(Prefs.CENTER_PROFILE_NAME_TOP_MARGIN, nameTop.coerceIn(0, 200))
+                                .putInt(Prefs.CENTER_PROFILE_ALIAS_TOP_MARGIN, aliasTop.coerceIn(0, 200))
+                                .putInt(Prefs.CENTER_PROFILE_SIGNATURE_TOP_MARGIN, signatureTop.coerceIn(0, 200))
+                                .putString(Prefs.CENTER_PROFILE_LIGHT_BG, validLight)
+                                .putString(Prefs.CENTER_PROFILE_DARK_BG, validDark)
+                                .apply()
+                            onDismiss()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun MiuixDialogField(
+        label: String,
+        value: String,
+        onValueChange: (String) -> Unit,
+    ) {
+        TextField(
+            value = value,
+            onValueChange = onValueChange,
+            label = label,
+            useLabelAsPlaceholder = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+    }
+
+    @Composable
+    private fun HideMeTabDialog(
+        show: Boolean,
+        onDismiss: () -> Unit,
+    ) {
+        val context = LocalContext.current
+        val prefs = remember(context) { modulePreferences(context) }
+        var hideMoments by remember(show) {
+            mutableStateOf(prefs.getBoolean(Prefs.HIDE_ME_MOMENTS, false))
+        }
+        var hideFinder by remember(show) {
+            mutableStateOf(prefs.getBoolean(Prefs.HIDE_ME_FINDER, false))
+        }
+        var hideCards by remember(show) {
+            mutableStateOf(prefs.getBoolean(Prefs.HIDE_ME_CARDS, false))
+        }
+        var hideEmoji by remember(show) {
+            mutableStateOf(prefs.getBoolean(Prefs.HIDE_ME_EMOJI, false))
+        }
+        SuperDialog(
+            show = show,
+            title = stringResource(R.string.hide_me_title),
+            onDismissRequest = onDismiss,
+        ) {
+            Column {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    SuperSwitch(
+                        checked = hideMoments,
+                        onCheckedChange = {
+                            hideMoments = it
+                            val editor = prefs.edit().putBoolean(Prefs.HIDE_ME_MOMENTS, it)
+                            if (it) editor.putBoolean(Prefs.HIDE_ME_TAB_ENABLED, true)
+                            editor.apply()
+                        },
+                        title = stringResource(R.string.hide_me_moments),
+                    )
+                    HorizontalDivider(Modifier.padding(start = 16.dp))
+                    SuperSwitch(
+                        checked = hideFinder,
+                        onCheckedChange = {
+                            hideFinder = it
+                            val editor = prefs.edit().putBoolean(Prefs.HIDE_ME_FINDER, it)
+                            if (it) editor.putBoolean(Prefs.HIDE_ME_TAB_ENABLED, true)
+                            editor.apply()
+                        },
+                        title = stringResource(R.string.hide_me_works),
+                        summary = stringResource(R.string.hide_me_works_summary),
+                    )
+                    HorizontalDivider(Modifier.padding(start = 16.dp))
+                    SuperSwitch(
+                        checked = hideCards,
+                        onCheckedChange = {
+                            hideCards = it
+                            val editor = prefs.edit().putBoolean(Prefs.HIDE_ME_CARDS, it)
+                            if (it) editor.putBoolean(Prefs.HIDE_ME_TAB_ENABLED, true)
+                            editor.apply()
+                        },
+                        title = stringResource(R.string.hide_me_cards),
+                        summary = stringResource(R.string.hide_me_cards_summary),
+                    )
+                    HorizontalDivider(Modifier.padding(start = 16.dp))
+                    SuperSwitch(
+                        checked = hideEmoji,
+                        onCheckedChange = {
+                            hideEmoji = it
+                            val editor = prefs.edit().putBoolean(Prefs.HIDE_ME_EMOJI, it)
+                            if (it) editor.putBoolean(Prefs.HIDE_ME_TAB_ENABLED, true)
+                            editor.apply()
+                        },
+                        title = stringResource(R.string.hide_me_stickers),
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
                 TextButton(
                     text = stringResource(R.string.dialog_done),
@@ -1018,7 +1438,7 @@ class MainActivity : ComponentActivity() {
         val prefs = modulePreferences(this)
         val editor = prefs.edit()
         var changed = false
-        val all = primaryFeatures() + featureGroups().flatMap { it.features }
+        val all = primaryFeatures() + chatFeatures() + featureGroups().flatMap { it.features }
 
         val baselineKey = "shanhai_config_baseline_v1"
         if (!prefs.contains(baselineKey)) {
@@ -1137,6 +1557,281 @@ class MainActivity : ComponentActivity() {
         } catch (t: Throwable) {
             Log.e("ShanhaiAvatar", "encodeAvatar exception: $uri", t)
             null
+        }
+    }
+
+    @Composable
+    private fun MiuixChatPage(onBack: () -> Unit) {
+        val context = LocalContext.current
+        val prefs = remember(context) { modulePreferences(context) }
+        val chat = remember { chatFeatures() }
+        val states = remember(chat, prefs) {
+            mutableStateMapOf<String, Boolean>().apply {
+                chat.forEach { spec ->
+                    put(spec.key, prefs.getBoolean(spec.key, spec.default))
+                }
+            }
+        }
+        var showDialog by remember { mutableStateOf(false) }
+        fun setFeature(spec: FeatureSpec, checked: Boolean) {
+            states[spec.key] = checked
+            prefs.edit().putBoolean(spec.key, checked).apply()
+        }
+        MiuixSubPageScaffold(
+            title = stringResource(R.string.section_chat),
+            onBack = onBack,
+        ) { padding, scrollBehavior ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp),
+            ) {
+                Spacer(Modifier.height(8.dp))
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    chat.forEachIndexed { index, spec ->
+                        val checked = states[spec.key] ?: spec.default
+                        if (spec.key == Prefs.MESSAGE_TIME_ENABLED) {
+                            BasicComponent(
+                                title = stringResource(spec.titleRes),
+                                summary = stringResource(R.string.message_time_row_summary),
+                                startAction = {
+                                    Icon(
+                                        imageVector = spec.icon,
+                                        contentDescription = null,
+                                        tint = MiuixTheme.colorScheme.primary,
+                                    )
+                                },
+                                endActions = {
+                                    Switch(
+                                        checked = checked,
+                                        onCheckedChange = { setFeature(spec, it) },
+                                    )
+                                },
+                                onClick = { showDialog = true },
+                            )
+                        } else {
+                            FeatureSwitch(
+                                titleRes = spec.titleRes,
+                                icon = spec.icon,
+                                checked = checked,
+                            ) { setFeature(spec, it) }
+                        }
+                        if (index != chat.lastIndex) {
+                            HorizontalDivider(Modifier.padding(start = 16.dp))
+                        }
+                    }
+                }
+            }
+        }
+        MessageTimeDialog(
+            show = showDialog,
+            onDismiss = { showDialog = false },
+        )
+    }
+
+    @Composable
+    private fun MessageTimeDialog(
+        show: Boolean,
+        onDismiss: () -> Unit,
+    ) {
+        val context = LocalContext.current
+        val prefs = remember(context) { modulePreferences(context) }
+        var expanded by remember(show) { mutableStateOf(false) }
+        var template by remember(show) {
+            val stored = prefs.getString(Prefs.MESSAGE_TIME_TEMPLATE, null)
+            mutableStateOf(
+                if (stored == null || stored == Prefs.LEGACY_MESSAGE_TIME_TEMPLATE) {
+                    Prefs.DEFAULT_MESSAGE_TIME_TEMPLATE
+                } else {
+                    stored
+                },
+            )
+        }
+        var format by remember(show) {
+            mutableStateOf(
+                prefs.getString(Prefs.MESSAGE_TIME_FORMAT, Prefs.DEFAULT_MESSAGE_TIME_FORMAT)
+                    ?: Prefs.DEFAULT_MESSAGE_TIME_FORMAT,
+            )
+        }
+        var sizeText by remember(show) {
+            mutableStateOf(
+                prefs.getInt(Prefs.MESSAGE_TIME_SIZE, Prefs.DEFAULT_MESSAGE_TIME_SIZE).toString(),
+            )
+        }
+        var colorLight by remember(show) {
+            mutableStateOf(
+                prefs.getString(Prefs.MESSAGE_TIME_COLOR_LIGHT, Prefs.DEFAULT_MESSAGE_TIME_COLOR)
+                    ?: Prefs.DEFAULT_MESSAGE_TIME_COLOR,
+            )
+        }
+        var colorDark by remember(show) {
+            mutableStateOf(
+                prefs.getString(Prefs.MESSAGE_TIME_COLOR_DARK, Prefs.DEFAULT_MESSAGE_TIME_COLOR)
+                    ?: Prefs.DEFAULT_MESSAGE_TIME_COLOR,
+            )
+        }
+        var centered by remember(show) {
+            mutableStateOf(prefs.getBoolean(Prefs.MESSAGE_TIME_CENTERED, false))
+        }
+        SuperDialog(
+            show = show,
+            title = stringResource(R.string.message_time_title),
+            onDismissRequest = onDismiss,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 520.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { expanded = !expanded }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.message_time_expand_settings),
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        imageVector = MiuixIcons.ChevronForward,
+                        contentDescription = null,
+                        tint = MiuixTheme.colorScheme.primary,
+                        modifier = Modifier.graphicsLayer { rotationZ = if (expanded) 90f else 0f },
+                    )
+                }
+                if (expanded) {
+                    TextField(
+                        value = template,
+                        onValueChange = { template = it },
+                        label = stringResource(R.string.message_time_template),
+                        useLabelAsPlaceholder = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.message_time_placeholders),
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 4.dp),
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        MESSAGE_TIME_PLACEHOLDERS.forEach { (labelRes, token) ->
+                            MiuixPlaceholderChip(stringResource(labelRes)) {
+                                template += token
+                            }
+                        }
+                    }
+                }
+                TextField(
+                    value = format,
+                    onValueChange = { format = it },
+                    label = stringResource(R.string.message_time_format),
+                    useLabelAsPlaceholder = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+                TextField(
+                    value = sizeText,
+                    onValueChange = { input -> sizeText = input.filter { it.isDigit() } },
+                    label = stringResource(R.string.message_time_size),
+                    useLabelAsPlaceholder = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+                TextField(
+                    value = colorLight,
+                    onValueChange = { colorLight = it },
+                    label = stringResource(R.string.message_time_color_light),
+                    useLabelAsPlaceholder = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+                TextField(
+                    value = colorDark,
+                    onValueChange = { colorDark = it },
+                    label = stringResource(R.string.message_time_color_dark),
+                    useLabelAsPlaceholder = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+                SuperSwitch(
+                    checked = centered,
+                    onCheckedChange = { centered = it },
+                    title = stringResource(R.string.message_time_centered),
+                    summary = stringResource(R.string.message_time_centered_summary),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                ) {
+                    TextButton(
+                        text = stringResource(R.string.message_time_cancel),
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        text = stringResource(R.string.message_time_save),
+                        onClick = {
+                            val size = sizeText.toIntOrNull()
+                            if (size == null || size <= 0) {
+                                Toast.makeText(
+                                    context,
+                                    R.string.message_time_invalid_number,
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                                return@TextButton
+                            }
+                            prefs.edit()
+                                .putString(Prefs.MESSAGE_TIME_TEMPLATE, template)
+                                .putString(Prefs.MESSAGE_TIME_FORMAT, format)
+                                .putInt(Prefs.MESSAGE_TIME_SIZE, size)
+                                .putString(Prefs.MESSAGE_TIME_COLOR_LIGHT, colorLight)
+                                .putString(Prefs.MESSAGE_TIME_COLOR_DARK, colorDark)
+                                .putBoolean(Prefs.MESSAGE_TIME_CENTERED, centered)
+                                .apply()
+                            onDismiss()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun MiuixPlaceholderChip(text: String, onClick: () -> Unit) {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
+                .clickable(onClick = onClick)
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+        ) {
+            Text(
+                text = text,
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.primary,
+            )
         }
     }
 

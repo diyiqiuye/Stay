@@ -18,4 +18,5 @@ captures/
 *.db-wal
 *.apk
 *.zip
+zygisk/native/target/
 KeyInfo.bin

@@ -1,0 +1,219 @@
+package com.stay.core
+
+import android.content.Context
+import java.util.concurrent.CopyOnWriteArrayList
+
+object Prefs {
+
+    const val ENABLED = "enabled"
+    const val RECALL_OUTGOING = "recall_outgoing"
+
+    const val MOMENTS_ENABLED = "moments_enabled"
+    const val MOMENTS_ADS = "moments_ads"
+    const val MOMENTS_ORIGINAL = "moments_original"
+    const val MOMENTS_FAKE_LIKES = "moments_fake_likes"
+    const val MOMENTS_COMMENTS_ANTI = "moments_comments_anti"
+    const val BIZ_MESSAGE_LIST = "biz_message_list"
+    const val VOICE_FORWARD = "voice_forward"
+    const val AUTO_RAW_IMAGE = "auto_raw_image"
+    const val FORCE_NOTIFY_UNLIMITED = "force_notify_unlimited"
+    const val NOTICE_ENABLED = "notice_enabled"
+    const val NOTICE_DIM = "notice_dim"
+    const val NOTICE_BADGE = "notice_badge"
+    const val BADGE_TYPE = "badge_type"
+    const val NOTICE_LABEL = "notice_label"
+    const val VERBOSE = "verbose"
+
+    const val GROUPING_ENABLED = "grouping_enabled"
+    const val GROUP_SHOW_UNREAD = "group_show_unread"
+    const val GROUP_INCLUDE_OFFICIAL_UNREAD = "group_include_official_unread"
+    const val GROUP_ALL_LABEL = "group_all_label"
+
+    const val MESSAGE_TIME_ENABLED = "message_time_enabled"
+    const val MESSAGE_TIME_TEMPLATE = "message_time_template"
+    const val MESSAGE_TIME_FORMAT = "message_time_format"
+    const val MESSAGE_TIME_SIZE = "message_time_size"
+    const val MESSAGE_TIME_COLOR_LIGHT = "message_time_color_light"
+    const val MESSAGE_TIME_COLOR_DARK = "message_time_color_dark"
+    const val MESSAGE_TIME_CENTERED = "message_time_centered"
+
+    const val CENTER_PROFILE_CARD_ENABLED = "center_profile_card_enabled"
+    const val CENTER_PROFILE_SHOW_NAME = "center_profile_show_name"
+    const val CENTER_PROFILE_SHOW_ALIAS = "center_profile_show_alias"
+    const val CENTER_PROFILE_SHOW_SIGNATURE = "center_profile_show_signature"
+    const val CENTER_PROFILE_NAME_TEXT = "center_profile_name_text"
+    const val CENTER_PROFILE_ALIAS_TEXT = "center_profile_alias_text"
+    const val CENTER_PROFILE_SIGNATURE_TEXT = "center_profile_signature_text"
+    const val CENTER_PROFILE_AVATAR_TOP_MARGIN = "center_profile_avatar_top_margin"
+    const val CENTER_PROFILE_AVATAR_SIZE = "center_profile_avatar_size"
+    const val CENTER_PROFILE_NAME_TOP_MARGIN = "center_profile_name_top_margin"
+    const val CENTER_PROFILE_ALIAS_TOP_MARGIN = "center_profile_alias_top_margin"
+    const val CENTER_PROFILE_SIGNATURE_TOP_MARGIN = "center_profile_signature_top_margin"
+    const val CENTER_PROFILE_LIGHT_BG = "center_profile_light_bg"
+    const val CENTER_PROFILE_DARK_BG = "center_profile_dark_bg"
+
+    const val HIDE_ME_TAB_ENABLED = "hide_me_tab_enabled"
+    const val HIDE_ME_MOMENTS = "hide_me_moments"
+    const val HIDE_ME_FINDER = "hide_me_finder"
+    const val HIDE_ME_CARDS = "hide_me_cards"
+    const val HIDE_ME_EMOJI = "hide_me_emoji"
+
+    const val DEFAULT_PROFILE_AVATAR_TOP_MARGIN = 40
+    const val DEFAULT_PROFILE_AVATAR_SIZE = 80
+    const val DEFAULT_PROFILE_NAME_TOP_MARGIN = 4
+    const val DEFAULT_PROFILE_ALIAS_TOP_MARGIN = 4
+    const val DEFAULT_PROFILE_SIGNATURE_TOP_MARGIN = 4
+    const val DEFAULT_PROFILE_LIGHT_BG = "#FFFFFFFF"
+    const val DEFAULT_PROFILE_DARK_BG = "#FF191919"
+
+    const val DEFAULT_MESSAGE_TIME_TEMPLATE = "\$time"
+    const val LEGACY_MESSAGE_TIME_TEMPLATE = "\$time | \$type"
+    const val DEFAULT_MESSAGE_TIME_FORMAT = "yyyy/MM/dd HH:mm:ss"
+    const val DEFAULT_MESSAGE_TIME_SIZE = 11
+    const val DEFAULT_MESSAGE_TIME_COLOR = "gray"
+
+    const val LIQUID_GLASS_ENABLED = "liquid_glass_enabled"
+
+    const val DEFAULT_LABEL = "对方撤回了一条消息"
+
+    const val BADGE_TYPE_ICON = "icon"
+    const val BADGE_TYPE_TEXT = "text"
+
+    const val DEX_CACHE_TAG = "dex_cache_tag"
+    const val RECALL_RECORDS = "recall_records"
+
+    @Volatile
+    private var remoteMap: Map<String, Any?>? = null
+
+    private val configListeners = CopyOnWriteArrayList<Runnable>()
+
+    private fun sp() = Core.app?.getSharedPreferences(Core.PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun addConfigListener(listener: Runnable) {
+        if (!configListeners.contains(listener)) configListeners.add(listener)
+    }
+
+    fun setRemoteSnapshot(values: Map<String, Any?>) {
+        remoteMap = values
+        for (listener in configListeners) {
+            runCatching { listener.run() }
+        }
+    }
+
+    private fun remoteRaw(key: String): Pair<Boolean, Any?> {
+        val map = remoteMap
+        if (map != null && map.containsKey(key)) {
+            return true to map[key]
+        }
+        return false to null
+    }
+
+    fun enabled(): Boolean = getBool(ENABLED, false)
+    fun recallOutgoing(): Boolean = getBool(RECALL_OUTGOING, false)
+    fun momentsEnabled(): Boolean = getBool(MOMENTS_ENABLED, false)
+    fun momentsAds(): Boolean = getBool(MOMENTS_ADS, false)
+    fun momentsOriginal(): Boolean = getBool(MOMENTS_ORIGINAL, false)
+    fun momentsFakeLikes(): Boolean = getBool(MOMENTS_FAKE_LIKES, false)
+    fun momentsCommentsAnti(): Boolean = getBool(MOMENTS_COMMENTS_ANTI, false)
+    fun bizMessageList(): Boolean = getBool(BIZ_MESSAGE_LIST, false)
+    fun voiceForward(): Boolean = getBool(VOICE_FORWARD, false)
+    fun autoRawImage(): Boolean = getBool(AUTO_RAW_IMAGE, false)
+    fun forceNotifyUnlimited(): Boolean = getBool(FORCE_NOTIFY_UNLIMITED, false)
+    fun anyMomentsEnhancement(): Boolean =
+        momentsAds() || momentsOriginal() || momentsFakeLikes() || momentsCommentsAnti()
+    fun noticeEnabled(): Boolean = getBool(NOTICE_ENABLED, false)
+    fun noticeDim(): Boolean = getBool(NOTICE_DIM, true)
+    fun noticeBadge(): Boolean = getBool(NOTICE_BADGE, true)
+    fun badgeType(): String = getString(BADGE_TYPE) ?: BADGE_TYPE_TEXT
+    fun noticeLabel(): String = getString(NOTICE_LABEL)?.takeIf { it.isNotBlank() } ?: DEFAULT_LABEL
+    fun verbose(): Boolean = getBool(VERBOSE, false)
+    fun groupingEnabled(): Boolean = getBool(GROUPING_ENABLED, false)
+    fun showGroupUnread(): Boolean = getBool(GROUP_SHOW_UNREAD, false)
+    fun includeOfficialUnread(): Boolean = getBool(GROUP_INCLUDE_OFFICIAL_UNREAD, false)
+    fun allTabLabel(): String = getString(GROUP_ALL_LABEL)?.takeIf { it.isNotBlank() } ?: "全部"
+    fun liquidGlassEnabled(): Boolean = getBool(LIQUID_GLASS_ENABLED, false)
+
+    fun messageTimeEnabled(): Boolean = getBool(MESSAGE_TIME_ENABLED, false)
+    fun messageTimeTemplate(): String {
+        val stored = getString(MESSAGE_TIME_TEMPLATE)
+        if (stored == null || stored == LEGACY_MESSAGE_TIME_TEMPLATE) return DEFAULT_MESSAGE_TIME_TEMPLATE
+        return stored
+    }
+    fun messageTimeFormat(): String =
+        getString(MESSAGE_TIME_FORMAT)?.takeIf { it.isNotBlank() } ?: DEFAULT_MESSAGE_TIME_FORMAT
+    fun messageTimeSize(): Int = getInt(MESSAGE_TIME_SIZE, DEFAULT_MESSAGE_TIME_SIZE)
+    fun messageTimeColorLight(): String =
+        getString(MESSAGE_TIME_COLOR_LIGHT)?.takeIf { it.isNotBlank() } ?: DEFAULT_MESSAGE_TIME_COLOR
+    fun messageTimeColorDark(): String =
+        getString(MESSAGE_TIME_COLOR_DARK)?.takeIf { it.isNotBlank() } ?: DEFAULT_MESSAGE_TIME_COLOR
+    fun messageTimeCentered(): Boolean = getBool(MESSAGE_TIME_CENTERED, false)
+
+    fun centerProfileCardEnabled(): Boolean = getBool(CENTER_PROFILE_CARD_ENABLED, false)
+    fun centerProfileShowName(): Boolean = getBool(CENTER_PROFILE_SHOW_NAME, true)
+    fun centerProfileShowAlias(): Boolean = getBool(CENTER_PROFILE_SHOW_ALIAS, true)
+    fun centerProfileShowSignature(): Boolean = getBool(CENTER_PROFILE_SHOW_SIGNATURE, true)
+    fun centerProfileNameText(): String = getString(CENTER_PROFILE_NAME_TEXT).orEmpty()
+    fun centerProfileAliasText(): String = getString(CENTER_PROFILE_ALIAS_TEXT).orEmpty()
+    fun centerProfileSignatureText(): String = getString(CENTER_PROFILE_SIGNATURE_TEXT).orEmpty()
+    fun centerProfileAvatarTopMargin(): Int =
+        getInt(CENTER_PROFILE_AVATAR_TOP_MARGIN, DEFAULT_PROFILE_AVATAR_TOP_MARGIN)
+    fun centerProfileAvatarSize(): Int =
+        getInt(CENTER_PROFILE_AVATAR_SIZE, DEFAULT_PROFILE_AVATAR_SIZE)
+    fun centerProfileNameTopMargin(): Int =
+        getInt(CENTER_PROFILE_NAME_TOP_MARGIN, DEFAULT_PROFILE_NAME_TOP_MARGIN)
+    fun centerProfileAliasTopMargin(): Int =
+        getInt(CENTER_PROFILE_ALIAS_TOP_MARGIN, DEFAULT_PROFILE_ALIAS_TOP_MARGIN)
+    fun centerProfileSignatureTopMargin(): Int =
+        getInt(CENTER_PROFILE_SIGNATURE_TOP_MARGIN, DEFAULT_PROFILE_SIGNATURE_TOP_MARGIN)
+    fun centerProfileLightBg(): String =
+        getString(CENTER_PROFILE_LIGHT_BG)?.takeIf { it.isNotBlank() } ?: DEFAULT_PROFILE_LIGHT_BG
+    fun centerProfileDarkBg(): String =
+        getString(CENTER_PROFILE_DARK_BG)?.takeIf { it.isNotBlank() } ?: DEFAULT_PROFILE_DARK_BG
+
+    fun hideMeTabEnabled(): Boolean = getBool(HIDE_ME_TAB_ENABLED, false)
+    fun hideMeMoments(): Boolean = getBool(HIDE_ME_MOMENTS, false)
+    fun hideMeFinder(): Boolean = getBool(HIDE_ME_FINDER, false)
+    fun hideMeCards(): Boolean = getBool(HIDE_ME_CARDS, false)
+    fun hideMeEmoji(): Boolean = getBool(HIDE_ME_EMOJI, false)
+
+    fun setBool(key: String, value: Boolean) = putBool(key, value)
+
+    fun getBool(key: String, def: Boolean): Boolean {
+        val (has, value) = remoteRaw(key)
+        if (has) return (value as? Boolean) ?: def
+        return runCatching { sp()?.getBoolean(key, def) ?: def }.getOrDefault(def)
+    }
+
+    fun putBool(key: String, value: Boolean) {
+        runCatching { sp()?.edit()?.putBoolean(key, value)?.apply() }
+    }
+
+    fun getString(key: String, def: String? = null): String? {
+        val (has, value) = remoteRaw(key)
+        if (has) return (value as? String) ?: def
+        return runCatching { sp()?.getString(key, def) }.getOrNull()
+    }
+
+    fun putString(key: String, value: String?) {
+        runCatching { sp()?.edit()?.putString(key, value)?.apply() }
+    }
+
+    fun getInt(key: String, def: Int): Int {
+        val (has, value) = remoteRaw(key)
+        if (has) return (value as? Number)?.toInt() ?: def
+        return runCatching { sp()?.getInt(key, def) ?: def }.getOrDefault(def)
+    }
+
+    fun putInt(key: String, value: Int) {
+        runCatching { sp()?.edit()?.putInt(key, value)?.apply() }
+    }
+
+    fun getStringSet(key: String): Set<String> {
+        val raw = runCatching { sp()?.getStringSet(key, emptySet<String>()) }.getOrNull()
+        return raw?.toSet() ?: emptySet()
+    }
+
+    fun putStringSet(key: String, value: Set<String>) {
+        runCatching { sp()?.edit()?.putStringSet(key, value.toSet())?.apply() }
+    }
+}

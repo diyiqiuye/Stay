@@ -25,6 +25,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,6 +50,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -128,6 +130,7 @@ import java.util.UUID
 
 private enum class CouiSubPage {
     MAIN,
+    CHAT,
     UPDATE_SETTINGS,
     ABOUT_STAY,
     UPDATE_HISTORY,
@@ -228,6 +231,9 @@ internal fun CouiModuleHome(
         label = "coui-page",
     ) { page ->
         when (page) {
+            CouiSubPage.CHAT -> CouiChatPage(
+                onBack = { subPage = CouiSubPage.MAIN },
+            )
             CouiSubPage.UPDATE_SETTINGS -> CouiUpdateSettingsPage(
                 onBack = { subPage = CouiSubPage.MAIN },
                 onOpenAboutStay = { subPage = CouiSubPage.ABOUT_STAY },
@@ -273,7 +279,10 @@ internal fun CouiModuleHome(
                             padding = padding,
                             onOpenUpdateSettings = { subPage = CouiSubPage.UPDATE_SETTINGS },
                         )
-                        1 -> CouiFeaturesPage(padding)
+                        1 -> CouiFeaturesPage(
+                            padding = padding,
+                            onOpenChat = { subPage = CouiSubPage.CHAT },
+                        )
                         else -> CouiAboutPage(
                             padding = padding,
                             uiStyle = uiStyle,
@@ -614,15 +623,19 @@ private fun CouiHomePage(
 }
 
 @Composable
-private fun CouiFeaturesPage(padding: PaddingValues) {
+private fun CouiFeaturesPage(
+    padding: PaddingValues,
+    onOpenChat: () -> Unit,
+) {
     val context = LocalContext.current
     val prefs = remember(context) { uiModulePreferences(context) }
     val colors = CouiPageDefaults.themeColors()
     val primary = remember { primaryFeatures() }
+    val chat = remember { chatFeatures() }
     val groups = remember { featureGroups() }
 
-    val allFeatures = remember(primary, groups) {
-        primary + groups.flatMap { it.features }
+    val allFeatures = remember(primary, groups, chat) {
+        primary + chat + groups.flatMap { it.features }
     }
     val states = remember(allFeatures, prefs) {
         mutableStateMapOf<String, Boolean>().apply {
@@ -640,6 +653,8 @@ private fun CouiFeaturesPage(padding: PaddingValues) {
     val groupSheet = remember { mutableStateOf(false) }
     var activeGroup by remember { mutableStateOf<FeatureGroup?>(null) }
     val beautifySheet = remember { mutableStateOf(false) }
+    val centerProfileSheet = remember { mutableStateOf(false) }
+    val hideMeSheet = remember { mutableStateOf(false) }
     val avatarSheet = remember { mutableStateOf(false) }
     CouiPageList(padding) {
         item {
@@ -656,7 +671,27 @@ private fun CouiFeaturesPage(padding: PaddingValues) {
         }
         item {
             Group(title = stringResource(R.string.section_more_settings)) {
-                groups.forEachIndexed { index, group ->
+                Item(
+                    icon = {
+                        Icon(
+                            modifier = Modifier.size(CouiPageDefaults.iconSize),
+                            imageVector = CouiIcons.Filled.Send,
+                            contentDescription = null,
+                            tint = colors.accent,
+                        )
+                    },
+                    title = {
+                        CouiText(
+                            text = stringResource(R.string.section_chat),
+                            kind = CouiTextKind.ItemTitle,
+                            color = colors.title,
+                        )
+                    },
+                    trailing = { CouiChevron() },
+                    onClick = onOpenChat,
+                )
+                Divider()
+                groups.forEach { group ->
                     Item(
                         icon = {
                             Icon(
@@ -683,28 +718,8 @@ private fun CouiFeaturesPage(padding: PaddingValues) {
                             }
                         },
                     )
-                    if (index != groups.lastIndex) Divider()
+                    Divider()
                 }
-                Divider()
-                Item(
-                    icon = {
-                        Icon(
-                            modifier = Modifier.size(CouiPageDefaults.iconSize),
-                            imageVector = CouiIcons.Filled.UserCircle,
-                            contentDescription = null,
-                            tint = colors.accent,
-                        )
-                    },
-                    title = {
-                        CouiText(
-                            text = stringResource(R.string.avatar_title),
-                            kind = CouiTextKind.ItemTitle,
-                            color = colors.title,
-                        )
-                    },
-                    trailing = { CouiChevron() },
-                    onClick = { avatarSheet.value = true },
-                )
             }
         }
     }
@@ -738,6 +753,31 @@ private fun CouiFeaturesPage(padding: PaddingValues) {
                         Divider()
                     }
                 }
+                if (group.titleRes == R.string.section_other) {
+                    Divider()
+                    Item(
+                        icon = {
+                            Icon(
+                                modifier = Modifier.size(CouiPageDefaults.iconSize),
+                                imageVector = CouiIcons.Filled.UserCircle,
+                                contentDescription = null,
+                                tint = colors.accent,
+                            )
+                        },
+                        title = {
+                            CouiText(
+                                text = stringResource(R.string.avatar_title),
+                                kind = CouiTextKind.ItemTitle,
+                                color = colors.title,
+                            )
+                        },
+                        trailing = { CouiChevron() },
+                        onClick = {
+                            groupSheet.value = false
+                            avatarSheet.value = true
+                        },
+                    )
+                }
             }
         }
     }
@@ -745,9 +785,17 @@ private fun CouiFeaturesPage(padding: PaddingValues) {
     var glassEnabled by remember {
         mutableStateOf(prefs.getBoolean(Prefs.LIQUID_GLASS_ENABLED, false))
     }
+    var centerEnabled by remember {
+        mutableStateOf(prefs.getBoolean(Prefs.CENTER_PROFILE_CARD_ENABLED, false))
+    }
+    var hideMeEnabled by remember {
+        mutableStateOf(prefs.getBoolean(Prefs.HIDE_ME_TAB_ENABLED, false))
+    }
     LaunchedEffect(beautifySheet.value) {
         if (beautifySheet.value) {
             glassEnabled = prefs.getBoolean(Prefs.LIQUID_GLASS_ENABLED, false)
+            centerEnabled = prefs.getBoolean(Prefs.CENTER_PROFILE_CARD_ENABLED, false)
+            hideMeEnabled = prefs.getBoolean(Prefs.HIDE_ME_TAB_ENABLED, false)
         }
     }
     BottomSheet(
@@ -771,9 +819,98 @@ private fun CouiFeaturesPage(padding: PaddingValues) {
                     prefs.edit().putBoolean(Prefs.LIQUID_GLASS_ENABLED, it).apply()
                 },
             )
+            Divider()
+            Item(
+                icon = {
+                    Icon(
+                        modifier = Modifier.size(CouiPageDefaults.iconSize),
+                        imageVector = CouiIcons.Filled.UserCircle,
+                        contentDescription = null,
+                        tint = colors.accent,
+                    )
+                },
+                title = {
+                    CouiText(
+                        text = stringResource(R.string.feature_center_profile_card),
+                        kind = CouiTextKind.ItemTitle,
+                        color = colors.title,
+                    )
+                },
+                summary = {
+                    CouiText(
+                        text = stringResource(R.string.message_time_row_summary),
+                        kind = CouiTextKind.ItemSummary,
+                        color = colors.summary,
+                    )
+                },
+                trailing = {
+                    Switch(
+                        modifier = Modifier.padding(start = 16.dp),
+                        checked = centerEnabled,
+                        onCheckedChange = {
+                            centerEnabled = it
+                            prefs.edit().putBoolean(Prefs.CENTER_PROFILE_CARD_ENABLED, it).apply()
+                        },
+                        dark = CouiTheme.isDark,
+                    )
+                },
+                onClick = {
+                    beautifySheet.value = false
+                    centerProfileSheet.value = true
+                },
+            )
+            Divider()
+            Item(
+                icon = {
+                    Icon(
+                        modifier = Modifier.size(CouiPageDefaults.iconSize),
+                        imageVector = CouiIcons.Filled.BookOpen,
+                        contentDescription = null,
+                        tint = colors.accent,
+                    )
+                },
+                title = {
+                    CouiText(
+                        text = stringResource(R.string.feature_hide_me_tab),
+                        kind = CouiTextKind.ItemTitle,
+                        color = colors.title,
+                    )
+                },
+                summary = {
+                    CouiText(
+                        text = stringResource(R.string.message_time_row_summary),
+                        kind = CouiTextKind.ItemSummary,
+                        color = colors.summary,
+                    )
+                },
+                trailing = {
+                    Switch(
+                        modifier = Modifier.padding(start = 16.dp),
+                        checked = hideMeEnabled,
+                        onCheckedChange = {
+                            hideMeEnabled = it
+                            val editor = prefs.edit().putBoolean(Prefs.HIDE_ME_TAB_ENABLED, it)
+                            if (!it) {
+                                editor.putBoolean(Prefs.HIDE_ME_MOMENTS, false)
+                                editor.putBoolean(Prefs.HIDE_ME_FINDER, false)
+                                editor.putBoolean(Prefs.HIDE_ME_CARDS, false)
+                                editor.putBoolean(Prefs.HIDE_ME_EMOJI, false)
+                            }
+                            editor.apply()
+                        },
+                        dark = CouiTheme.isDark,
+                    )
+                },
+                onClick = {
+                    beautifySheet.value = false
+                    hideMeSheet.value = true
+                },
+            )
         }
     }
 
+    CouiCenterProfileSheet(visible = centerProfileSheet)
+    CouiHideMeSheet(visible = hideMeSheet)
     CouiAvatarSheet(visible = avatarSheet)
 }
 
@@ -881,6 +1018,11 @@ private fun couiFeatureIcon(titleRes: Int): ImageVector = when (titleRes) {
     R.string.feature_liquid_glass -> CouiIcons.Filled.GridSliders
     R.string.feature_biz_message_list -> CouiIcons.Filled.BookOpen
     R.string.feature_voice_forward -> CouiIcons.Filled.Send
+    R.string.feature_auto_raw_image -> CouiIcons.Filled.Photo
+    R.string.feature_force_notify_unlimited -> CouiIcons.Filled.Bell
+    R.string.feature_message_time -> CouiIcons.Filled.Bell
+    R.string.feature_center_profile_card -> CouiIcons.Filled.UserCircle
+    R.string.feature_hide_me_tab -> CouiIcons.Filled.BookOpen
     R.string.feature_grouping -> CouiIcons.Filled.ListFilter
     R.string.feature_group_unread -> CouiIcons.Filled.Bell
     R.string.feature_group_official -> CouiIcons.Filled.Users
@@ -1306,6 +1448,561 @@ private fun CouiAboutPage(
         backdrop = windowBackdrop,
         material = dialogMaterial,
     )
+}
+
+@Composable
+private fun CouiCenterProfileSheet(
+    visible: androidx.compose.runtime.MutableState<Boolean>,
+) {
+    val context = LocalContext.current
+    val prefs = remember(context) { uiModulePreferences(context) }
+    var showName by remember { mutableStateOf(true) }
+    var showAlias by remember { mutableStateOf(true) }
+    var showSignature by remember { mutableStateOf(true) }
+    var nameText by remember { mutableStateOf("") }
+    var aliasText by remember { mutableStateOf("") }
+    var signatureText by remember { mutableStateOf("") }
+    var avatarTopMargin by remember { mutableStateOf(Prefs.DEFAULT_PROFILE_AVATAR_TOP_MARGIN.toString()) }
+    var avatarSize by remember { mutableStateOf(Prefs.DEFAULT_PROFILE_AVATAR_SIZE.toString()) }
+    var nameTopMargin by remember { mutableStateOf(Prefs.DEFAULT_PROFILE_NAME_TOP_MARGIN.toString()) }
+    var aliasTopMargin by remember { mutableStateOf(Prefs.DEFAULT_PROFILE_ALIAS_TOP_MARGIN.toString()) }
+    var signatureTopMargin by remember { mutableStateOf(Prefs.DEFAULT_PROFILE_SIGNATURE_TOP_MARGIN.toString()) }
+    var lightBg by remember { mutableStateOf(Prefs.DEFAULT_PROFILE_LIGHT_BG) }
+    var darkBg by remember { mutableStateOf(Prefs.DEFAULT_PROFILE_DARK_BG) }
+    LaunchedEffect(visible.value) {
+        if (visible.value) {
+            showName = prefs.getBoolean(Prefs.CENTER_PROFILE_SHOW_NAME, true)
+            showAlias = prefs.getBoolean(Prefs.CENTER_PROFILE_SHOW_ALIAS, true)
+            showSignature = prefs.getBoolean(Prefs.CENTER_PROFILE_SHOW_SIGNATURE, true)
+            nameText = prefs.getString(Prefs.CENTER_PROFILE_NAME_TEXT, "").orEmpty()
+            aliasText = prefs.getString(Prefs.CENTER_PROFILE_ALIAS_TEXT, "").orEmpty()
+            signatureText = prefs.getString(Prefs.CENTER_PROFILE_SIGNATURE_TEXT, "").orEmpty()
+            avatarTopMargin = prefs.getInt(
+                Prefs.CENTER_PROFILE_AVATAR_TOP_MARGIN,
+                Prefs.DEFAULT_PROFILE_AVATAR_TOP_MARGIN,
+            ).toString()
+            avatarSize = prefs.getInt(
+                Prefs.CENTER_PROFILE_AVATAR_SIZE,
+                Prefs.DEFAULT_PROFILE_AVATAR_SIZE,
+            ).toString()
+            nameTopMargin = prefs.getInt(
+                Prefs.CENTER_PROFILE_NAME_TOP_MARGIN,
+                Prefs.DEFAULT_PROFILE_NAME_TOP_MARGIN,
+            ).toString()
+            aliasTopMargin = prefs.getInt(
+                Prefs.CENTER_PROFILE_ALIAS_TOP_MARGIN,
+                Prefs.DEFAULT_PROFILE_ALIAS_TOP_MARGIN,
+            ).toString()
+            signatureTopMargin = prefs.getInt(
+                Prefs.CENTER_PROFILE_SIGNATURE_TOP_MARGIN,
+                Prefs.DEFAULT_PROFILE_SIGNATURE_TOP_MARGIN,
+            ).toString()
+            lightBg = prefs.getString(Prefs.CENTER_PROFILE_LIGHT_BG, Prefs.DEFAULT_PROFILE_LIGHT_BG)
+                ?: Prefs.DEFAULT_PROFILE_LIGHT_BG
+            darkBg = prefs.getString(Prefs.CENTER_PROFILE_DARK_BG, Prefs.DEFAULT_PROFILE_DARK_BG)
+                ?: Prefs.DEFAULT_PROFILE_DARK_BG
+        }
+    }
+    BottomSheet(
+        visible = visible,
+        titleContent = {
+            CouiText(text = stringResource(R.string.center_profile_title), kind = CouiTextKind.SheetTitle)
+        },
+        trailingButton = CouiSheetButton(
+            label = stringResource(R.string.message_time_save),
+            onClick = {
+                val avatarTop = avatarTopMargin.toIntOrNull()
+                val avatar = avatarSize.toIntOrNull()
+                val nameTop = nameTopMargin.toIntOrNull()
+                val aliasTop = aliasTopMargin.toIntOrNull()
+                val signatureTop = signatureTopMargin.toIntOrNull()
+                if (avatarTop == null || avatar == null || nameTop == null ||
+                    aliasTop == null || signatureTop == null || avatar <= 0
+                ) {
+                    Toast.makeText(
+                        context,
+                        R.string.message_time_invalid_number,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    return@CouiSheetButton
+                }
+                val validLight = lightBg.trim().takeIf {
+                    runCatching { android.graphics.Color.parseColor(it) }.isSuccess
+                } ?: Prefs.DEFAULT_PROFILE_LIGHT_BG
+                val validDark = darkBg.trim().takeIf {
+                    runCatching { android.graphics.Color.parseColor(it) }.isSuccess
+                } ?: Prefs.DEFAULT_PROFILE_DARK_BG
+                prefs.edit()
+                    .putBoolean(Prefs.CENTER_PROFILE_SHOW_NAME, showName)
+                    .putBoolean(Prefs.CENTER_PROFILE_SHOW_ALIAS, showAlias)
+                    .putBoolean(Prefs.CENTER_PROFILE_SHOW_SIGNATURE, showSignature)
+                    .putString(Prefs.CENTER_PROFILE_NAME_TEXT, nameText.trim())
+                    .putString(Prefs.CENTER_PROFILE_ALIAS_TEXT, aliasText.trim())
+                    .putString(Prefs.CENTER_PROFILE_SIGNATURE_TEXT, signatureText.trim())
+                    .putInt(Prefs.CENTER_PROFILE_AVATAR_TOP_MARGIN, avatarTop.coerceIn(0, 200))
+                    .putInt(Prefs.CENTER_PROFILE_AVATAR_SIZE, avatar.coerceIn(1, 200))
+                    .putInt(Prefs.CENTER_PROFILE_NAME_TOP_MARGIN, nameTop.coerceIn(0, 200))
+                    .putInt(Prefs.CENTER_PROFILE_ALIAS_TOP_MARGIN, aliasTop.coerceIn(0, 200))
+                    .putInt(Prefs.CENTER_PROFILE_SIGNATURE_TOP_MARGIN, signatureTop.coerceIn(0, 200))
+                    .putString(Prefs.CENTER_PROFILE_LIGHT_BG, validLight)
+                    .putString(Prefs.CENTER_PROFILE_DARK_BG, validDark)
+                    .apply()
+                visible.value = false
+            },
+        ),
+        onDismissRequest = { visible.value = false },
+    ) {
+        Group(title = stringResource(R.string.center_profile_visibility)) {
+            CouiSwitchRow(
+                title = stringResource(R.string.center_profile_show_name),
+                icon = CouiIcons.Filled.UserCircle,
+                checked = showName,
+                onCheckedChange = { showName = it },
+            )
+            Divider()
+            CouiSwitchRow(
+                title = stringResource(R.string.center_profile_show_alias),
+                icon = CouiIcons.Filled.Info,
+                checked = showAlias,
+                onCheckedChange = { showAlias = it },
+            )
+            Divider()
+            CouiSwitchRow(
+                title = stringResource(R.string.center_profile_show_signature),
+                icon = CouiIcons.Filled.Pen,
+                checked = showSignature,
+                onCheckedChange = { showSignature = it },
+            )
+        }
+        Group(title = stringResource(R.string.center_profile_replacements)) {
+            CouiTextField(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                value = nameText,
+                onValueChange = { nameText = it },
+                title = stringResource(R.string.center_profile_custom_name),
+            )
+            CouiTextField(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                value = aliasText,
+                onValueChange = { aliasText = it },
+                title = stringResource(R.string.center_profile_custom_alias),
+            )
+            CouiTextField(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                value = signatureText,
+                onValueChange = { signatureText = it },
+                title = stringResource(R.string.center_profile_custom_signature),
+            )
+        }
+        Group(title = stringResource(R.string.center_profile_layout)) {
+            CouiTextField(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                value = avatarTopMargin,
+                onValueChange = { input -> avatarTopMargin = input.filter { it.isDigit() } },
+                title = stringResource(R.string.center_profile_avatar_top_margin),
+            )
+            CouiTextField(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                value = avatarSize,
+                onValueChange = { input -> avatarSize = input.filter { it.isDigit() } },
+                title = stringResource(R.string.center_profile_avatar_size),
+            )
+            CouiTextField(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                value = nameTopMargin,
+                onValueChange = { input -> nameTopMargin = input.filter { it.isDigit() } },
+                title = stringResource(R.string.center_profile_name_top_margin),
+            )
+            CouiTextField(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                value = aliasTopMargin,
+                onValueChange = { input -> aliasTopMargin = input.filter { it.isDigit() } },
+                title = stringResource(R.string.center_profile_alias_top_margin),
+            )
+            CouiTextField(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                value = signatureTopMargin,
+                onValueChange = { input -> signatureTopMargin = input.filter { it.isDigit() } },
+                title = stringResource(R.string.center_profile_signature_top_margin),
+            )
+        }
+        Group(title = stringResource(R.string.center_profile_colors)) {
+            CouiTextField(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                value = lightBg,
+                onValueChange = { lightBg = it },
+                title = stringResource(R.string.center_profile_light_bg),
+            )
+            CouiTextField(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                value = darkBg,
+                onValueChange = { darkBg = it },
+                title = stringResource(R.string.center_profile_dark_bg),
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun CouiHideMeSheet(
+    visible: androidx.compose.runtime.MutableState<Boolean>,
+) {
+    val context = LocalContext.current
+    val prefs = remember(context) { uiModulePreferences(context) }
+    var hideMoments by remember { mutableStateOf(false) }
+    var hideFinder by remember { mutableStateOf(false) }
+    var hideCards by remember { mutableStateOf(false) }
+    var hideEmoji by remember { mutableStateOf(false) }
+    LaunchedEffect(visible.value) {
+        if (visible.value) {
+            hideMoments = prefs.getBoolean(Prefs.HIDE_ME_MOMENTS, false)
+            hideFinder = prefs.getBoolean(Prefs.HIDE_ME_FINDER, false)
+            hideCards = prefs.getBoolean(Prefs.HIDE_ME_CARDS, false)
+            hideEmoji = prefs.getBoolean(Prefs.HIDE_ME_EMOJI, false)
+        }
+    }
+    BottomSheet(
+        visible = visible,
+        titleContent = {
+            CouiText(text = stringResource(R.string.hide_me_title), kind = CouiTextKind.SheetTitle)
+        },
+        trailingButton = CouiSheetButton(
+            label = stringResource(R.string.dialog_done),
+            onClick = { visible.value = false },
+        ),
+        onDismissRequest = { visible.value = false },
+    ) {
+        Group {
+            CouiSwitchRow(
+                title = stringResource(R.string.hide_me_moments),
+                icon = CouiIcons.Filled.Photo,
+                checked = hideMoments,
+                onCheckedChange = {
+                    hideMoments = it
+                    val editor = prefs.edit().putBoolean(Prefs.HIDE_ME_MOMENTS, it)
+                    if (it) editor.putBoolean(Prefs.HIDE_ME_TAB_ENABLED, true)
+                    editor.apply()
+                },
+            )
+            Divider()
+            CouiSwitchRow(
+                title = stringResource(R.string.hide_me_works),
+                summary = stringResource(R.string.hide_me_works_summary),
+                icon = CouiIcons.Filled.Album,
+                checked = hideFinder,
+                onCheckedChange = {
+                    hideFinder = it
+                    val editor = prefs.edit().putBoolean(Prefs.HIDE_ME_FINDER, it)
+                    if (it) editor.putBoolean(Prefs.HIDE_ME_TAB_ENABLED, true)
+                    editor.apply()
+                },
+            )
+            Divider()
+            CouiSwitchRow(
+                title = stringResource(R.string.hide_me_cards),
+                summary = stringResource(R.string.hide_me_cards_summary),
+                icon = CouiIcons.Filled.Wallet,
+                checked = hideCards,
+                onCheckedChange = {
+                    hideCards = it
+                    val editor = prefs.edit().putBoolean(Prefs.HIDE_ME_CARDS, it)
+                    if (it) editor.putBoolean(Prefs.HIDE_ME_TAB_ENABLED, true)
+                    editor.apply()
+                },
+            )
+            Divider()
+            CouiSwitchRow(
+                title = stringResource(R.string.hide_me_stickers),
+                icon = CouiIcons.Filled.Favorite,
+                checked = hideEmoji,
+                onCheckedChange = {
+                    hideEmoji = it
+                    val editor = prefs.edit().putBoolean(Prefs.HIDE_ME_EMOJI, it)
+                    if (it) editor.putBoolean(Prefs.HIDE_ME_TAB_ENABLED, true)
+                    editor.apply()
+                },
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun CouiChatPage(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember(context) { uiModulePreferences(context) }
+    val colors = CouiPageDefaults.themeColors()
+    val chat = remember { chatFeatures() }
+    val states = remember(chat, prefs) {
+        mutableStateMapOf<String, Boolean>().apply {
+            chat.forEach { spec ->
+                put(spec.key, prefs.getBoolean(spec.key, spec.default))
+            }
+        }
+    }
+    fun setFeature(spec: FeatureSpec, checked: Boolean) {
+        states[spec.key] = checked
+        prefs.edit().putBoolean(spec.key, checked).apply()
+    }
+    val sheetVisible = remember { mutableStateOf(false) }
+    CouiSubPageScaffold(
+        title = stringResource(R.string.section_chat),
+        onBack = onBack,
+    ) {
+        item {
+            Group {
+                chat.forEachIndexed { index, spec ->
+                    val checked = states[spec.key] ?: spec.default
+                    if (spec.key == Prefs.MESSAGE_TIME_ENABLED) {
+                        Item(
+                            icon = {
+                                Icon(
+                                    modifier = Modifier.size(CouiPageDefaults.iconSize),
+                                    imageVector = couiFeatureIcon(spec.titleRes),
+                                    contentDescription = null,
+                                    tint = colors.accent,
+                                )
+                            },
+                            title = {
+                                CouiText(
+                                    text = stringResource(spec.titleRes),
+                                    kind = CouiTextKind.ItemTitle,
+                                    color = colors.title,
+                                )
+                            },
+                            summary = {
+                                CouiText(
+                                    text = stringResource(R.string.message_time_row_summary),
+                                    kind = CouiTextKind.ItemSummary,
+                                    color = colors.summary,
+                                )
+                            },
+                            trailing = {
+                                Switch(
+                                    modifier = Modifier.padding(start = 16.dp),
+                                    checked = checked,
+                                    onCheckedChange = { setFeature(spec, it) },
+                                    dark = CouiTheme.isDark,
+                                )
+                            },
+                            onClick = { sheetVisible.value = true },
+                        )
+                    } else {
+                        CouiFeatureSwitchRow(
+                            spec = spec,
+                            checked = checked,
+                            onCheckedChange = { setFeature(spec, it) },
+                        )
+                    }
+                    if (index != chat.lastIndex) Divider()
+                }
+            }
+        }
+    }
+    CouiMessageTimeSheet(visible = sheetVisible)
+}
+
+@Composable
+private fun CouiMessageTimeSheet(
+    visible: androidx.compose.runtime.MutableState<Boolean>,
+) {
+    val context = LocalContext.current
+    val prefs = remember(context) { uiModulePreferences(context) }
+    val colors = CouiPageDefaults.themeColors()
+    var expanded by remember { mutableStateOf(false) }
+    var template by remember { mutableStateOf(Prefs.DEFAULT_MESSAGE_TIME_TEMPLATE) }
+    var format by remember { mutableStateOf(Prefs.DEFAULT_MESSAGE_TIME_FORMAT) }
+    var sizeText by remember { mutableStateOf(Prefs.DEFAULT_MESSAGE_TIME_SIZE.toString()) }
+    var colorLight by remember { mutableStateOf(Prefs.DEFAULT_MESSAGE_TIME_COLOR) }
+    var colorDark by remember { mutableStateOf(Prefs.DEFAULT_MESSAGE_TIME_COLOR) }
+    var centered by remember { mutableStateOf(false) }
+    LaunchedEffect(visible.value) {
+        if (visible.value) {
+            expanded = false
+            val stored = prefs.getString(Prefs.MESSAGE_TIME_TEMPLATE, null)
+            template = if (stored == null || stored == Prefs.LEGACY_MESSAGE_TIME_TEMPLATE) {
+                Prefs.DEFAULT_MESSAGE_TIME_TEMPLATE
+            } else {
+                stored
+            }
+            format = prefs.getString(Prefs.MESSAGE_TIME_FORMAT, Prefs.DEFAULT_MESSAGE_TIME_FORMAT)
+                ?: Prefs.DEFAULT_MESSAGE_TIME_FORMAT
+            sizeText = prefs.getInt(Prefs.MESSAGE_TIME_SIZE, Prefs.DEFAULT_MESSAGE_TIME_SIZE).toString()
+            colorLight = prefs.getString(Prefs.MESSAGE_TIME_COLOR_LIGHT, Prefs.DEFAULT_MESSAGE_TIME_COLOR)
+                ?: Prefs.DEFAULT_MESSAGE_TIME_COLOR
+            colorDark = prefs.getString(Prefs.MESSAGE_TIME_COLOR_DARK, Prefs.DEFAULT_MESSAGE_TIME_COLOR)
+                ?: Prefs.DEFAULT_MESSAGE_TIME_COLOR
+            centered = prefs.getBoolean(Prefs.MESSAGE_TIME_CENTERED, false)
+        }
+    }
+    BottomSheet(
+        visible = visible,
+        titleContent = {
+            CouiText(
+                text = stringResource(R.string.message_time_title),
+                kind = CouiTextKind.SheetTitle,
+            )
+        },
+        trailingButton = CouiSheetButton(
+            label = stringResource(R.string.message_time_save),
+            onClick = {
+                val size = sizeText.toIntOrNull()
+                if (size == null || size <= 0) {
+                    Toast.makeText(
+                        context,
+                        R.string.message_time_invalid_number,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    return@CouiSheetButton
+                }
+                prefs.edit()
+                    .putString(Prefs.MESSAGE_TIME_TEMPLATE, template)
+                    .putString(Prefs.MESSAGE_TIME_FORMAT, format)
+                    .putInt(Prefs.MESSAGE_TIME_SIZE, size)
+                    .putString(Prefs.MESSAGE_TIME_COLOR_LIGHT, colorLight)
+                    .putString(Prefs.MESSAGE_TIME_COLOR_DARK, colorDark)
+                    .putBoolean(Prefs.MESSAGE_TIME_CENTERED, centered)
+                    .apply()
+                visible.value = false
+            },
+        ),
+        onDismissRequest = { visible.value = false },
+    ) {
+        Group {
+            Item(
+                icon = {
+                    Icon(
+                        modifier = Modifier.size(CouiPageDefaults.iconSize),
+                        imageVector = CouiIcons.Filled.GridSliders,
+                        contentDescription = null,
+                        tint = colors.accent,
+                    )
+                },
+                title = {
+                    CouiText(
+                        text = stringResource(R.string.message_time_expand_settings),
+                        kind = CouiTextKind.ItemTitle,
+                        color = colors.accent,
+                    )
+                },
+                trailing = { CouiChevron() },
+                onClick = { expanded = !expanded },
+            )
+            if (expanded) {
+                Divider()
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    CouiTextField(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp),
+                        value = template,
+                        onValueChange = { template = it },
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    CouiText(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        text = stringResource(R.string.message_time_placeholders),
+                        kind = CouiTextKind.ItemSummary,
+                        color = colors.summary,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        MESSAGE_TIME_PLACEHOLDERS.forEach { (labelRes, token) ->
+                            Box(
+                                modifier = Modifier
+                                    .clip(CouiShape(14.dp, 2f))
+                                    .background(colors.accent.copy(alpha = 0.14f))
+                                    .clickable { template += token }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                CouiText(
+                                    text = stringResource(labelRes),
+                                    kind = CouiTextKind.ItemTitle,
+                                    color = colors.accent,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
+            }
+        }
+        Group(title = stringResource(R.string.message_time_format)) {
+            CouiTextField(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                value = format,
+                onValueChange = { format = it },
+            )
+        }
+        Group(title = stringResource(R.string.message_time_size)) {
+            CouiTextField(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                value = sizeText,
+                onValueChange = { input -> sizeText = input.filter { it.isDigit() } },
+            )
+        }
+        Group(title = stringResource(R.string.message_time_color_light)) {
+            CouiTextField(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                value = colorLight,
+                onValueChange = { colorLight = it },
+                placeholder = stringResource(R.string.message_time_color_hint),
+            )
+        }
+        Group(title = stringResource(R.string.message_time_color_dark)) {
+            CouiTextField(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                value = colorDark,
+                onValueChange = { colorDark = it },
+                placeholder = stringResource(R.string.message_time_color_hint),
+            )
+        }
+        Group {
+            CouiSwitchRow(
+                title = stringResource(R.string.message_time_centered),
+                summary = stringResource(R.string.message_time_centered_summary),
+                icon = CouiIcons.Filled.GridSliders,
+                checked = centered,
+                onCheckedChange = { centered = it },
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+    }
 }
 
 @Composable

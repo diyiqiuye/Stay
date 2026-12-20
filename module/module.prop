@@ -1,0 +1,8 @@
+id=Stay
+name=Stay
+version=1.2
+versionCode=102
+author=QiuYe
+description=WeChat, Beyond the Ordinary
+entrypoint=com.stay.zygisk.StayEntry
+attachNativeLibs=true
