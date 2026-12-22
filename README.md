@@ -31,7 +31,7 @@
 
 - Android >= 12.0
 - 需要 Root（KernelSU / APatch / Magisk）和 LSPosed
-- 已适配微信 8.0.80 (3220)
+- 已适配微信 8.0.79-8.0.81
 
 ---
 
