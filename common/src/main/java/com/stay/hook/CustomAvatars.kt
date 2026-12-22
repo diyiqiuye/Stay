@@ -103,10 +103,13 @@ object CustomAvatars {
     }
 
     private fun decode(base64: String, username: String): Bitmap? {
-        val key = "$username|${base64.hashCode()}"
+        val roundEnabled = Prefs.roundAvatarEnabled()
+        val radiusFactor = if (roundEnabled) Prefs.roundAvatarRadiusFactor() else 0f
+        val key = "$username|${base64.hashCode()}|$radiusFactor"
         bitmapCache[key]?.takeIf { !it.isRecycled }?.let { return it }
         val bytes = runCatching { Base64.decode(base64, Base64.DEFAULT) }.getOrNull() ?: return null
-        val bitmap = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull() ?: return null
+        val raw = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull() ?: return null
+        val bitmap = if (roundEnabled) RoundAvatarHook.roundBitmap(raw, radiusFactor) else raw
         bitmapCache[key] = bitmap
         return bitmap
     }

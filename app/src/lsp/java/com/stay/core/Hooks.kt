@@ -139,6 +139,11 @@ object Hooks {
         HooksImpl.add(member, callback)
     }
 
+    fun deoptimize(member: Member) {
+        val executable = member as? Executable ?: return
+        runCatching { moduleRef?.deoptimize(executable) }
+    }
+
     fun log(priority: Int, tag: String, msg: String, tr: Throwable? = null) {
         val mod = moduleRef ?: return
         runCatching {

@@ -28,10 +28,17 @@ internal fun uiReadModuleStatus(context: Context): ModuleStatus {
     val timestamp = runCatching {
         marker.takeIf { it.isFile }?.readText()?.trim()?.toLongOrNull()
     }.getOrNull()
+    // A marker left over from a previous boot/process is stale even when the
+    // module has since been disabled or removed.
+    val bootTime = System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime()
+    val fresh = timestamp != null &&
+        timestamp >= bootTime - 10_000L &&
+        timestamp <= System.currentTimeMillis() + 60_000L
+    val active = marker.isFile && fresh
 
     return ModuleStatus(
-        active = marker.isFile && timestamp != null,
-        activatedAt = timestamp?.let(::uiFormatTimestamp),
+        active = active,
+        activatedAt = timestamp?.takeIf { active }?.let(::uiFormatTimestamp),
         moduleVersion = uiReadModuleVersion(context),
         wechatVersion = uiReadWeChatVersion(context),
     )
@@ -70,7 +77,7 @@ internal fun uiRestartWeChat(context: Context) {
                 "su",
                 "-c",
                 "sleep 2; am force-stop ${Core.HOST_PACKAGE}; sleep 1; " +
-                    "monkey -p ${Core.HOST_PACKAGE} -c android.intent.category.LAUNCHER 1",
+                    "am start -n ${Core.HOST_PACKAGE}/com.tencent.mm.ui.LauncherUI",
             ).redirectErrorStream(true).start().waitFor() == 0
         }.getOrDefault(false)
 

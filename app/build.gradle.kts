@@ -1,5 +1,7 @@
 import java.util.Properties
 
+import com.android.build.api.artifact.SingleArtifact
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -30,8 +32,8 @@ android {
         applicationId = "com.stay"
         minSdk = 31
         targetSdk = 34
-        versionCode = 102
-        versionName = "1.2"
+        versionCode = 103
+        versionName = "1.3"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
@@ -96,6 +98,13 @@ dependencies {
     add("lspCompileOnly", "io.github.libxposed:api:102.0.0")
     add("lspImplementation", "io.github.libxposed:service:102.0.0")
     implementation("org.luckypray:dexkit:2.2.0")
+    implementation("org.osmdroid:osmdroid-android:6.1.20")
+    implementation("androidx.graphics:graphics-shapes:1.1.0")
+    implementation("io.github.neoruaa.glasmio:glasmio-scaffold:0.1.6") {
+        exclude(group = "androidx.navigation3")
+        exclude(group = "androidx.compose.material", module = "material-icons-extended")
+        exclude(group = "top.yukonga.miuix.kmp")
+    }
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.ui:ui")
@@ -107,6 +116,51 @@ dependencies {
     implementation("io.github.itoseo:coui:17.0.1")
     implementation("io.github.itoseo:coui-material3:17.0.1")
     implementation("io.github.itoseo:coui-icons:17.0.1")
+}
+
+abstract class CompactGlasmioAssets : DefaultTask() {
+    @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sourceAssets: DirectoryProperty
+    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sources: ConfigurableFileCollection
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE)
+    abstract val packer: RegularFileProperty
+    @get:OutputDirectory abstract val packedAssets: DirectoryProperty
+    @get:javax.inject.Inject abstract val files: org.gradle.api.file.FileSystemOperations
+    @get:javax.inject.Inject abstract val runner: org.gradle.process.ExecOperations
+
+    @TaskAction fun pack() {
+        val icons = "glasmio/sfcompose"
+        files.sync {
+            from(sourceAssets)
+            into(packedAssets)
+            exclude("$icons/**")
+        }
+        val sourcePaths = sources.files.filter { it.exists() }.map { it.absolutePath }
+        runner.exec {
+            commandLine("py", "-3", "-X", "utf8", packer.get().asFile.absolutePath,
+                sourceAssets.dir(icons).get().asFile.absolutePath,
+                packedAssets.dir(icons).get().asFile.absolutePath,
+                *sourcePaths.toTypedArray())
+        }
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val compact = tasks.register<CompactGlasmioAssets>(
+        "compact" + variant.name.replaceFirstChar(Char::uppercaseChar) + "GlasmioAssets"
+    ) {
+        packer.set(rootProject.layout.projectDirectory.file("tools/compact_glasmio.py"))
+        sources.from(
+            layout.projectDirectory.dir("src/main/java"),
+            layout.projectDirectory.dir("src/lsp/java"),
+            rootProject.layout.projectDirectory.dir("common/src/main/java"),
+            rootProject.layout.projectDirectory.dir("shared/src/main/java"),
+        )
+    }
+    variant.artifacts.use(compact)
+        .wiredWithDirectories(CompactGlasmioAssets::sourceAssets, CompactGlasmioAssets::packedAssets)
+        .toTransform(SingleArtifact.ASSETS)
 }
 
 val stayVersionName = android.defaultConfig.versionName

@@ -12,11 +12,14 @@ import com.stay.core.Log2
 import com.stay.core.Prefs
 import com.stay.dex.Descriptor
 import com.stay.dex.DexKitLoader
+import com.stay.dex.Symbols
 import com.stay.core.HookCallback
 import com.stay.core.HookParam
 import com.stay.core.Hooks
 import org.luckypray.dexkit.DexKitBridge
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 import java.lang.ref.WeakReference
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
@@ -45,11 +48,19 @@ object VoiceForwardHook {
     private var sceneGetter: Method? = null
     private var serviceManagerGetService: Method? = null
 
+    private var use70Logic = false
+    private var hostVersion = ""
+    private var storageAccPathMethod: Method? = null
+    private var vfsRead: Method? = null
+    private var vfsWrite: Method? = null
+
     fun install(loader: ClassLoader) {
         if (!DexKitLoader.ensureLoaded()) {
             Log2.w("语音转发：DexKit 不可用")
             return
         }
+        hostVersion = runCatching { Core.readHostVersion() }.getOrDefault("")
+        use70Logic = hostVersion.startsWith("8.0.70") || hostVersion.contains("(3060)")
         val bridge = runCatching { DexKitBridge.create(loader, true) }.getOrNull() ?: run {
             Log2.w("语音转发：DexKitBridge 创建失败")
             return
@@ -59,8 +70,8 @@ object VoiceForwardHook {
             hookMenu(loader, bridge)
             hookActivityResult(loader)
             Log2.i(
-                "语音转发 hook：menu=${voiceLogicClass != null}, " +
-                    "setVoice=${setVoice != null}, scene=${sceneStart != null}",
+                "语音转发 hook：version=$hostVersion, mode=${if (use70Logic) "8070" else "legacy"}, " +
+                    "menu=${voiceLogicClass != null}, setVoice=${setVoice != null}, scene=${sceneStart != null}",
             )
         } finally {
             runCatching { bridge.close() }
@@ -91,8 +102,9 @@ object VoiceForwardHook {
         val sceneData = findMethod(bridge, loader, "MicroMsg.SceneVoiceService", "Start Recv[%s] :%s", "Start Send :")
         if (sceneData != null) {
             sceneStart = runCatching { Descriptor(Descriptor.of(sceneData.className, sceneData.methodName, sceneData.methodSign)).method(loader) }.getOrNull()
-            sceneRun = findMethod(bridge, loader, "MicroMsg.SceneVoiceService", "run() %s")
-                ?.resolve(loader)
+            sceneRun = findMethods(bridge, "MicroMsg.SceneVoiceService", "run() %s")
+                .mapNotNull { it.resolve(loader) }
+                .firstOrNull { it.parameterTypes.isEmpty() }
         }
         val getterData = findMethod(bridge, loader, "MicroMsg.SubCoreVoice", "getVoiceService %s")
         if (getterData != null) {
@@ -104,11 +116,41 @@ object VoiceForwardHook {
         serviceManagerGetService = findMethod(bridge, loader, "calling getService(...)")?.let {
             runCatching { Descriptor(Descriptor.of(it.className, it.methodName, it.methodSign)).method(loader) }.getOrNull()
         }
+        if (use70Logic) {
+            resolveVfs(loader, bridge)
+        }
         Log2.i(
-            "语音转发：voiceLogic=${voiceLogicClass?.name}, nameGen=${voiceNameGen?.name}, " +
-                "setVoice=${setVoice?.name}, pathGen=${pathGen?.declaringClass?.name}.${pathGen?.name}, " +
-                "amr=${amrClass?.name}, scene=${sceneClass?.name}",
+            "语音转发：version=$hostVersion mode=${if (use70Logic) "8070" else "legacy"}, " +
+                "voiceLogic=${voiceLogicClass?.name}, nameGen=${voiceNameGen?.name}, " +
+                "setVoice=${setVoice?.name}(${setVoice?.parameterTypes?.joinToString { it.simpleName }}), " +
+                "pathGen=${pathGen?.declaringClass?.name}.${pathGen?.name}, " +
+                "amr=${amrClass?.name}.${getAmrFullPath?.name}, scene=${sceneClass?.name}." +
+                "${sceneGetter?.name}, sceneRun=${sceneRun?.declaringClass?.name}.${sceneRun?.name}",
         )
+    }
+
+    private fun resolveVfs(loader: ClassLoader, bridge: DexKitBridge) {
+        val data = runCatching {
+            bridge.findClass {
+                matcher { usingStrings("MicroMsg.VFSFileOp", "Cannot resolve path or URI") }
+            }.firstOrNull()
+        }.getOrNull()
+        val clazz = data?.let { runCatching { Class.forName(it.name, false, loader) }.getOrNull() }
+        if (clazz == null) {
+            Log2.w("语音转发(70)：未解析到 VFSFileOp 类")
+            return
+        }
+        vfsRead = clazz.declaredMethods.firstOrNull {
+            Modifier.isStatic(it.modifiers) && it.parameterTypes.size == 1 &&
+                it.parameterTypes[0] == String::class.java && it.returnType == InputStream::class.java
+        }
+        vfsWrite = clazz.declaredMethods.firstOrNull {
+            Modifier.isStatic(it.modifiers) && it.parameterTypes.size == 2 &&
+                it.parameterTypes[0] == String::class.java &&
+                it.parameterTypes[1] == Boolean::class.javaPrimitiveType &&
+                it.returnType == OutputStream::class.java
+        }
+        Log2.i("语音转发(70)：vfs=${clazz.name}, read=${vfsRead?.name}, write=${vfsWrite?.name}")
     }
 
     private fun resolvePathMethod(loader: ClassLoader, bridge: DexKitBridge): Method? {
@@ -137,7 +179,10 @@ object VoiceForwardHook {
     private fun hookMenu(loader: ClassLoader, bridge: DexKitBridge) {
         val createList = findMethods(bridge, "MicroMsg.ChattingItem", "msg is null!")
         val selectList = findMethods(bridge, "MicroMsg.ChattingItem", "context item select failed, null dataTag")
-        Log2.i("语音转发：create=${createList.size}, select=${selectList.size}")
+        Log2.i(
+            "语音转发：create=${createList.size}(${createList.joinToString { "${it.declaringClass.substringAfterLast('.')}.${it.methodName}" }}), " +
+                "select=${selectList.size}(${selectList.joinToString { "${it.declaringClass.substringAfterLast('.')}.${it.methodName}" }})",
+        )
         var hooked = 0
         for (data in createList) {
             val method = data.resolve(loader) ?: continue
@@ -315,6 +360,14 @@ object VoiceForwardHook {
     }
 
     private fun sendVoice(toUser: String, sourcePath: String, durationMs: Int): Boolean {
+        return if (use70Logic) {
+            sendVoice70(toUser, sourcePath, durationMs)
+        } else {
+            sendVoiceLegacy(toUser, sourcePath, durationMs)
+        }
+    }
+
+    private fun sendVoiceLegacy(toUser: String, sourcePath: String, durationMs: Int): Boolean {
         val logic = voiceLogicClass ?: return false
         val nameGen = voiceNameGen ?: return false
         val set = setVoice ?: return false
@@ -354,6 +407,139 @@ object VoiceForwardHook {
         startSceneVoice()
         Log2.i("语音转发：已提交 $fileName -> $toUser (setVoice=$ok)")
         return true
+    }
+
+    /**
+     * 8.0.70-specific path, aligned with WeKit's WeMessageApi.sendVoice:
+     * - resolve the account directory from Kernel storage first
+     * - copy through WeChat VFS when available
+     * - fall back to VoiceLogic/AmrFullPath when the primary path fails
+     */
+    private fun sendVoice70(toUser: String, sourcePath: String, durationMs: Int): Boolean {
+        val nameGen = voiceNameGen
+        if (nameGen == null) {
+            Log2.w("语音转发(70)：未解析到 VoiceLogic 文件名生成方法")
+            return false
+        }
+        val fileName = runCatching { nameGen.invoke(null, toUser, "amr_") as? String }.getOrNull()
+        if (fileName.isNullOrEmpty()) {
+            Log2.w("语音转发(70)：生成文件名失败")
+            return false
+        }
+        val finalDuration = durationMs.coerceIn(1, 60_000)
+
+        val primaryOk = runCatching {
+            val pathMethod = pathGen ?: error("pathGen 未解析")
+            val accPath = resolveAccPath() ?: error("找不到 MicroMsg 账号目录")
+            val voice2Root = if (accPath.endsWith("/")) "${accPath}voice2/" else "$accPath/voice2/"
+            val destPath = pathMethod.invoke(null, voice2Root, "msg_", fileName, ".amr", 2) as? String
+                ?: error("路径拼装失败")
+            if (!copyVoiceFile(sourcePath, destPath)) {
+                error("复制语音失败：$sourcePath -> $destPath")
+            }
+            val setOk = invokeSetVoice(fileName, finalDuration)
+            if (!setOk) Log2.w("语音转发(70)：setVoice 返回 false，仍尝试启动发送服务")
+            startSceneVoice()
+            Log2.i("语音转发(70)：primary 已提交 fileName=$fileName dest=$destPath setVoice=$setOk")
+            true
+        }.onFailure {
+            Log2.w("语音转发(70)：primary 失败：${it.message}")
+        }.getOrDefault(false)
+        if (primaryOk) return true
+
+        return runCatching {
+            val fullPath = getVoiceFullPath(fileName) ?: error("getAmrFullPath 失败：$fileName")
+            val dest = File(fullPath)
+            dest.parentFile?.mkdirs()
+            File(sourcePath).copyTo(dest, overwrite = true)
+            if (!dest.exists() || dest.length() <= 0L) error("复制语音文件失败：$fullPath")
+            val setOk = invokeSetVoice(fileName, finalDuration)
+            startSceneVoice()
+            Log2.i("语音转发(70)：fallback 已提交 fileName=$fileName fullPath=$fullPath setVoice=$setOk")
+            true
+        }.onFailure {
+            Log2.e("语音转发(70)：fallback 失败", it)
+        }.getOrDefault(false)
+    }
+
+    private fun invokeSetVoice(fileName: String, durationMs: Int): Boolean {
+        val set = setVoice ?: return false
+        return runCatching {
+            if (set.parameterTypes.size == 5) {
+                set.invoke(null, fileName, durationMs, 0, null, "") as? Boolean ?: false
+            } else {
+                set.invoke(null, fileName, durationMs, 0, null) as? Boolean ?: false
+            }
+        }.onFailure { Log2.w("语音转发：setVoice 异常 ${it.message}") }.getOrDefault(false)
+    }
+
+    private fun resolveAccPath(): String? {
+        val storage = runCatching { Symbols.getStorage?.invoke(null) }.getOrNull()
+        if (storage != null) {
+            storageAccPathMethod?.let { cached ->
+                val path = runCatching { cached.invoke(storage) as? String }.getOrNull()
+                if (!path.isNullOrEmpty()) return path
+            }
+            var current: Class<*>? = storage.javaClass
+            while (current != null && current != Any::class.java) {
+                for (method in current.declaredMethods) {
+                    if (method.parameterTypes.isNotEmpty() || method.returnType != String::class.java) continue
+                    val path = runCatching {
+                        method.isAccessible = true
+                        method.invoke(storage) as? String
+                    }.getOrNull()
+                    if (!path.isNullOrEmpty() && path.contains("MicroMsg") && path.endsWith("/")) {
+                        storageAccPathMethod = method
+                        return path
+                    }
+                }
+                current = current.superclass
+            }
+        }
+        val dir = findAccDir() ?: return null
+        val absolute = dir.absolutePath
+        return if (absolute.endsWith("/")) absolute else "$absolute/"
+    }
+
+    private fun getVoiceFullPath(fileName: String): String? {
+        val method = getAmrFullPath ?: return null
+        val receiver = if (Modifier.isStatic(method.modifiers)) {
+            null
+        } else {
+            val clazz = amrClass ?: method.declaringClass
+            runCatching { serviceManagerGetService?.invoke(null, clazz) }.getOrNull()
+                ?: return null
+        }
+        return runCatching {
+            method.isAccessible = true
+            method.invoke(receiver, null, fileName, true) as? String
+        }.onFailure { Log2.w("语音转发(70)：getAmrFullPath 异常 ${it.message}") }.getOrNull()
+    }
+
+    private fun copyVoiceFile(sourcePath: String, destPath: String): Boolean {
+        val read = vfsRead
+        val write = vfsWrite
+        if (read != null && write != null) {
+            val vfsOk = runCatching {
+                val input = read.invoke(null, sourcePath) as? InputStream
+                    ?: error("VFS open failed: $sourcePath")
+                val output = write.invoke(null, destPath, false) as? OutputStream
+                    ?: error("VFS create failed: $destPath")
+                input.use { i -> output.use { o -> i.copyTo(o) } }
+                true
+            }.onFailure {
+                Log2.w("语音转发(70)：VFS 复制失败，改用文件复制：${it.message}")
+            }.getOrDefault(false)
+            if (vfsOk) return true
+        }
+        return runCatching {
+            val dest = File(destPath)
+            dest.parentFile?.mkdirs()
+            File(sourcePath).copyTo(dest, overwrite = true)
+            dest.exists() && dest.length() > 0L
+        }.onFailure {
+            Log2.w("语音转发(70)：文件复制失败：${it.message}")
+        }.getOrDefault(false)
     }
 
     private fun startSceneVoice() {

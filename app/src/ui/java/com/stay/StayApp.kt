@@ -18,6 +18,8 @@ class StayApp : Application() {
     companion object {
         fun remotePreferences(): SharedPreferences? = null
 
+        fun setActivationListener(listener: (() -> Unit)?) {}
+
         fun modulePreferences(context: Context): SharedPreferences =
             BridgedPreferences(context.applicationContext.getSharedPreferences(Core.MODULE_PREFS_NAME, Context.MODE_PRIVATE))
     }

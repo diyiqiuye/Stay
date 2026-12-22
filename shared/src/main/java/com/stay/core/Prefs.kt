@@ -74,6 +74,39 @@ object Prefs {
 
     const val LIQUID_GLASS_ENABLED = "liquid_glass_enabled"
 
+    const val GLASS_SOLID_BAR = "glass_solid_bar_enabled"
+    const val GLASS_OUTLINE = "glass_outline_enabled"
+    const val GLASS_CLASSIC_NAVIGATION = "glass_classic_navigation"
+    const val GLASS_THEME_MODE = "glass_theme_mode"
+    const val GLASS_ICON_ONLY = "glass_icon_only"
+    const val GLASS_SELECTED_ACCENT = "glass_selected_accent"
+    const val GLASS_TAB_WIDTH = "glass_tab_width"
+    const val GLASS_BOTTOM_PADDING = "glass_bottom_padding"
+    const val GLASS_BLUR_RADIUS = "glass_blur_radius"
+    const val GLASS_BAR_HEIGHT = "glass_bar_height"
+    const val GLASS_ICON_SCALE = "glass_icon_scale"
+    const val GLASS_TEXT_SIZE = "glass_text_size"
+    const val GLASS_DARK_HIGHLIGHT_STRENGTH = "glass_dark_bar_highlight_strength"
+    const val GLASS_FULL_BAR_SIDE_MARGIN = "glass_full_bar_side_margin_percent"
+    const val GLASS_BOTTOM_BAR_MARGIN = "glass_bottom_bar_margin_percent"
+    const val WECHAT_REBUILD_MENU = "wechat_rebuild_menu"
+    const val WECHAT_DETACHED_FOLD_BUTTON = "wechat_detached_fold_button"
+
+    const val FAKE_LOCATION_ENABLED = "fake_location_enabled"
+    const val FAKE_LOCATION_LAT = "fake_location_lat"
+    const val FAKE_LOCATION_LNG = "fake_location_lng"
+    const val DEFAULT_FAKE_LOCATION_LAT = 31.224361f
+    const val DEFAULT_FAKE_LOCATION_LNG = 121.469170f
+
+    const val ROUND_AVATAR_ENABLED = "round_avatar_enabled"
+    const val ROUND_AVATAR_RADIUS = "round_avatar_radius_factor"
+    const val DEFAULT_ROUND_AVATAR_RADIUS = 0.5f
+
+    const val REMOVE_OFFICIAL_ACCOUNT_ADS = "remove_official_account_ads"
+    const val REMOVE_ARTICLE_ADS = "remove_article_ads"
+    const val DISABLE_PAT = "disable_pat"
+    const val DISABLE_HOST_HOT_UPDATES = "disable_host_hot_updates"
+
     const val DEFAULT_LABEL = "对方撤回了一条消息"
 
     const val BADGE_TYPE_ICON = "icon"
@@ -132,6 +165,36 @@ object Prefs {
     fun includeOfficialUnread(): Boolean = getBool(GROUP_INCLUDE_OFFICIAL_UNREAD, false)
     fun allTabLabel(): String = getString(GROUP_ALL_LABEL)?.takeIf { it.isNotBlank() } ?: "全部"
     fun liquidGlassEnabled(): Boolean = getBool(LIQUID_GLASS_ENABLED, false)
+    fun glassSolidBar(): Boolean = getBool(GLASS_SOLID_BAR, false)
+    fun glassOutline(): Boolean = getBool(GLASS_OUTLINE, true)
+    fun glassClassicNavigation(): Boolean = getBool(GLASS_CLASSIC_NAVIGATION, false)
+    fun glassThemeMode(): Int = getInt(GLASS_THEME_MODE, 0)
+    fun glassIconOnly(): Boolean = getBool(GLASS_ICON_ONLY, false)
+    fun glassSelectedAccent(): Boolean = getBool(GLASS_SELECTED_ACCENT, false)
+    fun glassTabWidth(): Float = getFloat(GLASS_TAB_WIDTH, 76f)
+    fun glassBottomPadding(): Float = getFloat(GLASS_BOTTOM_PADDING, 12f)
+    fun glassBlurRadius(): Float = getFloat(GLASS_BLUR_RADIUS, 2f)
+    fun glassBarHeight(): Float = getFloat(GLASS_BAR_HEIGHT, 56f)
+    fun glassIconScale(): Float = getFloat(GLASS_ICON_SCALE, 1f)
+    fun glassTextSize(): Float = getFloat(GLASS_TEXT_SIZE, 11f)
+    fun glassDarkHighlightStrength(): Float = getFloat(GLASS_DARK_HIGHLIGHT_STRENGTH, 0.5f)
+    fun glassFullBarSideMargin(): Float = getFloat(GLASS_FULL_BAR_SIDE_MARGIN, 100f)
+    fun glassBottomBarMargin(): Float = getFloat(GLASS_BOTTOM_BAR_MARGIN, 100f)
+    fun wechatRebuildMenu(): Boolean = getBool(WECHAT_REBUILD_MENU, false)
+    fun wechatDetachedFoldButton(): Boolean = getBool(WECHAT_DETACHED_FOLD_BUTTON, false)
+
+    fun fakeLocationEnabled(): Boolean = getBool(FAKE_LOCATION_ENABLED, false)
+    fun fakeLocationLat(): Float = getFloat(FAKE_LOCATION_LAT, DEFAULT_FAKE_LOCATION_LAT)
+    fun fakeLocationLng(): Float = getFloat(FAKE_LOCATION_LNG, DEFAULT_FAKE_LOCATION_LNG)
+
+    fun roundAvatarEnabled(): Boolean = getBool(ROUND_AVATAR_ENABLED, false)
+    fun roundAvatarRadiusFactor(): Float =
+        getFloat(ROUND_AVATAR_RADIUS, DEFAULT_ROUND_AVATAR_RADIUS).coerceIn(0.1f, 0.5f)
+
+    fun removeOfficialAccountAds(): Boolean = getBool(REMOVE_OFFICIAL_ACCOUNT_ADS, false)
+    fun removeArticleAds(): Boolean = getBool(REMOVE_ARTICLE_ADS, false)
+    fun disablePat(): Boolean = getBool(DISABLE_PAT, false)
+    fun disableHostHotUpdates(): Boolean = getBool(DISABLE_HOST_HOT_UPDATES, false)
 
     fun messageTimeEnabled(): Boolean = getBool(MESSAGE_TIME_ENABLED, false)
     fun messageTimeTemplate(): String {
@@ -206,6 +269,16 @@ object Prefs {
 
     fun putInt(key: String, value: Int) {
         runCatching { sp()?.edit()?.putInt(key, value)?.apply() }
+    }
+
+    fun getFloat(key: String, def: Float): Float {
+        val (has, value) = remoteRaw(key)
+        if (has) return (value as? Number)?.toFloat() ?: def
+        return runCatching { sp()?.getFloat(key, def) ?: def }.getOrDefault(def)
+    }
+
+    fun putFloat(key: String, value: Float) {
+        runCatching { sp()?.edit()?.putFloat(key, value)?.apply() }
     }
 
     fun getStringSet(key: String): Set<String> {

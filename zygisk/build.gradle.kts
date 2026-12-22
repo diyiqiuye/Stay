@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("com.github.aerath-stuff.ZygoteLoader")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 android {
@@ -14,12 +15,20 @@ android {
         applicationId = "com.stay.zygisk"
         minSdk = 31
         targetSdk = 34
-        versionCode = 102
-        versionName = "1.2"
+        versionCode = 103
+        versionName = "1.3"
+    }
+    buildFeatures {
+        compose = true
     }
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
     compileOptions {
@@ -58,5 +67,18 @@ zygisk {
 dependencies {
     implementation("io.github.vova7878:R8Annotations:v1.0.1")
     implementation("org.luckypray:dexkit:2.2.0")
+    implementation("androidx.graphics:graphics-shapes:1.1.0")
+    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.runtime:runtime")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("io.github.neoruaa.glasmio:glasmio-scaffold:0.1.6") {
+        exclude(group = "androidx.navigation3")
+        exclude(group = "androidx.compose.material", module = "material-icons-extended")
+        exclude(group = "top.yukonga.miuix.kmp")
+    }
+    implementation("top.yukonga.miuix.kmp:miuix-android:0.8.8")
 }
 

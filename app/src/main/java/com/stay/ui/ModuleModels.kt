@@ -58,6 +58,7 @@ internal fun chatFeatures(): List<FeatureSpec> = listOf(
     FeatureSpec(Prefs.MESSAGE_TIME_ENABLED, R.string.feature_message_time, MiuixIcons.Stopwatch, false),
     FeatureSpec(Prefs.AUTO_RAW_IMAGE, R.string.feature_auto_raw_image, MiuixIcons.Photos, false),
     FeatureSpec(Prefs.FORCE_NOTIFY_UNLIMITED, R.string.feature_force_notify_unlimited, MiuixIcons.Notes, false),
+    FeatureSpec(Prefs.DISABLE_PAT, R.string.feature_disable_pat, MiuixIcons.Blocklist, false),
 )
 
 internal fun featureGroups(): List<FeatureGroup> = listOf(
@@ -109,6 +110,24 @@ internal fun featureGroups(): List<FeatureGroup> = listOf(
         listOf(
             FeatureSpec(Prefs.BIZ_MESSAGE_LIST, R.string.feature_biz_message_list, MiuixIcons.Messages, false),
             FeatureSpec(Prefs.VOICE_FORWARD, R.string.feature_voice_forward, MiuixIcons.Send, false),
+            FeatureSpec(
+                Prefs.REMOVE_OFFICIAL_ACCOUNT_ADS,
+                R.string.feature_remove_official_account_ads,
+                MiuixIcons.Notes,
+                false,
+            ),
+            FeatureSpec(
+                Prefs.REMOVE_ARTICLE_ADS,
+                R.string.feature_remove_article_ads,
+                MiuixIcons.Blocklist,
+                false,
+            ),
+            FeatureSpec(
+                Prefs.DISABLE_HOST_HOT_UPDATES,
+                R.string.feature_disable_host_hot_updates,
+                MiuixIcons.Blocklist,
+                false,
+            ),
         ),
     ),
 )

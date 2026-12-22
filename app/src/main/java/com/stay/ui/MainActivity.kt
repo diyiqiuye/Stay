@@ -15,6 +15,7 @@ import android.os.Looper
 import android.util.Base64
 import android.util.Log
 import android.widget.Toast
+import com.stay.StayApp
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -111,6 +112,7 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.NavigationItem
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
+import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Switch
@@ -130,6 +132,7 @@ import top.yukonga.miuix.kmp.icon.extended.Contacts
 import top.yukonga.miuix.kmp.icon.extended.GridView
 import top.yukonga.miuix.kmp.icon.extended.HorizontalSplit
 import top.yukonga.miuix.kmp.icon.extended.Info
+import top.yukonga.miuix.kmp.icon.extended.Location
 import top.yukonga.miuix.kmp.icon.extended.Messages
 import top.yukonga.miuix.kmp.icon.extended.Notes
 import top.yukonga.miuix.kmp.icon.extended.Ok
@@ -151,12 +154,15 @@ private enum class MiuixSubPage {
 class MainActivity : ComponentActivity() {
 
     private val status = mutableStateOf(ModuleStatus())
+    private val openFakeLocationRequest = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         ensureFeatureDefaults()
         status.value = readStatus()
+        openFakeLocationRequest.value =
+            intent?.getBooleanExtra(Core.EXTRA_OPEN_FAKE_LOCATION, false) == true
         UpdateCenter.init(applicationContext)
         UpdateCenter.checkAuto(applicationContext)
         setContent {
@@ -166,6 +172,8 @@ class MainActivity : ComponentActivity() {
                     ModuleHome(
                         moduleStatus = status.value,
                         uiStyle = uiStyle,
+                        openFakeLocation = openFakeLocationRequest.value,
+                        onOpenFakeLocationHandled = { openFakeLocationRequest.value = false },
                         onStyleSelected = { style ->
                             UiStyleStore.write(this@MainActivity, style)
                             uiStyle = style
@@ -176,6 +184,8 @@ class MainActivity : ComponentActivity() {
                     CouiModuleHome(
                         moduleStatus = status.value,
                         uiStyle = uiStyle,
+                        openFakeLocation = openFakeLocationRequest.value,
+                        onOpenFakeLocationHandled = { openFakeLocationRequest.value = false },
                         onRestartWeChat = { restartWeChat() },
                         onStyleSelected = { style ->
                             UiStyleStore.write(this@MainActivity, style)
@@ -187,9 +197,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(Core.EXTRA_OPEN_FAKE_LOCATION, false)) {
+            openFakeLocationRequest.value = true
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         status.value = readStatus()
+        StayApp.setActivationListener {
+            runOnUiThread { status.value = readStatus() }
+        }
+    }
+
+    override fun onPause() {
+        StayApp.setActivationListener(null)
+        super.onPause()
     }
 
     private fun readStatus(): ModuleStatus = uiReadModuleStatus(this)
@@ -206,6 +232,8 @@ class MainActivity : ComponentActivity() {
     private fun ModuleHome(
         moduleStatus: ModuleStatus,
         uiStyle: UiStyle,
+        openFakeLocation: Boolean,
+        onOpenFakeLocationHandled: () -> Unit,
         onStyleSelected: (UiStyle) -> Unit,
     ) {
         val navigationItems = listOf(
@@ -235,6 +263,15 @@ class MainActivity : ComponentActivity() {
         }
 
         var subPage by remember { mutableStateOf(MiuixSubPage.MAIN) }
+
+        LaunchedEffect(openFakeLocation) {
+            if (openFakeLocation && pagerState.currentPage != 1) {
+                pagerState.animateScrollToPage(
+                    page = 1,
+                    animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+                )
+            }
+        }
 
         BackHandler(enabled = subPage != MiuixSubPage.MAIN) {
             subPage = when (subPage) {
@@ -331,6 +368,8 @@ class MainActivity : ComponentActivity() {
                             1 -> FeaturesPage(
                                 padding = padding,
                                 scrollBehavior = topAppBarScrollBehavior,
+                                openFakeLocation = openFakeLocation,
+                                onOpenFakeLocationHandled = onOpenFakeLocationHandled,
                                 onOpenChat = { subPage = MiuixSubPage.CHAT },
                             )
                             else -> AboutPage(
@@ -474,6 +513,8 @@ class MainActivity : ComponentActivity() {
     private fun FeaturesPage(
         padding: PaddingValues,
         scrollBehavior: ScrollBehavior,
+        openFakeLocation: Boolean,
+        onOpenFakeLocationHandled: () -> Unit,
         onOpenChat: () -> Unit,
     ) {
         val context = LocalContext.current
@@ -501,9 +542,22 @@ class MainActivity : ComponentActivity() {
         var showGroupDialog by remember { mutableStateOf(false) }
         var activeGroup by remember { mutableStateOf<FeatureGroup?>(null) }
         var showAvatarDialog by remember { mutableStateOf(false) }
+        var returnToGroupAfterAvatar by remember { mutableStateOf(false) }
+        var returnToGroupAfterFakeLocation by remember { mutableStateOf(false) }
         var showBeautifyDialog by remember { mutableStateOf(false) }
         var showCenterProfileDialog by remember { mutableStateOf(false) }
         var showHideMeDialog by remember { mutableStateOf(false) }
+        var showLiquidGlassDialog by remember { mutableStateOf(false) }
+        var showFakeLocationDialog by remember { mutableStateOf(false) }
+        var showRoundAvatarDialog by remember { mutableStateOf(false) }
+
+        LaunchedEffect(openFakeLocation) {
+            if (openFakeLocation) {
+                showFakeLocationDialog = true
+                onOpenFakeLocationHandled()
+            }
+        }
+
         PageList(padding, scrollBehavior) {
             item { SmallTitle(text = stringResource(R.string.section_primary)) }
             item {
@@ -574,7 +628,9 @@ class MainActivity : ComponentActivity() {
             show = showGroupDialog,
             title = group?.let { stringResource(it.titleRes) } ?: "",
             onDismissRequest = { showGroupDialog = false },
-            onDismissFinished = { if (!showGroupDialog) activeGroup = null },
+            onDismissFinished = {
+                if (!showGroupDialog && !showAvatarDialog && !showFakeLocationDialog) activeGroup = null
+            },
         ) {
             if (group != null) {
                 Column {
@@ -591,6 +647,23 @@ class MainActivity : ComponentActivity() {
                     if (group.titleRes == R.string.section_other) {
                         HorizontalDivider(Modifier.padding(start = 16.dp))
                         SuperArrow(
+                            title = stringResource(R.string.feature_fake_location),
+                            summary = stringResource(R.string.message_time_row_summary),
+                            startAction = {
+                                Icon(
+                                    imageVector = MiuixIcons.Location,
+                                    contentDescription = null,
+                                    tint = MiuixTheme.colorScheme.primary,
+                                )
+                            },
+                            onClick = {
+                                returnToGroupAfterFakeLocation = true
+                                showGroupDialog = false
+                                showFakeLocationDialog = true
+                            },
+                        )
+                        HorizontalDivider(Modifier.padding(start = 16.dp))
+                        SuperArrow(
                             title = stringResource(R.string.avatar_title),
                             startAction = {
                                 Icon(
@@ -600,6 +673,7 @@ class MainActivity : ComponentActivity() {
                                 )
                             },
                             onClick = {
+                                returnToGroupAfterAvatar = true
                                 showGroupDialog = false
                                 showAvatarDialog = true
                             },
@@ -617,12 +691,22 @@ class MainActivity : ComponentActivity() {
 
         AvatarManagerDialog(
             show = showAvatarDialog,
-            onDismiss = { showAvatarDialog = false },
+            onDismiss = {
+                showAvatarDialog = false
+                if (returnToGroupAfterAvatar) {
+                    returnToGroupAfterAvatar = false
+                    showGroupDialog = true
+                }
+            },
         )
 
         BeautifyDialog(
             show = showBeautifyDialog,
             onDismiss = { showBeautifyDialog = false },
+            onOpenLiquidGlass = {
+                showBeautifyDialog = false
+                showLiquidGlassDialog = true
+            },
             onOpenCenterProfile = {
                 showBeautifyDialog = false
                 showCenterProfileDialog = true
@@ -631,25 +715,252 @@ class MainActivity : ComponentActivity() {
                 showBeautifyDialog = false
                 showHideMeDialog = true
             },
+            onOpenRoundAvatar = {
+                showBeautifyDialog = false
+                showRoundAvatarDialog = true
+            },
+        )
+
+        LiquidGlassDialog(
+            show = showLiquidGlassDialog,
+            onDismiss = {
+                showLiquidGlassDialog = false
+                showBeautifyDialog = true
+            },
         )
 
         CenterProfileCardDialog(
             show = showCenterProfileDialog,
-            onDismiss = { showCenterProfileDialog = false },
+            onDismiss = {
+                showCenterProfileDialog = false
+                showBeautifyDialog = true
+            },
         )
 
         HideMeTabDialog(
             show = showHideMeDialog,
-            onDismiss = { showHideMeDialog = false },
+            onDismiss = {
+                showHideMeDialog = false
+                showBeautifyDialog = true
+            },
         )
+
+        FakeLocationDialog(
+            show = showFakeLocationDialog,
+            onDismiss = {
+                showFakeLocationDialog = false
+                if (returnToGroupAfterFakeLocation) {
+                    returnToGroupAfterFakeLocation = false
+                    showGroupDialog = true
+                }
+            },
+        )
+
+        RoundAvatarDialog(
+            show = showRoundAvatarDialog,
+            onDismiss = {
+                showRoundAvatarDialog = false
+                showBeautifyDialog = true
+            },
+        )
+    }
+
+    @Composable
+    private fun RoundAvatarDialog(
+        show: Boolean,
+        onDismiss: () -> Unit,
+    ) {
+        val context = LocalContext.current
+        val prefs = remember(context) { modulePreferences(context) }
+        var enabled by remember(show) {
+            mutableStateOf(prefs.getBoolean(Prefs.ROUND_AVATAR_ENABLED, false))
+        }
+        var radius by remember(show) {
+            mutableStateOf(
+                prefs.getFloat(Prefs.ROUND_AVATAR_RADIUS, Prefs.DEFAULT_ROUND_AVATAR_RADIUS)
+                    .coerceIn(0.1f, 0.5f),
+            )
+        }
+
+        SuperDialog(
+            show = show,
+            title = stringResource(R.string.feature_round_avatar),
+            onDismissRequest = onDismiss,
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                SuperSwitch(
+                    checked = enabled,
+                    onCheckedChange = {
+                        enabled = it
+                        prefs.edit().putBoolean(Prefs.ROUND_AVATAR_ENABLED, it).apply()
+                    },
+                    title = stringResource(R.string.round_avatar_enabled),
+                    summary = stringResource(R.string.round_avatar_enabled_summary),
+                )
+                GlassSectionTitle(R.string.round_avatar_radius_section)
+                MiuixGlassSlider(
+                    labelRes = R.string.round_avatar_radius,
+                    summaryRes = R.string.round_avatar_radius_summary,
+                    value = radius,
+                    valueText = formatGlassPercent(radius),
+                    range = 0.1f..0.5f,
+                    onChange = {
+                        radius = it
+                        prefs.edit().putFloat(Prefs.ROUND_AVATAR_RADIUS, it).apply()
+                    },
+                )
+                TextButton(
+                    text = stringResource(R.string.dialog_done),
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun FakeLocationDialog(
+        show: Boolean,
+        onDismiss: () -> Unit,
+    ) {
+        val context = LocalContext.current
+        val prefs = remember(context) { modulePreferences(context) }
+        var settings by remember(show) { mutableStateOf(loadFakeLocationSettings(prefs)) }
+        var latText by remember(show) {
+            mutableStateOf(formatFakeCoordinate(loadFakeLocationSettings(prefs).latitude))
+        }
+        var lngText by remember(show) {
+            mutableStateOf(formatFakeCoordinate(loadFakeLocationSettings(prefs).longitude))
+        }
+        var showOsmPicker by remember { mutableStateOf(false) }
+
+        fun updateCoordinates(latitude: Float, longitude: Float) {
+            settings = settings.copy(latitude = latitude, longitude = longitude)
+            latText = formatFakeCoordinate(latitude)
+            lngText = formatFakeCoordinate(longitude)
+            saveFakeLocationCoordinates(prefs, latitude, longitude)
+            Toast.makeText(context, R.string.fake_location_selected, Toast.LENGTH_SHORT).show()
+        }
+
+        DisposableEffect(show) {
+            if (!show) return@DisposableEffect onDispose {}
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(ctx: Context?, intent: Intent?) {
+                    val result = uiReadFakeLocationResult(intent) ?: return
+                    updateCoordinates(result.first, result.second)
+                }
+            }
+            uiRegisterFakeLocationResultReceiver(context, receiver)
+            onDispose { runCatching { context.unregisterReceiver(receiver) } }
+        }
+
+        SuperDialog(
+            show = show,
+            title = stringResource(R.string.feature_fake_location),
+            onDismissRequest = onDismiss,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 520.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                SuperSwitch(
+                    checked = settings.enabled,
+                    onCheckedChange = {
+                        settings = settings.copy(enabled = it)
+                        saveFakeLocationEnabled(prefs, it)
+                    },
+                    title = stringResource(R.string.fake_location_enabled),
+                    summary = stringResource(R.string.fake_location_enabled_summary),
+                )
+                GlassSectionTitle(R.string.fake_location_current)
+                MiuixDialogField(
+                    label = stringResource(R.string.fake_location_latitude),
+                    value = latText,
+                    onValueChange = { latText = it },
+                    useLabelAsPlaceholder = false,
+                )
+                MiuixDialogField(
+                    label = stringResource(R.string.fake_location_longitude),
+                    value = lngText,
+                    onValueChange = { lngText = it },
+                    useLabelAsPlaceholder = false,
+                )
+                TextButton(
+                    text = stringResource(R.string.fake_location_apply),
+                    onClick = {
+                        val parsed = parseFakeCoordinatePair(latText, lngText)
+                        if (parsed == null) {
+                            Toast.makeText(
+                                context,
+                                R.string.fake_location_invalid,
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        } else {
+                            updateCoordinates(parsed.first, parsed.second)
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+                GlassSectionTitle(R.string.fake_location_pick_title)
+                SuperArrow(
+                    title = stringResource(R.string.fake_location_pick_wechat),
+                    summary = stringResource(R.string.fake_location_wechat_summary),
+                    startAction = {
+                        Icon(
+                            imageVector = MiuixIcons.Location,
+                            contentDescription = null,
+                            tint = MiuixTheme.colorScheme.primary,
+                        )
+                    },
+                    onClick = { uiLaunchWechatLocationPicker(context) },
+                )
+                HorizontalDivider(Modifier.padding(start = 16.dp))
+                SuperArrow(
+                    title = stringResource(R.string.fake_location_pick_osm),
+                    summary = stringResource(R.string.fake_location_osm_summary),
+                    startAction = {
+                        Icon(
+                            imageVector = MiuixIcons.GridView,
+                            contentDescription = null,
+                            tint = MiuixTheme.colorScheme.primary,
+                        )
+                    },
+                    onClick = { showOsmPicker = true },
+                )
+                Spacer(Modifier.height(4.dp))
+                TextButton(
+                    text = stringResource(R.string.dialog_done),
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
+        if (show && showOsmPicker) {
+            FakeLocationOsmPickerDialog(
+                initialLatitude = settings.latitude.toDouble(),
+                initialLongitude = settings.longitude.toDouble(),
+                onDismiss = { showOsmPicker = false },
+                onLocationSelected = { lat, lng ->
+                    showOsmPicker = false
+                    updateCoordinates(lat.toFloat(), lng.toFloat())
+                },
+            )
+        }
     }
 
     @Composable
     private fun BeautifyDialog(
         show: Boolean,
         onDismiss: () -> Unit,
+        onOpenLiquidGlass: () -> Unit,
         onOpenCenterProfile: () -> Unit,
         onOpenHideMe: () -> Unit,
+        onOpenRoundAvatar: () -> Unit,
     ) {
         val context = LocalContext.current
         val prefs = remember(context) { modulePreferences(context) }
@@ -662,6 +973,9 @@ class MainActivity : ComponentActivity() {
         var hideMeEnabled by remember(show) {
             mutableStateOf(prefs.getBoolean(Prefs.HIDE_ME_TAB_ENABLED, false))
         }
+        var roundAvatarEnabled by remember(show) {
+            mutableStateOf(prefs.getBoolean(Prefs.ROUND_AVATAR_ENABLED, false))
+        }
 
         SuperDialog(
             show = show,
@@ -670,14 +984,9 @@ class MainActivity : ComponentActivity() {
         ) {
             Column {
                 Card(modifier = Modifier.fillMaxWidth()) {
-                    SuperSwitch(
-                        checked = glassEnabled,
-                        onCheckedChange = {
-                            glassEnabled = it
-                            prefs.edit().putBoolean(Prefs.LIQUID_GLASS_ENABLED, it).apply()
-                        },
+                    BasicComponent(
                         title = stringResource(R.string.feature_liquid_glass),
-                        summary = null,
+                        summary = stringResource(R.string.message_time_row_summary),
                         startAction = {
                             Icon(
                                 imageVector = MiuixIcons.HorizontalSplit,
@@ -685,6 +994,16 @@ class MainActivity : ComponentActivity() {
                                 tint = MiuixTheme.colorScheme.primary,
                             )
                         },
+                        endActions = {
+                            Switch(
+                                checked = glassEnabled,
+                                onCheckedChange = {
+                                    glassEnabled = it
+                                    prefs.edit().putBoolean(Prefs.LIQUID_GLASS_ENABLED, it).apply()
+                                },
+                            )
+                        },
+                        onClick = onOpenLiquidGlass,
                     )
                     HorizontalDivider(Modifier.padding(start = 16.dp))
                     BasicComponent(
@@ -737,6 +1056,28 @@ class MainActivity : ComponentActivity() {
                         },
                         onClick = onOpenHideMe,
                     )
+                    HorizontalDivider(Modifier.padding(start = 16.dp))
+                    BasicComponent(
+                        title = stringResource(R.string.feature_round_avatar),
+                        summary = stringResource(R.string.message_time_row_summary),
+                        startAction = {
+                            Icon(
+                                imageVector = MiuixIcons.Contacts,
+                                contentDescription = null,
+                                tint = MiuixTheme.colorScheme.primary,
+                            )
+                        },
+                        endActions = {
+                            Switch(
+                                checked = roundAvatarEnabled,
+                                onCheckedChange = {
+                                    roundAvatarEnabled = it
+                                    prefs.edit().putBoolean(Prefs.ROUND_AVATAR_ENABLED, it).apply()
+                                },
+                            )
+                        },
+                        onClick = onOpenRoundAvatar,
+                    )
                 }
 
                 Spacer(Modifier.height(8.dp))
@@ -745,6 +1086,251 @@ class MainActivity : ComponentActivity() {
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
+        }
+    }
+
+    @Composable
+    private fun GlassSectionTitle(titleRes: Int) {
+        Text(
+            text = stringResource(titleRes),
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp),
+        )
+    }
+
+    @Composable
+    private fun MiuixGlassSlider(
+        labelRes: Int,
+        summaryRes: Int,
+        value: Float,
+        valueText: String,
+        range: ClosedFloatingPointRange<Float>,
+        onChange: (Float) -> Unit,
+    ) {
+        BasicComponent(
+            title = stringResource(labelRes),
+            summary = stringResource(summaryRes),
+            endActions = {
+                Text(
+                    text = valueText,
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.primary,
+                )
+            },
+        )
+        Slider(
+            value = value,
+            onValueChange = onChange,
+            valueRange = range,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+        )
+    }
+
+    @Composable
+    private fun LiquidGlassDialog(
+        show: Boolean,
+        onDismiss: () -> Unit,
+    ) {
+        val context = LocalContext.current
+        val prefs = remember(context) { modulePreferences(context) }
+        var settings by remember(show) { mutableStateOf(loadLiquidGlassSettings(prefs)) }
+        SuperDialog(
+            show = show,
+            title = stringResource(R.string.feature_liquid_glass),
+            onDismissRequest = onDismiss,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 540.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                GlassSectionTitle(R.string.glass_section_basic)
+                SuperSwitch(
+                    checked = settings.solidBar,
+                    onCheckedChange = { settings = settings.copy(solidBar = it) },
+                    title = stringResource(R.string.glass_solid_bar),
+                    summary = stringResource(R.string.glass_solid_bar_summary),
+                )
+                SuperSwitch(
+                    checked = settings.outline,
+                    onCheckedChange = { settings = settings.copy(outline = it) },
+                    title = stringResource(R.string.glass_outline),
+                    summary = stringResource(R.string.glass_outline_summary),
+                )
+                SuperSwitch(
+                    checked = settings.classicNavigation,
+                    onCheckedChange = { settings = settings.copy(classicNavigation = it) },
+                    title = stringResource(R.string.glass_classic_navigation),
+                    summary = stringResource(R.string.glass_classic_navigation_summary),
+                )
+
+                GlassSectionTitle(R.string.glass_section_wechat)
+                SuperSwitch(
+                    checked = settings.wechatRebuildMenu,
+                    onCheckedChange = { settings = settings.copy(wechatRebuildMenu = it) },
+                    title = stringResource(R.string.glass_wechat_rebuild_menu),
+                    summary = stringResource(R.string.glass_wechat_rebuild_menu_summary),
+                )
+                SuperSwitch(
+                    checked = settings.wechatDetachedFoldButton,
+                    onCheckedChange = { settings = settings.copy(wechatDetachedFoldButton = it) },
+                    title = stringResource(R.string.glass_wechat_detached_fold),
+                    summary = stringResource(R.string.glass_wechat_detached_fold_summary),
+                )
+
+                GlassSectionTitle(R.string.glass_section_appearance)
+                Text(
+                    text = stringResource(R.string.glass_theme_mode),
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+                val themeOptions = listOf(
+                    LiquidGlassSettings.THEME_SYSTEM to R.string.glass_theme_system,
+                    LiquidGlassSettings.THEME_LIGHT to R.string.glass_theme_light,
+                    LiquidGlassSettings.THEME_DARK to R.string.glass_theme_dark,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    themeOptions.forEach { (mode, labelRes) ->
+                        val selected = settings.themeMode == mode
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    if (selected) MiuixTheme.colorScheme.primary
+                                    else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                                )
+                                .clickable { settings = settings.copy(themeMode = mode) }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(labelRes),
+                                style = MiuixTheme.textStyles.body2,
+                                color = if (selected) Color.White else MiuixTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
+                SuperSwitch(
+                    checked = settings.iconOnly,
+                    onCheckedChange = { settings = settings.copy(iconOnly = it) },
+                    title = stringResource(R.string.glass_icon_only),
+                    summary = stringResource(R.string.glass_icon_only_summary),
+                )
+                SuperSwitch(
+                    checked = settings.selectedAccent,
+                    onCheckedChange = { settings = settings.copy(selectedAccent = it) },
+                    title = stringResource(R.string.glass_selected_accent),
+                    summary = stringResource(R.string.glass_selected_accent_summary),
+                )
+                MiuixGlassSlider(
+                    labelRes = R.string.glass_icon_scale,
+                    summaryRes = R.string.glass_icon_scale_summary,
+                    value = settings.iconScale,
+                    valueText = formatGlassPercent(settings.iconScale),
+                    range = 0.8f..1.2f,
+                    onChange = { settings = settings.copy(iconScale = it) },
+                )
+                MiuixGlassSlider(
+                    labelRes = R.string.glass_text_size,
+                    summaryRes = R.string.glass_text_size_summary,
+                    value = settings.textSize,
+                    valueText = "${formatGlassSp(settings.textSize)} sp",
+                    range = 9f..14f,
+                    onChange = { settings = settings.copy(textSize = it) },
+                )
+
+                GlassSectionTitle(R.string.glass_section_size)
+                MiuixGlassSlider(
+                    labelRes = R.string.glass_bar_height,
+                    summaryRes = R.string.glass_bar_height_summary,
+                    value = settings.barHeight,
+                    valueText = "${formatGlassInt(settings.barHeight)} dp",
+                    range = 56f..64f,
+                    onChange = { settings = settings.copy(barHeight = it) },
+                )
+                MiuixGlassSlider(
+                    labelRes = R.string.glass_tab_width,
+                    summaryRes = R.string.glass_tab_width_summary,
+                    value = settings.tabWidth,
+                    valueText = "${formatGlassInt(settings.tabWidth)} dp",
+                    range = 64f..92f,
+                    onChange = { settings = settings.copy(tabWidth = it) },
+                )
+                MiuixGlassSlider(
+                    labelRes = R.string.glass_bottom_padding,
+                    summaryRes = R.string.glass_bottom_padding_summary,
+                    value = settings.bottomPadding,
+                    valueText = "${formatGlassInt(settings.bottomPadding)} dp",
+                    range = 4f..28f,
+                    onChange = { settings = settings.copy(bottomPadding = it) },
+                )
+                MiuixGlassSlider(
+                    labelRes = R.string.glass_full_bar_side_margin,
+                    summaryRes = R.string.glass_full_bar_side_margin_summary,
+                    value = settings.fullBarSideMarginPercent,
+                    valueText = formatGlassPercent(settings.fullBarSideMarginPercent / 100f),
+                    range = 50f..200f,
+                    onChange = { settings = settings.copy(fullBarSideMarginPercent = it) },
+                )
+                MiuixGlassSlider(
+                    labelRes = R.string.glass_bottom_bar_margin,
+                    summaryRes = R.string.glass_bottom_bar_margin_summary,
+                    value = settings.bottomBarMarginPercent,
+                    valueText = formatGlassPercent(settings.bottomBarMarginPercent / 100f),
+                    range = 50f..200f,
+                    onChange = { settings = settings.copy(bottomBarMarginPercent = it) },
+                )
+
+                GlassSectionTitle(R.string.glass_section_effect)
+                MiuixGlassSlider(
+                    labelRes = R.string.glass_blur_radius,
+                    summaryRes = R.string.glass_blur_radius_summary,
+                    value = settings.blurRadius,
+                    valueText = formatGlassDecimal(settings.blurRadius),
+                    range = 0f..16f,
+                    onChange = { settings = settings.copy(blurRadius = it) },
+                )
+                MiuixGlassSlider(
+                    labelRes = R.string.glass_dark_highlight,
+                    summaryRes = R.string.glass_dark_highlight_summary,
+                    value = settings.darkHighlightStrength,
+                    valueText = formatGlassPercent(settings.darkHighlightStrength),
+                    range = 0.5f..1.7f,
+                    onChange = { settings = settings.copy(darkHighlightStrength = it) },
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                ) {
+                    TextButton(
+                        text = stringResource(R.string.message_time_cancel),
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        text = stringResource(R.string.message_time_save),
+                        onClick = {
+                            saveLiquidGlassSettings(prefs, settings)
+                            onDismiss()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
     }
@@ -968,12 +1554,13 @@ class MainActivity : ComponentActivity() {
         label: String,
         value: String,
         onValueChange: (String) -> Unit,
+        useLabelAsPlaceholder: Boolean = true,
     ) {
         TextField(
             value = value,
             onValueChange = onValueChange,
             label = label,
-            useLabelAsPlaceholder = true,
+            useLabelAsPlaceholder = useLabelAsPlaceholder,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 4.dp),

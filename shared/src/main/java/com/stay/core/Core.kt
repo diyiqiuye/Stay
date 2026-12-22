@@ -21,6 +21,12 @@ object Core {
     const val EXTRA_REQUEST_ID = "request_id"
     const val EXTRA_CONTACTS = "contacts"
 
+    const val ACTION_FAKE_LOCATION_RESULT = "com.stay.action.FAKE_LOCATION_RESULT"
+    const val EXTRA_FAKE_LOCATION_LAT = "lat"
+    const val EXTRA_FAKE_LOCATION_LNG = "lng"
+    const val EXTRA_FAKE_LOCATION_CANCELLED = "cancelled"
+    const val EXTRA_OPEN_FAKE_LOCATION = "open_fake_location"
+
     const val ACTIVATION_MARKER = "stay_active"
 
     @Volatile

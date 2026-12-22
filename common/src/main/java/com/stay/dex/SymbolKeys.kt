@@ -34,10 +34,35 @@ object SymbolKeys {
 
     const val CONV_REFRESH_ALL = "d_convRefreshAll"
 
+    const val FAKE_LOC_LISTENER = "d_fakeLocListener"
+
+    const val FAKE_LOC_LISTENER_WGS84 = "d_fakeLocListenerWgs84"
+
+    const val FAKE_LOC_DEFAULT_MANAGER = "d_fakeLocDefaultManager"
+
+    const val FAKE_LOC_APP_GRID_GET_VIEW = "d_fakeLocAppGridGetView"
+
+    const val ROUND_AVATAR_CONVERSATION = "d_roundAvatarConversation"
+
+    const val ROUND_AVATAR_CTOR = "d_roundAvatarCtor"
+
+    const val ROUND_AVATAR_UPDATE = "d_roundAvatarUpdate"
+
+    const val NET_SCENE_BASE = "c_netSceneBase"
+
+    const val NET_DISPATCH = "d_netDispatch"
+
+    const val NET_CALLBACK = "c_netCallback"
+
+    const val DISABLE_PAT = "d_disablePat"
+
     val CORE = listOf(XML_PARSER, REVOKE_CTOR, REVOKE_END)
 
     val ALL = CORE + listOf(GET_STORAGE, SQLITE_WRAPPER, CHAT_BIND, CHAT_RECYCLED) +
         listOf(CONV_GET_VIEW_LEGACY, CONV_GET_VIEW_MVVM) +
         listOf(PLUS_MENU_ADD, PLUS_MENU_CLICK, PLUS_MENU_ITEM_DATA, PLUS_MENU_ITEM_WRAPPER) +
-        listOf(CONV_QUERY_PAGE, CONV_SUBMIT_UI_CHANGE, CONV_REFRESH_ALL)
+        listOf(CONV_QUERY_PAGE, CONV_SUBMIT_UI_CHANGE, CONV_REFRESH_ALL) +
+        listOf(FAKE_LOC_LISTENER, FAKE_LOC_LISTENER_WGS84, FAKE_LOC_DEFAULT_MANAGER, FAKE_LOC_APP_GRID_GET_VIEW) +
+        listOf(ROUND_AVATAR_CONVERSATION, ROUND_AVATAR_CTOR, ROUND_AVATAR_UPDATE) +
+        listOf(NET_SCENE_BASE, NET_DISPATCH, NET_CALLBACK, DISABLE_PAT)
 }

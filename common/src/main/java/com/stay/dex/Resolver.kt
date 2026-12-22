@@ -8,7 +8,7 @@ import java.lang.reflect.Modifier
 
 object Resolver {
 
-    const val MODULE_VERSION = "0.8"
+    const val MODULE_VERSION = "0.11"
 
     fun resolve(cl: ClassLoader) {
         val host = Core.readHostVersion()
@@ -65,6 +65,17 @@ object Resolver {
         SymbolKeys.CONV_QUERY_PAGE -> Symbols.convQueryPage != null
         SymbolKeys.CONV_SUBMIT_UI_CHANGE -> Symbols.convSubmitUiChange != null
         SymbolKeys.CONV_REFRESH_ALL -> Symbols.convRefreshAll != null
+        SymbolKeys.FAKE_LOC_LISTENER -> Symbols.fakeLocationListener != null
+        SymbolKeys.FAKE_LOC_LISTENER_WGS84 -> Symbols.fakeLocationListenerWgs84 != null
+        SymbolKeys.FAKE_LOC_DEFAULT_MANAGER -> Symbols.fakeLocationDefaultManager != null
+        SymbolKeys.FAKE_LOC_APP_GRID_GET_VIEW -> Symbols.fakeLocationAppGridGetView != null
+        SymbolKeys.ROUND_AVATAR_CONVERSATION -> Symbols.roundAvatarConversation != null
+        SymbolKeys.ROUND_AVATAR_CTOR -> Symbols.roundAvatarCtor != null
+        SymbolKeys.ROUND_AVATAR_UPDATE -> Symbols.roundAvatarUpdate != null
+        SymbolKeys.NET_SCENE_BASE -> Symbols.netSceneBaseClass != null
+        SymbolKeys.NET_DISPATCH -> Symbols.netDispatch != null
+        SymbolKeys.NET_CALLBACK -> Symbols.netCallbackClass != null
+        SymbolKeys.DISABLE_PAT -> Symbols.disablePatMethod != null
         else -> false
     }
 
@@ -99,6 +110,17 @@ object Resolver {
         Symbols.convQueryPage = method(SymbolKeys.CONV_QUERY_PAGE)
         Symbols.convSubmitUiChange = method(SymbolKeys.CONV_SUBMIT_UI_CHANGE)
         Symbols.convRefreshAll = method(SymbolKeys.CONV_REFRESH_ALL)
+        Symbols.fakeLocationListener = method(SymbolKeys.FAKE_LOC_LISTENER)
+        Symbols.fakeLocationListenerWgs84 = method(SymbolKeys.FAKE_LOC_LISTENER_WGS84)
+        Symbols.fakeLocationDefaultManager = method(SymbolKeys.FAKE_LOC_DEFAULT_MANAGER)
+        Symbols.fakeLocationAppGridGetView = method(SymbolKeys.FAKE_LOC_APP_GRID_GET_VIEW)
+        Symbols.roundAvatarConversation = method(SymbolKeys.ROUND_AVATAR_CONVERSATION)
+        Symbols.roundAvatarCtor = ctor(SymbolKeys.ROUND_AVATAR_CTOR)
+        Symbols.roundAvatarUpdate = method(SymbolKeys.ROUND_AVATAR_UPDATE)
+        Symbols.netSceneBaseClass = cls(SymbolKeys.NET_SCENE_BASE)
+        Symbols.netDispatch = method(SymbolKeys.NET_DISPATCH)
+        Symbols.netCallbackClass = cls(SymbolKeys.NET_CALLBACK)
+        Symbols.disablePatMethod = method(SymbolKeys.DISABLE_PAT)
 
         return Symbols.coreReady()
     }
@@ -356,6 +378,142 @@ object Resolver {
                         out[SymbolKeys.CONV_REFRESH_ALL] =
                             Descriptor.of(it.className, it.methodName, it.methodSign)
                     }
+                }
+            }
+
+            if (SymbolKeys.FAKE_LOC_LISTENER in needed) {
+                bridge.findMethod {
+                    matcher {
+                        name = "onLocationChanged"
+                        paramCount = 3
+                        usingEqStrings("MicroMsg.SLocationListener")
+                    }
+                }.firstOrNull()?.let {
+                    out[SymbolKeys.FAKE_LOC_LISTENER] = Descriptor.of(it.className, it.methodName, it.methodSign)
+                }
+            }
+
+            if (SymbolKeys.FAKE_LOC_LISTENER_WGS84 in needed) {
+                bridge.findMethod {
+                    matcher {
+                        name = "onLocationChanged"
+                        paramCount = 3
+                        usingEqStrings("MicroMsg.SLocationListenerWgs84")
+                    }
+                }.firstOrNull()?.let {
+                    out[SymbolKeys.FAKE_LOC_LISTENER_WGS84] = Descriptor.of(it.className, it.methodName, it.methodSign)
+                }
+            }
+
+            if (SymbolKeys.FAKE_LOC_DEFAULT_MANAGER in needed) {
+                bridge.findMethod {
+                    matcher {
+                        returnType = "void"
+                        usingEqStrings(
+                            "MicroMsg.DefaultTencentLocationManager",
+                            "[mlocationListener]error:%d, reason:%s",
+                        )
+                    }
+                }.firstOrNull()?.let {
+                    out[SymbolKeys.FAKE_LOC_DEFAULT_MANAGER] = Descriptor.of(it.className, it.methodName, it.methodSign)
+                }
+            }
+
+            if (SymbolKeys.FAKE_LOC_APP_GRID_GET_VIEW in needed) {
+                bridge.findMethod {
+                    matcher {
+                        name = "getView"
+                        paramTypes("int", "android.view.View", "android.view.ViewGroup")
+                        returnType = "android.view.View"
+                        usingStrings("MicroMsg.AppGrid", "pos:", "page:")
+                    }
+                }.firstOrNull()?.let {
+                    out[SymbolKeys.FAKE_LOC_APP_GRID_GET_VIEW] = Descriptor.of(it.className, it.methodName, it.methodSign)
+                }
+            }
+
+            if (SymbolKeys.ROUND_AVATAR_CONVERSATION in needed) {
+                bridge.findMethod {
+                    searchPackages("com.tencent.mm.pluginsdk.ui")
+                    matcher {
+                        usingEqStrings("MicroMsg.AvatarDrawable", "imageView is null")
+                        paramTypes(
+                            "android.widget.ImageView",
+                            "java.lang.String",
+                            "float",
+                            "boolean",
+                        )
+                        returnType = "void"
+                        addInvoke {
+                            declaredClass = "android.view.View"
+                            name = "invalidate"
+                        }
+                    }
+                }.firstOrNull()?.let {
+                    out[SymbolKeys.ROUND_AVATAR_CONVERSATION] =
+                        Descriptor.of(it.className, it.methodName, it.methodSign)
+                }
+            }
+
+            if (SymbolKeys.ROUND_AVATAR_CTOR in needed) {
+                bridge.findMethod {
+                    matcher {
+                        name = "<init>"
+                        usingEqStrings("workerScope", "username")
+                    }
+                }.firstOrNull()?.let {
+                    out[SymbolKeys.ROUND_AVATAR_CTOR] = Descriptor.of(it.className, it.methodName, it.methodSign)
+                }
+            }
+
+            if (SymbolKeys.ROUND_AVATAR_UPDATE in needed) {
+                bridge.findMethod {
+                    matcher {
+                        usingEqStrings("workerScope", "username")
+                    }
+                }.filter { it.methodName != "<init>" }.firstOrNull()?.let {
+                    out[SymbolKeys.ROUND_AVATAR_UPDATE] = Descriptor.of(it.className, it.methodName, it.methodSign)
+                }
+            }
+
+            if (SymbolKeys.NET_SCENE_BASE in needed || SymbolKeys.NET_DISPATCH in needed) {
+                bridge.findClass {
+                    matcher { usingEqStrings("scene security verification not passed, type=") }
+                }.firstOrNull()?.let { cls ->
+                    out[SymbolKeys.NET_SCENE_BASE] = cls.name
+                    cls.findMethod {
+                        matcher {
+                            name = "dispatch"
+                            paramCount = 3
+                        }
+                    }.firstOrNull()?.let {
+                        out[SymbolKeys.NET_DISPATCH] = Descriptor.of(it.className, it.methodName, it.methodSign)
+                    }
+                }
+            }
+
+            if (SymbolKeys.NET_CALLBACK in needed) {
+                bridge.findClass {
+                    searchPackages("com.tencent.mm.network")
+                    matcher {
+                        methodCount(1)
+                        methods {
+                            add {
+                                name = "onGYNetEnd"
+                                paramCount = 6
+                            }
+                        }
+                    }
+                }.firstOrNull()?.let { out[SymbolKeys.NET_CALLBACK] = it.name }
+            }
+
+            if (SymbolKeys.DISABLE_PAT in needed) {
+                bridge.findMethod {
+                    matcher {
+                        usingEqStrings("MicroMsg.AvatarDoubleClickListener", "onDoubleClick: %s")
+                    }
+                }.firstOrNull()?.let {
+                    out[SymbolKeys.DISABLE_PAT] = Descriptor.of(it.className, it.methodName, it.methodSign)
                 }
             }
 

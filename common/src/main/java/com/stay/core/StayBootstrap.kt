@@ -9,8 +9,13 @@ import com.stay.hook.CenterProfileCardHook
 import com.stay.hook.ChatNotice
 import com.stay.hook.CustomAvatars
 import com.stay.hook.Db
+import com.stay.hook.DisableHostHotUpdatesHook
+import com.stay.hook.DisablePatHook
 import com.stay.hook.FakeLikes
+import com.stay.hook.FakeLocationHook
 import com.stay.hook.ForceNotifyUnlimitedHook
+import com.stay.hook.NetworkAdHooks
+import com.stay.hook.RoundAvatarHook
 import com.stay.hook.HideMeTabItemsHook
 import com.stay.hook.HomeMenuHook
 import com.stay.hook.MessageTimeHook
@@ -50,13 +55,23 @@ object StayBootstrap {
             Hooks.initBackend()
             Hooks.initRemotePreferences()
             Log2.verbose = Prefs.verbose()
-            RecallStore.init()
             Log2.i("开始初始化，微信 ${Core.readHostVersion()}")
+            // Liquid glass must own the bottom bar before LauncherUI draws its
+            // first frame. Installing it after the slower DexKit-based hooks
+            // leaves WeChat's native tab bar visible for several seconds on a
+            // cold start.
+            LiquidGlassModule.install(loader)
+            RecallStore.init()
             CenterProfileCardHook.install(loader)
             HideMeTabItemsHook.install(loader)
             AutoRawImageHook.install(loader)
             ForceNotifyUnlimitedHook.install(loader)
             Resolver.resolve(loader)
+            FakeLocationHook.install(loader)
+            RoundAvatarHook.install()
+            DisablePatHook.install()
+            NetworkAdHooks.install(loader)
+            DisableHostHotUpdatesHook.install(loader)
             HomeMenuHook.install()
             ShanhaiHook.install()
             MomentsHook.install(loader)
@@ -68,7 +83,6 @@ object StayBootstrap {
             NeatTextPerfHook.install(loader)
             Db.install()
             com.stay.group.ConversationGrouping.install(loader)
-            LiquidGlassModule.install(loader)
             FakeLikes.install(loader)
             VoiceForwardHook.install(loader)
             CustomAvatars.install(loader)

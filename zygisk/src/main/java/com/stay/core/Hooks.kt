@@ -60,6 +60,10 @@ object Hooks {
         NativeBridge.hookMethod(member, callback)
     }
 
+    fun deoptimize(member: Member) {
+        (member as? java.lang.reflect.Executable)?.let { NativeHook.deoptimize(it) }
+    }
+
     fun log(priority: Int, tag: String, msg: String, tr: Throwable? = null) {
     }
 }

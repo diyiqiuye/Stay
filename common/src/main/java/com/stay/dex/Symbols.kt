@@ -27,6 +27,20 @@ object Symbols {
     var convSubmitUiChange: Method? = null
     var convRefreshAll: Method? = null
 
+    var fakeLocationListener: Method? = null
+    var fakeLocationListenerWgs84: Method? = null
+    var fakeLocationDefaultManager: Method? = null
+    var fakeLocationAppGridGetView: Method? = null
+
+    var roundAvatarConversation: Method? = null
+    var roundAvatarCtor: Constructor<*>? = null
+    var roundAvatarUpdate: Method? = null
+
+    var netSceneBaseClass: Class<*>? = null
+    var netDispatch: Method? = null
+    var netCallbackClass: Class<*>? = null
+    var disablePatMethod: Method? = null
+
     fun coreReady(): Boolean = xmlParserClass != null && revokeSceneCtor != null && revokeSceneEnd != null
 
     fun noticeReady(): Boolean = chatItemBind != null

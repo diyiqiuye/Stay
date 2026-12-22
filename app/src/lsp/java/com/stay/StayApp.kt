@@ -16,6 +16,9 @@ class StayApp : Application(), XposedServiceHelper.OnServiceListener {
     override fun onCreate() {
         super.onCreate()
         Coui.initialize(defaultStyle = CouiMaterial3Style())
+        // A marker from a previous process/boot must not claim activation while
+        // LSPosed has not bound this module's service in the current process.
+        clearActivationMarker()
         runCatching { XposedServiceHelper.registerListener(this) }
     }
 
@@ -26,22 +29,31 @@ class StayApp : Application(), XposedServiceHelper.OnServiceListener {
             syncPreferences(this, remote)
         }
         writeActivationMarker()
+        notifyActivationChanged()
     }
 
     override fun onServiceDied(service: XposedService) {
         synchronized(lock) {
             if (remotePrefs != null) remotePrefs = null
         }
+        clearActivationMarker()
+        notifyActivationChanged()
     }
 
     private fun writeActivationMarker() {
         runCatching {
             filesDir.mkdirs()
-            val marker = File(filesDir, Core.ACTIVATION_MARKER)
-            if (!marker.isFile || marker.readText().trim().toLongOrNull() == null) {
-                marker.writeText(System.currentTimeMillis().toString())
-            }
+            File(filesDir, Core.ACTIVATION_MARKER).writeText(System.currentTimeMillis().toString())
         }
+    }
+
+    private fun clearActivationMarker() {
+        runCatching { File(filesDir, Core.ACTIVATION_MARKER).delete() }
+    }
+
+    private fun notifyActivationChanged() {
+        val listener = activationListener ?: return
+        runCatching { listener() }
     }
 
     companion object {
@@ -49,6 +61,13 @@ class StayApp : Application(), XposedServiceHelper.OnServiceListener {
 
         @Volatile
         private var remotePrefs: SharedPreferences? = null
+
+        @Volatile
+        private var activationListener: (() -> Unit)? = null
+
+        fun setActivationListener(listener: (() -> Unit)?) {
+            activationListener = listener
+        }
 
         fun remotePreferences(): SharedPreferences? = remotePrefs
 

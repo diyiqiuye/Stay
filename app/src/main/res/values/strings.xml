@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Stay</string>
-    <string name="xposed_description">Stay —— 微信增强模块：防撤回、对话分组与液态玻璃底栏。</string>
+    <string name="xposed_description">Stay —— 微信增强模块：防撤回、对话分组与液态玻璃。</string>
 
     <string name="tab_home">首页</string>
     <string name="tab_features">功能</string>
@@ -39,7 +39,7 @@
     <string name="avatar_encode_failed">图片读取失败</string>
 
     <string name="section_beautify">界面美化</string>
-    <string name="feature_liquid_glass">液态玻璃底栏</string>
+    <string name="feature_liquid_glass">液态玻璃</string>
     <string name="feature_center_profile_card">资料卡居中</string>
     <string name="feature_center_profile_card_desc">居中「我」界面的资料卡</string>
     <string name="feature_hide_me_tab">「我」页面精简</string>
@@ -156,4 +156,83 @@
     <string name="message_time_save">保存</string>
     <string name="message_time_cancel">取消</string>
     <string name="message_time_invalid_number">数字格式不正确</string>
+
+    <string name="glass_section_basic">基础</string>
+    <string name="glass_section_appearance">外观</string>
+    <string name="glass_section_size">尺寸</string>
+    <string name="glass_section_effect">效果</string>
+    <string name="glass_section_wechat">微信</string>
+    <string name="glass_solid_bar">纯色底栏</string>
+    <string name="glass_solid_bar_summary">使用不透明纯色底栏，开启后替换液态玻璃效果</string>
+    <string name="glass_outline">描边</string>
+    <string name="glass_outline_summary">控制纯色/玻璃底栏的描边与高光描边</string>
+    <string name="glass_classic_navigation">使用经典导航键</string>
+    <string name="glass_classic_navigation_summary">开启后底栏与屏幕底部的默认边距加倍</string>
+    <string name="glass_theme_mode">底栏明暗模式</string>
+    <string name="glass_theme_system">跟随系统</string>
+    <string name="glass_theme_light">浅色</string>
+    <string name="glass_theme_dark">深色</string>
+    <string name="glass_icon_only">仅显示图标</string>
+    <string name="glass_icon_only_summary">隐藏文字标签</string>
+    <string name="glass_selected_accent">选中项强调色</string>
+    <string name="glass_selected_accent_summary">使用应用强调色显示当前选中的栏目</string>
+    <string name="glass_tab_width">单个栏目宽度</string>
+    <string name="glass_tab_width_summary">64–92 dp · 默认 76</string>
+    <string name="glass_bottom_padding">底部间距</string>
+    <string name="glass_bottom_padding_summary">4–28 dp · 默认 12</string>
+    <string name="glass_blur_radius">模糊半径</string>
+    <string name="glass_blur_radius_summary">0–16 · 默认 2.0</string>
+    <string name="glass_bar_height">底栏高度</string>
+    <string name="glass_bar_height_summary">56–64 dp · 默认 56</string>
+    <string name="glass_icon_scale">图标比例</string>
+    <string name="glass_icon_scale_summary">80%–120% · 默认 100%</string>
+    <string name="glass_text_size">文字大小</string>
+    <string name="glass_text_size_summary">9–14 sp · 默认 11</string>
+    <string name="glass_dark_highlight">深色模式高光描边强度</string>
+    <string name="glass_dark_highlight_summary">仅调整底栏外框 · 默认 50%</string>
+    <string name="glass_full_bar_side_margin">底栏左右边距</string>
+    <string name="glass_full_bar_side_margin_summary">50%–200% · 默认 100%（数值越大底栏越窄）</string>
+    <string name="glass_bottom_bar_margin">底栏底部边距</string>
+    <string name="glass_bottom_bar_margin_summary">50%–200% · 默认 100%（数值越大离底部越远）</string>
+    <string name="glass_wechat_rebuild_menu">重构微信加号菜单</string>
+    <string name="glass_wechat_rebuild_menu_summary">聊天页加号菜单改为液态玻璃列表</string>
+    <string name="glass_wechat_detached_fold">折叠置顶独立按钮</string>
+    <string name="glass_wechat_detached_fold_summary">折叠置顶聊天时使用独立液态玻璃按钮</string>
+
+    <string name="feature_fake_location">虚拟定位</string>
+    <string name="feature_fake_location_desc">修改微信获取的经纬度位置</string>
+    <string name="fake_location_summary">修改微信获取的经纬度位置</string>
+    <string name="fake_location_enabled">启用虚拟定位</string>
+    <string name="fake_location_enabled_summary">开启后微信定位将使用下方坐标</string>
+    <string name="fake_location_current">当前位置</string>
+    <string name="fake_location_latitude">纬度</string>
+    <string name="fake_location_longitude">经度</string>
+    <string name="fake_location_pick_wechat">微信选点</string>
+    <string name="fake_location_pick_osm">地图选点</string>
+    <string name="fake_location_apply">应用坐标</string>
+    <string name="fake_location_invalid">坐标格式不正确（纬度 -90~90，经度 -180~180）</string>
+    <string name="fake_location_selected">已更新虚拟位置</string>
+    <string name="fake_location_launch_failed">打开微信选点失败，请确认已授予 Root 权限</string>
+    <string name="fake_location_launching">正在打开微信选点…</string>
+    <string name="fake_location_pick_title">选择位置</string>
+    <string name="fake_location_pick_hint">拖动地图选择位置</string>
+    <string name="fake_location_manual_title">手动输入坐标</string>
+    <string name="fake_location_manual_hint">点击坐标可手动输入</string>
+    <string name="fake_location_confirm">确定</string>
+    <string name="fake_location_cancel">取消</string>
+    <string name="fake_location_wechat_summary">使用微信内置地图选点</string>
+    <string name="fake_location_osm_summary">使用 OpenStreetMap 地图选点</string>
+
+    <string name="feature_round_avatar">圆形头像</string>
+    <string name="feature_round_avatar_desc">将微信头像裁剪为圆形</string>
+    <string name="round_avatar_enabled">启用圆形头像</string>
+    <string name="round_avatar_enabled_summary">将聊天、通讯录等处的头像裁剪为圆角或圆形</string>
+    <string name="round_avatar_radius_section">圆角大小</string>
+    <string name="round_avatar_radius">圆角比例</string>
+    <string name="round_avatar_radius_summary">10%–50%，50% 为正圆</string>
+
+    <string name="feature_disable_pat">禁用拍一拍</string>
+    <string name="feature_remove_official_account_ads">公众号去广告</string>
+    <string name="feature_remove_article_ads">去除文章广告</string>
+    <string name="feature_disable_host_hot_updates">禁用微信热更新</string>
 </resources>
