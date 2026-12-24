@@ -3,7 +3,6 @@ package com.stay.liquidglass.rendering
 import android.view.View
 import java.util.WeakHashMap
 
-/** Window-scoped first-visit scheduling. Native routing/optics stay with the caller. */
 internal class FirstVisitPageSwitch(
     private val host: View,
     private val owner: Any,
@@ -16,7 +15,6 @@ internal class FirstVisitPageSwitch(
         var lastActual: Int? = null
     }
     companion object {
-        // Values contain no window/View references, so history cannot retain an Activity.
         private val windows = WeakHashMap<View, MutableMap<Any, History>>()
     }
     private val barrier = DeferredNativePageSwitch(host, animating)
@@ -33,14 +31,12 @@ internal class FirstVisitPageSwitch(
             history(count).apply { visited += index; lastActual = index }
         }
     }
-    /** Committed-selection renderers can seed their initial page only once. */
     fun seed(index: Int, count: Int) {
         if (!waiting && count in 2..16 && history(count).visited.isEmpty()) observe(index, count)
     }
     fun isCommitted(index: Int, count: Int): Boolean =
         count in 2..16 && index in history(count).visited
 
-    /** New requests always cancel older ones, including requests for native actions. */
     fun defer(index: Int, count: Int, isPage: Boolean, dispatch: () -> Boolean): Boolean {
         runCatching { presentation?.cancel() }; presentation = null
         barrier.cancel(notifyAbort = false)
@@ -62,8 +58,6 @@ internal class FirstVisitPageSwitch(
         }
         return accepted
     }
-    // Native success occurs while the barrier is still waiting; unlike observation,
-    // this must record it before the callback returns.
     fun dispatched(index: Int, count: Int) {
         if (count in 2..16 && index in 0 until count) {
             history(count).apply { visited += index; lastActual = index }

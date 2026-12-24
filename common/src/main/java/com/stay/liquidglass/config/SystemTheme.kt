@@ -6,14 +6,12 @@ import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
 
-/** Avoid app-local Resources: HyperOS can pin an application's theme to day. */
 internal object SystemTheme {
     fun isDark(context: Context, fallback: Boolean? = null): Boolean {
         when (context.getSystemService(UiModeManager::class.java)?.nightMode) {
             UiModeManager.MODE_NIGHT_YES -> return true
             UiModeManager.MODE_NIGHT_NO -> return false
         }
-        // For scheduled/automatic mode ask for the system's effective configuration.
         val global = runCatching {
             val service = ActivityManager::class.java.getDeclaredMethod("getService").invoke(null)
             service.javaClass.getMethod("getConfiguration").invoke(service) as? Configuration

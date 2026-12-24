@@ -56,6 +56,80 @@ object SymbolKeys {
 
     const val DISABLE_PAT = "d_disablePat"
 
+    const val CONV_STORAGE = "c_convStorage"
+
+    const val CONV_UPDATE_UNREAD = "d_convUpdateUnread"
+
+    const val CONV_QUERY_BY_PARENT = "d_convQueryByParent"
+
+    const val CONV_STORAGE_GETTER = "d_convStorageGetter"
+
+    const val SERVICE_GET = "d_serviceGet"
+
+    const val POPUP_MENU_SHOW = "d_popupMenuShow"
+
+    const val SELECT_CONV_CLICK_USER = "d_selectConvClickUser"
+
+    const val MVVM_MAIN_CLICK = "d_mvvmMainClick"
+
+    const val MVVM_SEARCH_CLICK = "d_mvvmSearchClick"
+
+    const val CONV_LONG_CLICK_MENU = "d_convLongClickMenu"
+
+    const val CONV_LONG_CLICK_SELECT = "d_convLongClickSelect"
+
+    const val SWIPE_CONTAINER_INTERCEPT = "d_swipeContainerIntercept"
+
+    const val CHAT_FOOTER_HIDE = "d_chatFooterHide"
+
+    const val SEND_MSG_CTOR = "d_sendMsgCtor"
+
+    const val NET_QUEUE_GETTER = "d_netQueueGetter"
+
+    const val NET_QUEUE_ENQUEUE = "d_netQueueEnqueue"
+
+    const val MSG_STORAGE_SERVICE = "c_msgStorageService"
+
+    const val MSG_STORAGE_GETTER = "d_msgStorageGetter"
+
+    const val MSG_GET_BY_TALKER_SVRID = "d_msgGetByTalkerSvrId"
+
+    const val IMG_STORAGE_GETTER = "d_imgStorageGetter"
+
+    const val IMG_MD5 = "d_imgMd5"
+
+    const val IMG_SEND = "d_imgSend"
+
+    const val EMOJI_SERVICE = "c_emojiService"
+
+    const val EMOJI_MGR_GETTER = "d_emojiMgrGetter"
+
+    const val EMOJI_STORAGE_MGR_GETTER = "d_emojiStorageMgrGetter"
+
+    const val EMOJI_STORAGE_GETTER = "d_emojiStorageGetter"
+
+    const val EMOJI_INFO_BY_MD5 = "d_emojiInfoByMd5"
+
+    const val EMOJI_SEND = "d_emojiSend"
+
+    const val EMOJI_DECODE_AS_GIF = "d_emojiDecodeAsGif"
+
+    const val EMOJI_FAV_UPDATE = "d_emojiFavUpdate"
+
+    const val EMOJI_FAV_MAX_INDEX = "d_emojiFavMaxIndex"
+
+    const val EMOJI_FAV_REORDER = "d_emojiFavReorder"
+
+    const val AUTO_VIEW_IMAGE_ACTION = "d_autoViewImageAction"
+
+    const val AUTO_VIEW_VIDEO_ACTION = "d_autoViewVideoAction"
+
+    const val AUTO_VIEW_VIDEO_BOTTOM_UPDATE = "d_autoViewVideoBottomUpdate"
+
+    const val AUTO_VIEW_LIVE_BIND = "d_autoViewLiveBind"
+
+    const val WALLET_CACHE_READ = "d_walletCacheRead"
+
     val CORE = listOf(XML_PARSER, REVOKE_CTOR, REVOKE_END)
 
     val ALL = CORE + listOf(GET_STORAGE, SQLITE_WRAPPER, CHAT_BIND, CHAT_RECYCLED) +
@@ -64,5 +138,22 @@ object SymbolKeys {
         listOf(CONV_QUERY_PAGE, CONV_SUBMIT_UI_CHANGE, CONV_REFRESH_ALL) +
         listOf(FAKE_LOC_LISTENER, FAKE_LOC_LISTENER_WGS84, FAKE_LOC_DEFAULT_MANAGER, FAKE_LOC_APP_GRID_GET_VIEW) +
         listOf(ROUND_AVATAR_CONVERSATION, ROUND_AVATAR_CTOR, ROUND_AVATAR_UPDATE) +
-        listOf(NET_SCENE_BASE, NET_DISPATCH, NET_CALLBACK, DISABLE_PAT)
+        listOf(NET_SCENE_BASE, NET_DISPATCH, NET_CALLBACK, DISABLE_PAT) +
+        listOf(
+            CONV_STORAGE, CONV_UPDATE_UNREAD, CONV_QUERY_BY_PARENT, CONV_STORAGE_GETTER,
+            SERVICE_GET, POPUP_MENU_SHOW, SELECT_CONV_CLICK_USER, MVVM_MAIN_CLICK,
+            MVVM_SEARCH_CLICK, CONV_LONG_CLICK_MENU, CONV_LONG_CLICK_SELECT,
+        ) +
+        listOf(
+            SWIPE_CONTAINER_INTERCEPT, CHAT_FOOTER_HIDE, SEND_MSG_CTOR,
+            NET_QUEUE_GETTER, NET_QUEUE_ENQUEUE,
+            MSG_STORAGE_SERVICE, MSG_STORAGE_GETTER, MSG_GET_BY_TALKER_SVRID,
+            IMG_STORAGE_GETTER, IMG_MD5, IMG_SEND,
+            EMOJI_SERVICE, EMOJI_MGR_GETTER, EMOJI_STORAGE_MGR_GETTER,
+            EMOJI_STORAGE_GETTER, EMOJI_INFO_BY_MD5, EMOJI_SEND, EMOJI_DECODE_AS_GIF,
+            EMOJI_FAV_UPDATE, EMOJI_FAV_MAX_INDEX, EMOJI_FAV_REORDER,
+            AUTO_VIEW_IMAGE_ACTION, AUTO_VIEW_VIDEO_ACTION,
+            AUTO_VIEW_VIDEO_BOTTOM_UPDATE, AUTO_VIEW_LIVE_BIND,
+            WALLET_CACHE_READ,
+        )
 }

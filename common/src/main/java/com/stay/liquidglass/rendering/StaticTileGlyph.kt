@@ -8,10 +8,7 @@ import android.graphics.RectF
 import android.graphics.drawable.AnimatedVectorDrawable
 import android.graphics.drawable.Drawable
 
-/** Resolve the end frame of a fresh animated glyph for the static preview. */
 internal object StaticTileGlyph {
-    // Measure actual ink once per artwork. Theme PNGs and vectors use different
-    // transparent margins, sometimes with an off-centre viewport.
     fun visibleBounds(bitmap: Bitmap): RectF? {
         val w = bitmap.width
         val h = bitmap.height

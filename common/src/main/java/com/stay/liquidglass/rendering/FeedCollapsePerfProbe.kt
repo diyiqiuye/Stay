@@ -13,7 +13,6 @@ import android.os.Bundle
 import com.stay.liquidglass.hook.setBottomBarSquircle
 import kotlin.math.abs
 
-/** Compares both variants in one hardware frame using only synthetic backgrounds. */
 internal object FeedCollapsePerfProbe {
     fun run(): Bundle = runCatching {
         val edge = compare(340, 74, 20) { canvas, i, optimized ->

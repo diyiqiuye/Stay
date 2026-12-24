@@ -1,8 +1,10 @@
 package com.stay.core
 
 import android.app.Application
+import com.stay.aggregation.ConversationAggregation
 import com.stay.dex.Resolver
 import com.stay.dex.Symbols
+import com.stay.hook.AutoViewOriginalHook
 import com.stay.hook.AutoRawImageHook
 import com.stay.hook.BizMessageListHook
 import com.stay.hook.CenterProfileCardHook
@@ -24,6 +26,7 @@ import com.stay.hook.MomentsEnhancements
 import com.stay.hook.MomentsHook
 import com.stay.hook.NeatTextPerfHook
 import com.stay.hook.ShanhaiHook
+import com.stay.hook.SwipeMessageOps
 import com.stay.hook.VoiceForwardHook
 import com.stay.liquidglass.LiquidGlassModule
 import java.util.concurrent.atomic.AtomicBoolean
@@ -56,10 +59,6 @@ object StayBootstrap {
             Hooks.initRemotePreferences()
             Log2.verbose = Prefs.verbose()
             Log2.i("开始初始化，微信 ${Core.readHostVersion()}")
-            // Liquid glass must own the bottom bar before LauncherUI draws its
-            // first frame. Installing it after the slower DexKit-based hooks
-            // leaves WeChat's native tab bar visible for several seconds on a
-            // cold start.
             LiquidGlassModule.install(loader)
             RecallStore.init()
             CenterProfileCardHook.install(loader)
@@ -67,6 +66,8 @@ object StayBootstrap {
             AutoRawImageHook.install(loader)
             ForceNotifyUnlimitedHook.install(loader)
             Resolver.resolve(loader)
+            AutoViewOriginalHook.install(loader)
+            ConversationAggregation.install(loader)
             FakeLocationHook.install(loader)
             RoundAvatarHook.install()
             DisablePatHook.install()
@@ -80,6 +81,7 @@ object StayBootstrap {
             BizMessageListHook.install(loader)
             ChatNotice.install()
             MessageTimeHook.install()
+            SwipeMessageOps.install()
             NeatTextPerfHook.install(loader)
             Db.install()
             com.stay.group.ConversationGrouping.install(loader)

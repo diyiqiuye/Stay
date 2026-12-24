@@ -25,7 +25,6 @@ import java.util.WeakHashMap
 import kotlin.math.abs
 import kotlin.math.ceil
 
-/** Reuse the native Moments feed, title progress and action callbacks. */
 internal object WeChatMomentsTopGradient {
     private val states = WeakHashMap<View, State>()
     private val backgrounds = WeakHashMap<View, State>()
@@ -78,6 +77,18 @@ internal object WeChatMomentsTopGradient {
             if (view != null && view.isShown) {
                 if (android.os.SystemClock.uptimeMillis() - lastConfig > 1000) configure()
                 if (enabled) {
+                    writing = true
+                    try {
+                        for (layer in originals.keys.toList()) {
+                            val bg = layer.background
+                            if (bg != null) {
+                                originals[layer] = bg
+                                layer.background = null
+                            }
+                        }
+                    } finally {
+                        writing = false
+                    }
                     geometry()
                     this.title.get()?.let { animateTo(it.alpha) }
                     updateActions()
@@ -266,8 +277,6 @@ internal object WeChatMomentsTopGradient {
 
         companion object {
             fun bind(parent: RelativeLayout): RefreshAlignment? {
-                // ImproveOverScrollView rotates this sibling and only animates
-                // its Y position. Leave the drawable, bounds and pull callbacks native.
                 if (parent.javaClass.name != "com.tencent.mm.plugin.sns.ui.improve.view.ImproveOverScrollView") return null
                 val icon = (0 until parent.childCount).asSequence().map(parent::getChildAt)
                     .singleOrNull {
@@ -332,10 +341,6 @@ internal object WeChatMomentsTopGradient {
         overlayType = WeChatUiHooks.findClass("androidx.appcompat.widget.ActionBarOverlayLayout", loader)
         headerType = WeChatUiHooks.findClass("androidx.appcompat.widget.ActionBarContainer", loader)
         toolbarType = WeChatUiHooks.findClass("androidx.appcompat.widget.Toolbar", loader)
-        // Native onScrolled writes the same 0..1 progress to android.R.id.text1
-        // via MMActivity.setTitleAlpha after updating its frost. Read that public
-        // View property at pre-draw, so AOT inlining of the tiny setter is harmless.
-        // WeChatUiStartup routes the shared onPostResume event to bindExisting.
         WeChatUiHooks.hookAllMethods(frostType, "dispatchDraw", object : XC_MethodHook() {
             private val saved = ThreadLocal.withInitial { ArrayDeque<Pair<View, Int>>() }
             override fun beforeHookedMethod(param: MethodHookParam) {
@@ -344,8 +349,6 @@ internal object WeChatMomentsTopGradient {
                 if (!state.enabled) return
                 val height = XposedHelpers.callMethod(view, "getTopBlurAreaHeight") as Int
                 checkNotNull(saved.get()).addLast(view to height)
-                // Leave native enable/colour/progress/bottom frost intact. Only
-                // remove its uniform TOP paint pass, for this draw call alone.
                 XposedHelpers.callMethod(view, "setTopBlurAreaHeight", 0)
             }
             override fun afterHookedMethod(param: MethodHookParam) {
@@ -354,15 +357,6 @@ internal object WeChatMomentsTopGradient {
                 stack.removeLast()
                 XposedHelpers.callMethod(entry.first, "setTopBlurAreaHeight", entry.second)
                 states[entry.first]?.draw(param.args[0] as Canvas)
-            }
-        })
-        WeChatUiHooks.hookAllMethods(View::class.java, "setBackgroundDrawable", object : XC_MethodHook() {
-            override fun beforeHookedMethod(param: MethodHookParam) {
-                if (writing) return
-                val view = param.thisObject as? View ?: return
-                val state = backgrounds[view] ?: return
-                state.originals[view] = param.args[0] as? Drawable
-                if (state.enabled) param.args[0] = null
             }
         })
     }

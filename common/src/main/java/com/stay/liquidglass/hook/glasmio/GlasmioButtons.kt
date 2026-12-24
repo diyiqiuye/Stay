@@ -33,10 +33,6 @@ internal data class GlasmioButton(
     val surfaceColor: Color? = null, val continuous: Boolean = false,
 )
 
-/**
- * Bind a complete geometry snapshot before the first composition. A click or
- * optional button becoming visible must not replace the other surfaces.
- */
 internal class GlasmioButtons(initial: List<GlasmioButton>) {
     private val layout = mutableStateOf(initial)
 

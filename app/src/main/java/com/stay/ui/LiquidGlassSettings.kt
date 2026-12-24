@@ -21,7 +21,6 @@ internal data class LiquidGlassSettings(
     val fullBarSideMarginPercent: Float = 100f,
     val bottomBarMarginPercent: Float = 100f,
     val wechatRebuildMenu: Boolean = false,
-    val wechatDetachedFoldButton: Boolean = false,
 ) {
     companion object {
         const val THEME_SYSTEM = 0
@@ -49,7 +48,6 @@ internal fun loadLiquidGlassSettings(prefs: SharedPreferences): LiquidGlassSetti
         fullBarSideMarginPercent = prefs.getFloat(Prefs.GLASS_FULL_BAR_SIDE_MARGIN, 100f),
         bottomBarMarginPercent = prefs.getFloat(Prefs.GLASS_BOTTOM_BAR_MARGIN, 100f),
         wechatRebuildMenu = prefs.getBoolean(Prefs.WECHAT_REBUILD_MENU, false),
-        wechatDetachedFoldButton = prefs.getBoolean(Prefs.WECHAT_DETACHED_FOLD_BUTTON, false),
     )
 
 internal fun saveLiquidGlassSettings(prefs: SharedPreferences, settings: LiquidGlassSettings) {
@@ -70,7 +68,6 @@ internal fun saveLiquidGlassSettings(prefs: SharedPreferences, settings: LiquidG
         .putFloat(Prefs.GLASS_FULL_BAR_SIDE_MARGIN, settings.fullBarSideMarginPercent.coerceIn(50f, 200f))
         .putFloat(Prefs.GLASS_BOTTOM_BAR_MARGIN, settings.bottomBarMarginPercent.coerceIn(50f, 200f))
         .putBoolean(Prefs.WECHAT_REBUILD_MENU, settings.wechatRebuildMenu)
-        .putBoolean(Prefs.WECHAT_DETACHED_FOLD_BUTTON, settings.wechatDetachedFoldButton)
         .apply()
 }
 

@@ -1,6 +1,5 @@
 package com.stay.liquidglass.rendering;
 
-/** Conservative acceleration data, never a substitute for the original contour. */
 public final class ContourSearchBounds {
     public static final int POINT_COUNT = 64;
     public static final int GROUP_COUNT = 8;
@@ -21,7 +20,6 @@ public final class ContourSearchBounds {
         for (int group = 0; group < GROUP_COUNT; group++) {
             float left = Float.POSITIVE_INFINITY, top = Float.POSITIVE_INFINITY;
             float right = Float.NEGATIVE_INFINITY, bottom = Float.NEGATIVE_INFINITY;
-            // Eight segments have NINE endpoints. The last group's endpoint is point zero.
             for (int endpoint = 0; endpoint <= GROUP_SIZE; endpoint++) {
                 int index = ((group * GROUP_SIZE + endpoint) % POINT_COUNT) * 2;
                 float x = points[index], y = points[index + 1];

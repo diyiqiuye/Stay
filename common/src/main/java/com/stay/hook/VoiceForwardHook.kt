@@ -409,12 +409,6 @@ object VoiceForwardHook {
         return true
     }
 
-    /**
-     * 8.0.70-specific path, aligned with WeKit's WeMessageApi.sendVoice:
-     * - resolve the account directory from Kernel storage first
-     * - copy through WeChat VFS when available
-     * - fall back to VoiceLogic/AmrFullPath when the primary path fails
-     */
     private fun sendVoice70(toUser: String, sourcePath: String, durationMs: Int): Boolean {
         val nameGen = voiceNameGen
         if (nameGen == null) {

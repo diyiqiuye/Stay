@@ -1,6 +1,5 @@
 package com.stay.liquidglass.rendering;
 
-/** Exact sensor coordinate transform into caller-owned storage. No filtering. */
 public final class PoseRotation {
     private PoseRotation() {}
     public static void write(int rotation, float x, float y, float z, float strength, float[] out) {

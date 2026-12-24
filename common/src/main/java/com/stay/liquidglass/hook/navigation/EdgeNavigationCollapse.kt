@@ -10,7 +10,6 @@ import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/** Shared timing and geometry for bottom controls that collapse toward the screen edges. */
 internal object EdgeNavigationCollapse {
     fun animate(from: Float, to: Float, update: (Float) -> Unit): ValueAnimator =
         ValueAnimator.ofFloat(from, to).apply {
@@ -26,7 +25,6 @@ internal object EdgeNavigationCollapse {
         return (1 - exp(-9.6 * fraction) * (cos(phase) + 4.0 / 3 * sin(phase))).toFloat()
     }
 
-    /** Feed panels approach their final size on one clock, with a fixed bottom edge. */
     fun animatePanels(from: Float, to: Float, update: (Float) -> Unit): ValueAnimator =
         ValueAnimator.ofFloat(0f, 1f).apply {
             duration = (400f * abs(to - from)).toLong().coerceIn(250L, 400L)
@@ -35,8 +33,6 @@ internal object EdgeNavigationCollapse {
         }
 
     private fun panelFraction(time: Float): Double {
-        // Keep the existing easing (derivative 20 * t * (1 - t)^3).
-        // Double intermediates avoid float cancellation near the endpoints.
         val t = time.toDouble()
         val remaining = 1.0 - t
         return 1.0 - remaining * remaining * remaining * remaining * (1.0 + 4.0 * t)
@@ -48,11 +44,9 @@ internal object EdgeNavigationCollapse {
         else -> (from.toDouble() + (to.toDouble() - from.toDouble()) * panelFraction(time)).toFloat()
     }
 
-    /** X's compact-panel size: prefer 48 dp, never larger than the expanded control. */
     fun compactHeight(expanded: Float, density: Float): Float =
         minOf(expanded, maxOf((48f * density).roundToInt(), (expanded * .78f).roundToInt()).toFloat())
 
-    /** Fixed-host variant for a panel with the original spring overshoot. */
     fun springExtent(expanded: Float, compact: Float, progress: Float): Float = when {
         progress < 0f -> expanded * (1f + minOf(-progress, .025f))
         progress > 1f -> compact * (1f - minOf((progress - 1f) * 1.5f, .025f))
@@ -75,8 +69,6 @@ internal object EdgeNavigationCollapse {
         val p = progress.coerceIn(0f, 1f)
         val initialHeight = base.mainHeight ?: height.toFloat()
         val compactHeight = compactHeight(initialHeight, density)
-        // Text-only bars supply their measured pill width; an icon uses the
-        // same diameter as the independent action, never a stretched pill.
         val compact = minOf(base.mainWidth, compactMainWidth ?: compactHeight)
         val compactMainHeight = if (compactMainWidth != null) compactHeight else compact
         val mainHeight = if (p >= 1f) compactMainHeight else mix(initialHeight, compactMainHeight, p)
@@ -91,22 +83,16 @@ internal object EdgeNavigationCollapse {
             actionSize = action,
             mainHeight = mainHeight,
             localMainOptics = true,
-            // The compound shader assumes a vertically centred action. Use
-            // the already available per-action lens for the shifted circle.
             localActionOptics = base.localActionOptics || (p > 0f && action > 0f),
             collapseProgress = p,
             expandedMainWidth = base.mainWidth,
             compactMainWidth = compact,
             collapsesToIconCircle = compactMainWidth == null,
-            // Anchor both controls to their expanded bottom edges, even if
-            // their expanded heights differ. No host re-layout or new layers.
             anchoredMainBottom = mainBottom,
             anchoredActionBottom = actionBottom,
         )
     }
 
-    // Both endpoints are fixed. Interpolating toward the current panel center
-    // sends the leading slot right before the shrinking panel pulls it left.
     fun selectedCenter(layout: AdapterBarLayout, slotFraction: Float, inset: Float): Float {
         val expandedCenter = inset + slotFraction * innerWidth(layout.expandedMainWidth, inset)
         return mix(expandedCenter, layout.compactMainWidth / 2f, layout.collapseProgress)
@@ -135,7 +121,6 @@ internal object EdgeNavigationCollapse {
         return dx * dx + dy * dy <= r * r
     }
 
-    /** Projects the existing artwork; only briefly faded, non-selected slots need a layer. */
     fun beginArtwork(
         canvas: Canvas, layout: AdapterBarLayout?, visual: Int, slots: Int,
         active: Boolean, centerX: Float, centerY: Float, slotWidth: Float, inset: Float,

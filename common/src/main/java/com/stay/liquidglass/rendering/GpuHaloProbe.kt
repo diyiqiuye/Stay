@@ -4,7 +4,6 @@ import android.graphics.*
 import android.os.Bundle
 import kotlin.math.abs
 
-/** Synthetic, offscreen only. Never selected by an app renderer. */
 internal object GpuHaloProbe {
     fun run(): Bundle = runCatching {
         val shader = RuntimeShader("""

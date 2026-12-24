@@ -23,7 +23,6 @@ import com.stay.liquidglass.hook.setBottomBarSquircle
 import kotlin.math.abs
 import kotlin.math.max
 
-/** Debug-only caller: synthetic offscreen pixels, never a captured app/user image. */
 internal object BoundedContourGpuProbe {
     private data class Case(
         val name: String,
@@ -40,7 +39,6 @@ internal object BoundedContourGpuProbe {
         val reference = GlassHostLayout.ROUNDED_RECT_SDF
         val optimized = checkNotNull(BoundedContourShader.specialize(reference))
         check(reference != optimized)
-        // Compile the actual material entry too; pixel tests below isolate the changed geometry.
         RuntimeShader(checkNotNull(BoundedContourShader.specialize(
             GlassHostLayout.ROUNDED_RECT_DISPERSION_SHADER)))
         val cases = geometryCases()
@@ -65,7 +63,6 @@ internal object BoundedContourGpuProbe {
                 }
                 val enabled = bounds.isEnabled && !case.forceDisabled
                 if (!enabled) fallbackCases++
-                // Both uniform sets originate from the same geometry case. Failed bounds are disabled.
                 repeat(2) { mode ->
                     val useBlur = mode == 1 && index % 2 == 1
                     val content = if (useBlur) blurred else sharp
@@ -169,7 +166,6 @@ internal object BoundedContourGpuProbe {
                 float3 v = continuousContour(local + probeOffset);
                 if (probeMode < 0.5)
                     return half4(0.5 + v.x / 128.0, 0.5 + v.y * 0.45, 0.5 + v.z * 0.45, 1.0);
-                // A high-contrast synthetic refractive proxy catches normal and distance changes.
                 float rim = clamp(1.0 + v.x / 12.0, 0.0, 1.0);
                 float2 mapped = local + v.yz * (rim * 10.0);
                 return probeContent.eval(mapped);

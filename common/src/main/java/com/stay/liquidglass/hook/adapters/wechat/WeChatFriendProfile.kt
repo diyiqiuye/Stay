@@ -43,7 +43,6 @@ import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 import kotlin.math.roundToInt
 
-/** Card groups and floating actions for the native personal ContactInfoUI. */
 internal object WeChatFriendProfile {
     private const val PACKAGE = "com.tencent.mm"
     private const val BODY = "com.tencent.mm.ui.ProfileDispatchTouchEventLayout"
@@ -99,7 +98,6 @@ internal object WeChatFriendProfile {
     }
 
     fun bindExisting(activity: Activity) {
-        // A late configuration must never rewind an already scrolled profile.
         detailBinders[activity.javaClass]?.invoke(activity, false)
     }
 
@@ -116,7 +114,6 @@ internal object WeChatFriendProfile {
         if (interactionHooks.add(interaction)) {
             XposedBridge.hookMethod(interaction, object : XC_MethodHook() {
                 override fun beforeHookedMethod(param: MethodHookParam) {
-                    // A tap, gesture or key takes ownership of the scroll position.
                     pendingEntries.remove(param.thisObject)
                 }
             })
@@ -144,8 +141,6 @@ internal object WeChatFriendProfile {
 
     private fun installIdentityRebind(profile: Class<*>) {
         val preference = profile.superclass?.takeIf { it.name == "com.tencent.mm.ui.base.preference.Preference" } ?: return
-        // Both variants override the preference's void bind(View) contract.
-        // The click handler has the same signature but does not override Preference.
         val bind = profile.declaredMethods.singleOrNull { method ->
             method.returnType == Void.TYPE && !Modifier.isStatic(method.modifiers) && !method.isBridge &&
                 method.parameterTypes.contentEquals(arrayOf(View::class.java)) &&
@@ -173,8 +168,6 @@ internal object WeChatFriendProfile {
                     private var owner: WeakReference<ViewGroup>? = null
 
                     override fun onViewAttachedToWindow(v: View) {
-                        // A cover is mounted under a sibling of the preference
-                        // viewport. Text-status recyclers on other pages are unrelated.
                         val branch = generateSequence(v) { it.parent as? View }.take(16)
                             .firstOrNull { (it.parent as? ViewGroup)?.javaClass?.name == BODY } ?: return
                         val body = branch.parent as ViewGroup
@@ -283,8 +276,6 @@ internal object WeChatFriendProfile {
             if (nativeCover) syncStatusIcons(light = mode != Configuration.UI_MODE_NIGHT_YES && coverCard?.underStatus != true)
             val entryTop = bound.update(settings, now, if (group) -1 else firstPreference, pageColor, viewport)
             if ((nativeCover || group) && entryTop != null && pendingEntries.containsKey(activity)) {
-                // Keep a native jump to a settings row. Only align the group
-                // member card when the list actually opened at its start.
                 if ((group && list.firstVisiblePosition > firstPreference) ||
                     placeFirstCard(list, firstPreference, entryTop)) {
                     pendingEntries.remove(activity)
@@ -305,10 +296,6 @@ internal object WeChatFriendProfile {
         }
 
         private fun resolvePageColor(list: ListView, body: ViewGroup, dark: Boolean): Int {
-            // WeChat 8.0.81 keeps the visible page background on the list branch
-            // while the outer body can still report plain white. Prefer the first
-            // non-white opaque colour from the list upward so the status band
-            // matches what is actually rendered behind the cards.
             var white: Int? = null
             fun inspect(view: View): Int? {
                 val c = (view.background as? ColorDrawable)?.color ?: return null
@@ -392,12 +379,9 @@ internal object WeChatFriendProfile {
     }
 
     private fun placeFirstCard(list: ListView, position: Int, top: Int): Boolean {
-        // Wait for the native ListView to consume the new padding. During a
-        // data relayout it can retain the first child's previous top.
         if (list.isLayoutRequested || list.childCount == 0 || list.translationY != 0f) return false
         val firstCard = list.getChildAt(position - list.firstVisiblePosition)
         if (firstCard?.top != top) {
-            // PullDownListView uses this entry point to return to its start.
             list.setSelectionFromTop(position, top - list.listPaddingTop)
         }
         return true
@@ -587,8 +571,6 @@ internal object WeChatFriendProfile {
                 appliedHeaderY = nativeHeaderY + viewport.toolbarOffset()
                 if (header.translationY != appliedHeaderY) header.translationY = appliedHeaderY
             }
-            // The native bounce moves the profile body and its own background
-            // together. Keep the fixed viewport filled behind the moving body.
             val backdrop = viewportBackground
             if (backdrop != null && content.background === backdrop) {
                 backdrop.update(pageColor)
@@ -660,8 +642,6 @@ internal object WeChatFriendProfile {
             val params = content.layoutParams as? ViewGroup.MarginLayoutParams ?: return
             if (params.topMargin <= 0 || content.top != header.bottom) return
             when {
-                // VAS lays its content frame below the toolbar in a common
-                // FrameLayout. The margin is the native toolbar reservation.
                 owner is FrameLayout && content is FrameLayout && params is FrameLayout.LayoutParams -> {
                     contentMargin = params.topMargin
                     params.topMargin = (params.topMargin - header.height).coerceAtLeast(0)
@@ -679,8 +659,6 @@ internal object WeChatFriendProfile {
         }
 
         private fun updateListPadding(statusInset: Int): Int {
-            // The native bounce and entry transition move the viewport without
-            // changing its layout. Their animated position cannot reserve space.
             val layoutTop = listPath.sumOf { it.top }
             val gap = (8f * list.resources.displayMetrics.density).roundToInt()
             val toolbarBottom = if (nativeCover) header.top + back.bottomInHeader() else header.bottom
@@ -704,7 +682,6 @@ internal object WeChatFriendProfile {
                 identityLabel = identityPanel?.let(::identifyLabel)
             }
             val panel = identityPanel ?: return
-            // Match the actual distance from the avatar to the card's left edge.
             val avatar = identityAvatar ?: return
             if (avatar.width <= 0 || avatar.height <= 0) return
             bounds.set(0, 0, avatar.width, avatar.height)
@@ -748,8 +725,6 @@ internal object WeChatFriendProfile {
         }
 
         private fun identifyLabel(panel: View): IdentityLabel? {
-            // Both profile layouts place the avatar beside a vertical stack.
-            // Its nickname row starts with the formatted name and native sex image.
             val body = children(panel as ViewGroup).filterIsInstance<LinearLayout>()
                 .filter { it.orientation == LinearLayout.VERTICAL }.flatMap(::children)
                 .filterIsInstance<LinearLayout>().singleOrNull { group ->
@@ -777,8 +752,6 @@ internal object WeChatFriendProfile {
             return IdentityLabel(panel, name, gender, spacer, text, badges)
         }
 
-        // Native trailing badges share the old nickname line. Once the name moves into the
-        // toolbar, let the details use that line while keeping the badges in their own views.
         class BadgeSpace(
             private val info: LinearLayout,
             private val line: LinearLayout,
@@ -858,8 +831,6 @@ internal object WeChatFriendProfile {
             private var hidden = false
             private var spacerHeight = spacer?.layoutParams?.height ?: 0
 
-            // The subclass exposes an empty accessibility description when
-            // touch exploration is off. Its base text reader has no such gate.
             fun displayName(): CharSequence? = text.invoke(name) as? CharSequence
 
             fun hideInCard() {
@@ -877,8 +848,6 @@ internal object WeChatFriendProfile {
                     params.height = 0
                     gender.layoutParams = params
                 }
-                // Collapse the one-dp spacer at its source. Keep its width
-                // weight for any native badges that appear beside the name.
                 spacer?.let { view ->
                     val layout = view.layoutParams
                     if (layout.height != 0) {

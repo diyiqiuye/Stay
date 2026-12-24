@@ -8,8 +8,6 @@ import android.view.Window
 import android.view.WindowInsets
 import java.util.WeakHashMap
 
-/** Visible video accessories can overlap during a page swipe. Only the last
- * owner restores the navigation inset. Leave IME, status bar and clipping alone. */
 internal class VideoWindowEdge(private val window: Window) {
     private class Saved(w: Window) {
         var owners = 0

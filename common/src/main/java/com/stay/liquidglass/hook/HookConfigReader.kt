@@ -6,11 +6,6 @@ import android.os.Looper
 import com.stay.core.Prefs
 import com.stay.liquidglass.config.GlassConfig
 
-/**
- * Reads the LiquidTab configuration from Stay's synced preference snapshot.
- * Stay pushes module preferences into the WeChat process, so both the glass
- * host and the WeChat page treatments can read config in-process.
- */
 object HookConfigReader {
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -100,7 +95,7 @@ object HookConfigReader {
             fullBarSideMarginPercent = Prefs.glassFullBarSideMargin(),
             bottomBarMarginPercent = Prefs.glassBottomBarMargin(),
             wechatRebuildMenu = Prefs.wechatRebuildMenu(),
-            wechatDetachedFoldButton = Prefs.wechatDetachedFoldButton(),
+
             systemDark = false,
         ).normalized("com.tencent.mm")
     }

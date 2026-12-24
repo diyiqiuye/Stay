@@ -8,9 +8,7 @@ import com.stay.liquidglass.hook.GlassHostLayout
 import com.stay.liquidglass.hook.adapters.AppNavigationState
 import com.stay.liquidglass.hook.adapters.TargetAdapter
 
-/** Owns fixed-size channel interaction and glass lifecycle, not native page routing. */
 internal object TopBarChannelHost {
-    /** Preserve adapter-owned scene, tap handling and foreground projection. */
     fun createPanel(context: Context, config: GlassConfig, slots: Int,
         nonSelectableIndices: Set<Int> = emptySet(), nativeSelectionReliable: Boolean = true,
         navigationSource: ViewGroup? = null, sliderEnabled: Boolean,

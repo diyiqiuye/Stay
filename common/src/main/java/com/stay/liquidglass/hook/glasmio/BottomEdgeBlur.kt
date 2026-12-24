@@ -11,8 +11,6 @@ import android.widget.FrameLayout
 import com.stay.liquidglass.hook.GlassHostLayout
 import com.stay.liquidglass.hook.adapters.AdapterOwnedOverlay
 
-/** One screen-edge layer behind the main navigation. Never transform it with
- * the moving indicator or include it in the navigation's own glass source. */
 internal class BottomEdgeBlur(private val host: GlassHostLayout) :
     View(host.context), AdapterOwnedOverlay, ViewTreeObserver.OnPreDrawListener {
     private val observer = host.viewTreeObserver
@@ -44,8 +42,6 @@ internal class BottomEdgeBlur(private val host: GlassHostLayout) :
         }
         val hostIndex = container.indexOfChild(host)
         if (hostIndex < 0) return true
-        // A detached search field, mini player or folding action can precede
-        // the main host. All of those layers must stay above the screen strip.
         val current = container.indexOfChild(this)
         val boundary = edgeInsertionIndex(hostIndex, current, { index ->
             val child = container.getChildAt(index)
@@ -62,7 +58,6 @@ internal class BottomEdgeBlur(private val host: GlassHostLayout) :
             }
             blur.clear()
             container.addView(this, boundary, params)
-            // Wait for the new window coordinates before binding a page.
             invalidate()
             return true
         }
@@ -91,12 +86,9 @@ internal class BottomEdgeBlur(private val host: GlassHostLayout) :
         val limit = if (scene == null) hostIndex else owner.childCount
         val selected = state?.backdropSceneViews(owner, limit)
         val changed = when {
-            // A verified, committed hardware WebView can be the entire scene.
-            // Never substitute the window when an adapter returns an empty list.
             selected != null -> blur.sync(this, scene, selected)
             scene != null -> blur.sync(this, scene)
             else -> {
-                // Only direct siblings below navigation, never a window/tree search.
                 for (i in 0 until current) {
                     val child = container.getChildAt(i)
                     if (child !is AdapterOwnedOverlay && child !is GlassHostLayout) siblings.add(child)
@@ -120,7 +112,6 @@ internal class BottomEdgeBlur(private val host: GlassHostLayout) :
         if (observer.isAlive) observer.removeOnPreDrawListener(this)
         visibility = INVISIBLE
         blur.clear()
-        // The host can detach inside the parent's child traversal.
         val owner = parent as? ViewGroup ?: return
         android.os.Handler(android.os.Looper.getMainLooper()).post { if (parent === owner) owner.removeView(this) }
     }

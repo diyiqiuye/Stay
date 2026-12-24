@@ -8,11 +8,11 @@ import com.stay.liquidglass.compat.XC_MethodHook
 import com.stay.liquidglass.compat.XposedBridge
 import java.util.WeakHashMap
 
-/** Bind the main-page lists and maintain the contacts/discovery viewport padding. */
 internal object WeChatMainPageTopContent {
     private enum class Page { CONTACTS, DISCOVER, PROFILE }
 
     private class State(val page: Page, var nativeTop: Int) {
+        var lastAppliedPageTop: Int = nativeTop
         val contacts: Boolean get() = page == Page.CONTACTS
         var list = java.lang.ref.WeakReference<View>(null)
         var listTop = 0
@@ -27,8 +27,6 @@ internal object WeChatMainPageTopContent {
     private val contactsEndPadding = WeakHashMap<View, Int>()
     private var writing = false
 
-    // Other native-layout repairs must preserve the logical reservation rather
-    // than feeding our temporary immersive zero back into the native writer.
     fun nativeTopPadding(page: View): Int = pages[page]?.nativeTop ?: page.paddingTop
 
     fun setContactsEndPadding(list: View, padding: Int) {
@@ -71,8 +69,6 @@ internal object WeChatMainPageTopContent {
                 roles[type] = FragmentRole(kind, accessor)
             }.onFailure { XposedBridge.log("[LiquidTab][WeChat] missing $kind fragment view: $it") }
         }
-        // MainTabUI gives its own support FragmentManager to the native pager.
-        // Read its current snapshot only. No getItem(), fragment creation or tab selection.
         runCatching {
             val host = WeChatUiHooks.findClass("androidx.fragment.app.FragmentActivity", loader)
             val manager = host.getMethod("getSupportFragmentManager")
@@ -83,7 +79,6 @@ internal object WeChatMainPageTopContent {
             }
         }.onFailure { XposedBridge.log("[LiquidTab][WeChat] existing tab snapshot unavailable: $it") }
 
-        // All three roles can inherit the same accessor.
         for (accessor in roles.values.map { it.view }.distinct()) {
             runCatching {
                 WeChatUiHooks.hookMethod(accessor, object : XC_MethodHook() {
@@ -96,14 +91,6 @@ internal object WeChatMainPageTopContent {
                 })
             }.onFailure { XposedBridge.log("[LiquidTab][WeChat] tab view observer unavailable: $it") }
         }
-        WeChatUiHooks.hookAllMethods(View::class.java, "setPadding", object : XC_MethodHook() {
-            override fun beforeHookedMethod(param: MethodHookParam) {
-                if (writing) return
-                val state = pages[param.thisObject] ?: return
-                state.nativeTop = param.args[1] as Int
-                if (state.active) param.args[1] = 0
-            }
-        })
     }
 
     private fun roleOf(fragment: Any?): FragmentRole? =
@@ -121,8 +108,6 @@ internal object WeChatMainPageTopContent {
         }
     }
 
-    // MainTabUI creates contacts/discovery/profile in slots 1/2/3. Do not infer
-    // a role from child order: WxViewPager keeps off-screen siblings attached.
     fun bindSelected(pager: ViewGroup) {
         if (!WeChatLauncherPages.isMainPager(pager) || pager.width <= 0 || pager.childCount > 8) return
         val kind = when (WeChatLauncherPages.settledItem(pager)) {
@@ -176,7 +161,6 @@ internal object WeChatMainPageTopContent {
     private fun observe(page: ViewGroup, kind: Page) {
         if (pages.containsKey(page)) return
         if (!page.isAttachedToWindow) {
-            // Fragment.getView can run before the pager has inserted the native root.
             if (pendingAttach.put(page, Unit) != null) return
             page.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
                 override fun onViewAttachedToWindow(view: View) {
@@ -252,6 +236,7 @@ internal object WeChatMainPageTopContent {
         if (state.appliedListTop == null || list.paddingTop != state.appliedListTop) state.listTop = list.paddingTop
         if (state.contacts && list.paddingBottom != state.appliedListBottom) state.nativeListBottom = list.paddingBottom
         val enabled = WeChatChatToolbarGradient.nativeMainHeaderVisible(page.rootView)
+        if (page.paddingTop != state.lastAppliedPageTop) state.nativeTop = page.paddingTop
         writing = true
         try {
             state.active = enabled
@@ -260,6 +245,7 @@ internal object WeChatMainPageTopContent {
             val listBottom = if (state.contacts) maxOf(state.nativeListBottom, contactsEndPadding[list] ?: 0)
                 else list.paddingBottom
             if (page.paddingTop != pageTop) page.setPadding(page.paddingLeft, pageTop, page.paddingRight, page.paddingBottom)
+            state.lastAppliedPageTop = pageTop
             if (list.paddingTop != listTop || list.paddingBottom != listBottom) {
                 list.setPadding(list.paddingLeft, listTop, list.paddingRight, listBottom)
             }

@@ -1,6 +1,5 @@
 package com.stay.liquidglass.hook.navigation
 
-/** Window-session geometry, independent of focus, listeners and Android animators. */
 internal class FeedCollapseMotion {
     var progress = 0f
         private set

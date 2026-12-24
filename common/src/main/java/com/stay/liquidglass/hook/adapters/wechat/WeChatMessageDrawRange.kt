@@ -11,7 +11,6 @@ import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 import java.util.WeakHashMap
 
-/** Keep native rows attached behind the header and composer without changing the scroll viewport. */
 internal class WeChatMessageDrawRange private constructor(
     private val viewport: ViewGroup,
     private val getManager: Method,
@@ -29,7 +28,6 @@ internal class WeChatMessageDrawRange private constructor(
     }
 
     fun update(pixels: Int, header: Int) {
-        // The pull-to-load container can scroll independently of the header.
         val top = if (header > 0) {
             viewport.getLocationInWindow(position)
             position[1].coerceIn(0, header * 2)
@@ -46,8 +44,6 @@ internal class WeChatMessageDrawRange private constructor(
             refreshHelper()
             helper?.let { ranges[it] = range }
         }
-        // Scrolling already fills from the latest range. A stationary list
-        // also needs a fill after its composer/panel finishes changing size.
         viewport.removeCallbacks(refill)
         if (active) {
             if (!previous) viewport.postOnAnimation(refill) else viewport.postDelayed(refill, 64L)
@@ -97,9 +93,6 @@ internal class WeChatMessageDrawRange private constructor(
                 }
             }.apply { isAccessible = true }
             val vertical = checkNotNull(field.get(manager)).javaClass
-            // Identify the two accessors by their actual geometry on an isolated
-            // vertical manager. All other metrics (including end-after-padding)
-            // must keep returning their native values.
             val recycler = checkNotNull(type.classLoader).loadClass("androidx.recyclerview.widget.RecyclerView")
             val sample = recycler.getConstructor(Context::class.java, AttributeSet::class.java)
                 .newInstance(context, null) as ViewGroup
@@ -122,7 +115,7 @@ internal class WeChatMessageDrawRange private constructor(
             fun matching(a: Int, b: Int) = accessors.indices.single { first[it] == a && second[it] == b }
             val end = accessors[matching(251, 307)]
             val endPadding = accessors[matching(17, 23)]
-            matching(251 - 17, 307 - 23) // Verify a separate native scroll edge.
+            matching(251 - 17, 307 - 23)
 
             val scroll = linear.declaredMethods.single { it.name == "scrollVerticallyBy" && it.parameterCount == 3 }
             val (_, recyclerType, state) = scroll.parameterTypes
@@ -152,8 +145,6 @@ internal class WeChatMessageDrawRange private constructor(
                 throw error
             }
             runCatching {
-                // During forward scrolling the recycler compares decorated row ends
-                // against a local offset, never consulting the viewport start.
                 val recycle = callers.last()
                 val child = View(context).apply {
                     layoutParams = linear.getMethod("generateDefaultLayoutParams").invoke(probe) as ViewGroup.LayoutParams
@@ -163,7 +154,6 @@ internal class WeChatMessageDrawRange private constructor(
                         it.parameterTypes.contentEquals(arrayOf(View::class.java))
                 }.map { vertical.getDeclaredMethod(it.name, View::class.java).apply { isAccessible = true } }
                     .single { method ->
-                        // Only the decorated end includes the margin but ignores translation.
                         fun matches(y: Int, margin: Int): Boolean {
                             (child.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin = margin
                             child.layout(2, 19, 71, y)
@@ -197,7 +187,6 @@ internal class WeChatMessageDrawRange private constructor(
                             param.result = endY + range.top
                         }
                     })
-                    // Refill the leading edge when reversing direction or relaying out.
                     hooks += XposedBridge.hookMethod(extraSpace, object : XC_MethodHook() {
                         override fun afterHookedMethod(param: MethodHookParam) {
                             val range = ranges[field.get(param.thisObject)] ?: return

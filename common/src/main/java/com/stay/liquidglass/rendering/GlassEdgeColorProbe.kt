@@ -9,7 +9,6 @@ import android.os.Bundle
 import com.stay.liquidglass.hook.GlassHostLayout
 import com.stay.liquidglass.hook.setBottomBarSquircle
 
-/** Debug-only synthetic surfaces. Never reads an application's window or backdrop. */
 internal object GlassEdgeColorProbe {
     private enum class Edge {
         CACHED, FALLBACK, ANIMATED_PILL, ANIMATED_CIRCLE

@@ -8,10 +8,6 @@ import android.util.LruCache
 import kotlin.math.ceil
 import kotlin.math.max
 
-/** Shared GPU material used by manager bars, injected bars and floating players.
- * Capturing/locating the input remains the caller's responsibility. No source
- * coordinate quantization, CPU blur, timers or temporal blending is performed.
- */
 internal object NativeBackdropBlur {
     private data class Key(val radius: Float, val saturation: Float)
     private val effects = LruCache<Key, RenderEffect>(24)

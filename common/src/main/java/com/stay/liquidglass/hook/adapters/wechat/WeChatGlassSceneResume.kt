@@ -3,7 +3,6 @@ package com.stay.liquidglass.hook.adapters.wechat
 import android.view.View
 import com.stay.liquidglass.hook.GlassHostLayout
 
-/** Retire WeChat's retained GPU scene once, when a previously hidden host can draw again. */
 internal class WeChatGlassSceneResume {
     private var pending = false
 

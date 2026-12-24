@@ -3,7 +3,6 @@ package com.stay.liquidglass.hook.adapters
 import android.os.Handler
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Coalesces generic optical Surface submissions without blocking the UI thread. */
 internal class OpticalSurfaceRenderQueue {
     private val queued = AtomicBoolean(false)
     private val dirty = AtomicBoolean(false)

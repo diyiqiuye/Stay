@@ -9,7 +9,6 @@ import android.widget.AbsListView
 import java.lang.ref.WeakReference
 import kotlin.math.roundToInt
 
-/** Preserve the native collapsed taskbar's bottom edge when the launcher goes edge to edge. */
 internal class WeChatConversationTopInset {
     private var viewport = WeakReference<ViewGroup>(null)
     private var deadline = 0L
@@ -51,8 +50,6 @@ internal class WeChatConversationTopInset {
             return
         }
 
-        // Last layout left the collapsed row's top fixed while measuring a
-        // taller taskbar. Only that exact growth can trigger the correction.
         val anchor = collapsed ?: return
         if (list.height != decor.height || anchor.taskbar.get() !== taskbar || anchor.top != first.top ||
             excess != viewportShortfall || taskbar.height - anchor.height != excess ||

@@ -18,14 +18,6 @@ object HookCoordinator {
     private var predictiveBackHookAttempted = false
     private var lastResumedActivity: WeakReference<Activity>? = null
 
-    /**
-     * System back comes through two channels: the legacy Activity.onBackPressed
-     * hook (installed in HookEntry) and, once the app opts into the predictive
-     * back gesture on API 33+, androidx's OnBackPressedDispatcher, which the
-     * framework calls straight from OnBackInvokedCallback. The androidx class
-     * is only loadable from the host app's own class loader after it
-     * bootstraps, so retry the dispatcher hook on every resume until it sticks.
-     */
     fun onActivityBackPressed(activity: Activity): Boolean {
         if (activity.isFinishing || activity.isDestroyed) return false
         return GlassInstaller.notifyBackPressed(activity)
@@ -88,9 +80,6 @@ object HookCoordinator {
         }
         val activity = findActivity(view.context) ?: return
         if (!spec.covers(activity.packageName) || activity.isFinishing || activity.isDestroyed) return
-        // One burst owns an initial probe plus its terminal geometry checks.
-        // Repeated setTabs/selection notifications share that batch instead of
-        // multiplying config reads, hierarchy discovery and installation work.
         if (pendingNavigationScans.containsKey(navigation)) return
         val batch = Any()
         pendingNavigationScans[navigation] = batch
@@ -105,9 +94,6 @@ object HookCoordinator {
                 val config = HookConfigReader.read(activity, spec.packageName)
                 if (!config.enabled) return@work
                 val slots = NavigationFinder.estimateSlotCount(navigation, spec)
-                // A mid-inflate row reports 0 (e.g. Meituan Takeout's
-                // server-driven tabs); installing that partial count would
-                // lock it in because install() is idempotent per source view.
                 if (slots < 2) return@work
                 if (GlassInstaller.install(activity, navigation, slots, config, spec)) {
                     HookConfigReader.reportActive(activity, spec.packageName)
@@ -152,7 +138,6 @@ private class ScannerSession(activity: Activity, private val spec: TargetSpec) {
     fun scheduleScans() {
         val activity = activityRef.get() ?: return
         val root = activity.window?.decorView ?: return
-        // Navigation roots can be recreated after drawer/back/configuration changes.
         installed = false
         listOf(0L, 180L, 650L, 1_500L, 3_000L).forEach { delay ->
             root.postDelayed({ scan() }, delay)
@@ -167,8 +152,6 @@ private class ScannerSession(activity: Activity, private val spec: TargetSpec) {
                 } else if (!installed && !recoveryScanPending &&
                     TargetAdapterRegistry.forSpec(spec)?.recheckNavigationBindingOnLayout == true
                 ) {
-                    // A final layout inside the throttle window still deserves
-                    // one trailing scan; no polling loop when no tab is present.
                     recoveryScanPending = true
                     root.postDelayed({
                         recoveryScanPending = false
@@ -189,7 +172,6 @@ private class ScannerSession(activity: Activity, private val spec: TargetSpec) {
 
         val root = activity.window?.decorView ?: return
         val candidate = NavigationFinder.find(root, spec)
-        // App-specific side surfaces are owned by their adapter, not this scanner.
         TargetAdapterRegistry.forSpec(spec)?.beforeNavigationScan(activity)
         if (candidate == null) return
         installed = GlassInstaller.install(activity, candidate.view, candidate.slotCount, config, spec)

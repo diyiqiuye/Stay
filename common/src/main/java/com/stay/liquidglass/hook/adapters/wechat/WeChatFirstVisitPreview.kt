@@ -27,7 +27,6 @@ import java.security.MessageDigest
 import java.util.concurrent.Executors
 import com.stay.liquidglass.hook.adapters.wechat.WeChatPreviewDiagnostics.Stage
 
-/** WeChat-only visual pilot. All pictures originate at runtime, inside WeChat's private cache. */
 internal class WeChatFirstVisitPreview(value: GlassHostLayout) : FirstVisitPresentation {
     companion object {
         private val recyclerTypes = object : ClassValue<Boolean>() {
@@ -102,13 +101,9 @@ internal class WeChatFirstVisitPreview(value: GlassHostLayout) : FirstVisitPrese
 
     init {
         diagnostics.state(Stage.STARTING)
-        // Verified in the APK: native LastLoginInfo mirrors this identifier here.
-        // Read no auth tokens, chat databases, pictures or external storage.
         worker.execute {
             val prefs = runCatching { context.getSharedPreferences("notify_key_pref_no_account", Context.MODE_PRIVATE) }.getOrNull()
-            runCatching { prefs?.getString("login_weixin_username", "") } // load native preferences off the UI thread
-            // LastLoginInfo reads this native MMKV first; the XML above is only
-            // a write-time mirror and can be absent for an existing login.
+            runCatching { prefs?.getString("login_weixin_username", "") }
             val native=openNativeAccount()
             host.get()?.post {
                 if (!disposed) {
@@ -178,7 +173,6 @@ internal class WeChatFirstVisitPreview(value: GlassHostLayout) : FirstVisitPrese
             owner.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0 ||
             h.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true ||
             !b.source.isAttachedToWindow || b.parent.alpha < .99f || !h.isShown || h.alpha < .99f || h.barVisibilityAnimating) return false
-        // Never record a branch containing this module's own glass/overlay.
         var ancestor: View? = h
         repeat(24) { if (ancestor === b.parent) return false; ancestor = ancestor?.parent as? View }
         val queue = ArrayDeque<View>(); queue += owner.window.decorView
@@ -190,16 +184,13 @@ internal class WeChatFirstVisitPreview(value: GlassHostLayout) : FirstVisitPrese
             if ((name.startsWith("com.tencent.mm.ui.chatting.") || name == "com.tencent.mm.ui.tools.TestTimeForChatting") &&
                 v.getGlobalVisibleRect(android.graphics.Rect())) return false
             if (v is android.view.SurfaceView || v is android.view.TextureView || v is android.webkit.WebView) {
-                // A module-owned compositor elsewhere in the window is not
-                // part of the native branch being captured.
                 if (within(v,b.parent) && v.getGlobalVisibleRect(android.graphics.Rect())) return false
                 continue
             }
-            // Containers above a list carry the chat/page identity; rows need no scan.
             if (v is AbsListView || recyclerTypes.get(v.javaClass)) continue
             if (v is ViewGroup) for (i in 0 until v.childCount) queue += v.getChildAt(i)
         }
-        return queue.isEmpty() // fail closed if the bounded semantic scan was incomplete
+        return queue.isEmpty()
     }
     private fun within(view: View, parent: ViewGroup): Boolean {
         var node: View?=view
@@ -215,8 +206,6 @@ internal class WeChatFirstVisitPreview(value: GlassHostLayout) : FirstVisitPrese
         if(now>=nextAccountCheck) {
             nextAccountCheck=now+1500L
             if(currentAccount()!=accountHash)changeAccount()
-            // Native MMKV may finish initialization after the first pre-draw.
-            // Retry the already-verified handle, bounded; never scan APK/classes per frame.
             if(accountHash.isEmpty() && nativeAccount==null && !accountResolveQueued && accountResolveAttempts<8) {
                 accountResolveQueued=true;accountResolveAttempts++
                 worker.execute {
@@ -241,8 +230,6 @@ internal class WeChatFirstVisitPreview(value: GlassHostLayout) : FirstVisitPrese
         val identity = WeChatPreviewIdentity.of(accountHash,context.applicationInfo.sourceDir,b.parent.width,b.parent.height,
             b.parent.paddingLeft,b.parent.paddingTop,b.parent.paddingRight,b.parent.paddingBottom,
             cfg.uiMode,cfg.densityDpi,cfg.fontScale.toRawBits(),cfg.locales.toLanguageTags(),h.config.localizeNavigationLabels)
-        // Hash configuration changes, not every optical frame. Page-specific
-        // background shades must not invalidate the other three page slots.
         val newKey = if(identity==layoutIdentity) key else digest(identity)
         layoutIdentity=identity
         if (newKey != key) {
@@ -279,7 +266,6 @@ internal class WeChatFirstVisitPreview(value: GlassHostLayout) : FirstVisitPrese
         frames[index] = image
         while (frames.values.sumOf { it.width.toLong()*it.height*4 } > 24L*1024*1024) {
             val victim = frames.keys.firstOrNull { it != target } ?: break
-            // A previous RenderNode can still reference it; let native/GC retire it safely.
             frames.remove(victim)
         }
     }
@@ -344,7 +330,6 @@ internal class WeChatFirstVisitPreview(value: GlassHostLayout) : FirstVisitPrese
                 if (image == null) return@post
                 if (disposed || token != epoch || cacheKey != key) { image.recycle(); return@post }
                 put(index,image)
-                // A late decode must never replace a real page already being shown.
                 if (request == visualGeneration && target == index && waitingForNative) show(image)
             }
         }

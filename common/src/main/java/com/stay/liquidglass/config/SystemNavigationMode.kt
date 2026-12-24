@@ -3,7 +3,6 @@ package com.stay.liquidglass.config
 import android.content.Context
 import android.provider.Settings
 
-/** Reads Android's system navigation mode instead of storing a user override. */
 object SystemNavigationMode {
     fun usesNavigationKeys(context: Context): Boolean {
         val miuiGestures = runCatching {

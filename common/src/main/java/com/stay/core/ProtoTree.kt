@@ -6,10 +6,6 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.nio.charset.StandardCharsets
 
-/**
- * Dynamic protobuf tree used for response tampering. Ported from WeKit's
- * WeProtoData with a self-contained wire-format reader/writer.
- */
 class ProtoTree private constructor() {
 
     private val fields = ArrayList<Field>()

@@ -22,7 +22,6 @@ import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 import kotlin.math.roundToInt
 
-/** Keep the conversation toolbar's controls and let its own message viewport supply the glass. */
 internal class WeChatChatConversationHeader(private val scene: View) {
     private var chrome: Chrome? = null
     private var nextProbe = 0L
@@ -78,8 +77,6 @@ internal class WeChatChatConversationHeader(private val scene: View) {
             val titleLabel = labels.singleOrNull { it.textSize == titleSize } ?: continue
             val end = branches.filterIsInstance<ViewGroup>().singleOrNull { isEndAligned(it) } ?: continue
             if (end === backBranch || end === title) continue
-            // The launcher has multiple visible actions. Conversation chrome
-            // has one native icon action alongside its back control and title.
             val menu = descendants(end).filterIsInstance<ImageView>()
                 .singleOrNull { it.visibility == View.VISIBLE && it.isShown && it.hasOnClickListeners() }
                 ?: continue
@@ -102,8 +99,6 @@ internal class WeChatChatConversationHeader(private val scene: View) {
         private val menu: ImageView,
         ancestors: List<ViewGroup>,
     ) {
-        // Android tests each ancestor's bounds before dispatching to the
-        // native back button. Move its toolbar branch with the button.
         private val leftNative = HorizontalOffset(backBranch)
         private val titleNative = HorizontalOffset(title)
         private val rightNative = HorizontalOffset(end)
@@ -169,9 +164,6 @@ internal class WeChatChatConversationHeader(private val scene: View) {
             if (leftGlass == null) {
                 clipStates.forEach(WeChatChatClip::open)
                 surfaces.forEach(WeChatChatComposerGlass::maskBackground)
-                // The native toolbar outline still casts a full-width shadow
-                // after its drawable stops painting. Keep the Z order and let
-                // the glass controls supply their own shadows.
                 nativeOutline = header.outlineProvider
                 header.outlineProvider = null
                 statusPainter?.let { WeChatStatusGradientSurface.setConversationStatusPaint(it, false) }
@@ -186,7 +178,6 @@ internal class WeChatChatConversationHeader(private val scene: View) {
             rightNative.set(rightShift)
             typography.apply()
             val titleExtras = (titleBounds.width() - titleLabel.width).coerceAtLeast(0)
-            // Keep the native single-line ellipsis and leave space for group badges.
             titleWidth.limit((titleSpace - titleExtras).coerceAtLeast(0), titleBounds.width() > titleSpace)
             updateTitleClip(titleWidthOnScreen)
             leftGlass?.apply {
@@ -221,8 +212,6 @@ internal class WeChatChatConversationHeader(private val scene: View) {
             }
 
         private fun addBackButton(): View = (object : View(header.context), AdapterOwnedOverlay {}).apply {
-            // The native back view keeps its accessibility action. This
-            // surface gives the entire visible capsule one touch target.
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             isSoundEffectsEnabled = false
             setOnClickListener {
@@ -295,7 +284,6 @@ internal class WeChatChatConversationHeader(private val scene: View) {
                 if (title.clipBounds == titleClip) title.clipBounds = nativeTitleClip
                 return
             }
-            // Cover the frame before the native title finishes remeasuring.
             val left = titleBounds.left - bounds(title).left
             titleClip.set(left, 0, left + width, title.height)
             nativeTitleClip?.let { if (!titleClip.intersect(it)) titleClip.setEmpty() }

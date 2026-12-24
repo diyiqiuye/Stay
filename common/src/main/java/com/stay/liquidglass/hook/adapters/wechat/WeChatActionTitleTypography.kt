@@ -4,7 +4,6 @@ import android.graphics.Typeface
 import android.util.TypedValue
 import android.widget.TextView
 
-/** Native action title sizing with the shared glass title weight and size adjustment. */
 internal class WeChatActionTitleTypography(private val title: TextView) {
     private var nativeTypeface: Typeface? = title.typeface
     private var boldTypeface: Typeface? = null

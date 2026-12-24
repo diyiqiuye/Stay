@@ -7,8 +7,6 @@ import android.widget.AbsListView
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 
-/** Normal Android layout notifications on the chat slot beside the verified
- * main pager also cover chats opened without creating another Activity. */
 internal object WeChatChatRecovery {
     private const val HOST = "com.tencent.mm.ui.tools.TestTimeForChatting"
     private const val CHAT = "com.tencent.mm.pluginsdk.ui.chat."
@@ -57,7 +55,6 @@ internal object WeChatChatRecovery {
                 count = 0
                 return
             }
-            // Keyboard and animation layouts on an unchanged chat are O(1).
             if (n == count && first.get() === host.getChildAt(0) && last.get() === host.getChildAt(n - 1)) {
                 if (page.get()?.isAttachedToWindow == true && footer.get()?.isAttachedToWindow == true &&
                     list.get()?.isAttachedToWindow == true) return
@@ -90,8 +87,6 @@ internal object WeChatChatRecovery {
                 if (layout == null || input == null || rows == null) {
                     misses++
                     page.clear()
-                    // A fragment may still be inflating. Never loop on a missing
-                    // contract or accept another panel's standalone footer.
                     if (retry) {
                         pending = true
                         host.postDelayed({ inspect(host, retry = false) }, 400L)
@@ -123,7 +118,6 @@ internal object WeChatChatRecovery {
         return found
     }
 
-    // Stop at a matching container. Reject ambiguity and incomplete searches.
     private fun unique(root: ViewGroup, type: String): ViewGroup? {
         val queue = ArrayDeque<ViewGroup>()
         queue.add(root)

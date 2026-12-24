@@ -7,7 +7,6 @@ import android.os.Looper
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicIntegerArray
 
-/** Fixed numeric schema only: no pixels, identifiers, hashes, text or exception messages. */
 internal class WeChatPreviewDiagnostics(private val context: Context, private val execute: (Runnable) -> Unit) {
     enum class Stage {
         STARTING, ACCOUNT_MISSING, READY, SOURCE_MISSING, PAGER_MISSING, PAGER_API_MISSING,

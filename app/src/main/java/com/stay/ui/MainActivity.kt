@@ -550,6 +550,9 @@ class MainActivity : ComponentActivity() {
         var showLiquidGlassDialog by remember { mutableStateOf(false) }
         var showFakeLocationDialog by remember { mutableStateOf(false) }
         var showRoundAvatarDialog by remember { mutableStateOf(false) }
+        var showHomeQuickPanelDialog by remember { mutableStateOf(false) }
+        var showGroupingDialog by remember { mutableStateOf(false) }
+        var showConversationFoldersDialog by remember { mutableStateOf(false) }
 
         LaunchedEffect(openFakeLocation) {
             if (openFakeLocation) {
@@ -634,14 +637,53 @@ class MainActivity : ComponentActivity() {
         ) {
             if (group != null) {
                 Column {
-                    group.features.forEachIndexed { index, spec ->
-                        FeatureSwitch(
-                            titleRes = spec.titleRes,
-                            icon = spec.icon,
-                            checked = states[spec.key] ?: spec.default,
-                        ) { setFeature(spec, it) }
-                        if (index != group.features.lastIndex) {
-                            HorizontalDivider(Modifier.padding(start = 16.dp))
+                    if (group.titleRes == R.string.section_grouping) {
+                        group.features.forEachIndexed { index, spec ->
+                            val checked = states[spec.key] ?: spec.default
+                            val summaryRes = if (spec.key == Prefs.CONVERSATION_AGGREGATION_ENABLED) {
+                                R.string.conversation_aggregation_summary
+                            } else {
+                                R.string.feature_grouping_summary
+                            }
+                            BasicComponent(
+                                title = stringResource(spec.titleRes),
+                                summary = stringResource(summaryRes),
+                                startAction = {
+                                    Icon(
+                                        imageVector = spec.icon,
+                                        contentDescription = null,
+                                        tint = MiuixTheme.colorScheme.primary,
+                                    )
+                                },
+                                endActions = {
+                                    Switch(
+                                        checked = checked,
+                                        onCheckedChange = { setFeature(spec, it) },
+                                    )
+                                },
+                                onClick = {
+                                    showGroupDialog = false
+                                    if (spec.key == Prefs.CONVERSATION_AGGREGATION_ENABLED) {
+                                        showConversationFoldersDialog = true
+                                    } else {
+                                        showGroupingDialog = true
+                                    }
+                                },
+                            )
+                            if (index != group.features.lastIndex) {
+                                HorizontalDivider(Modifier.padding(start = 16.dp))
+                            }
+                        }
+                    } else {
+                        group.features.forEachIndexed { index, spec ->
+                            FeatureSwitch(
+                                titleRes = spec.titleRes,
+                                icon = spec.icon,
+                                checked = states[spec.key] ?: spec.default,
+                            ) { setFeature(spec, it) }
+                            if (index != group.features.lastIndex) {
+                                HorizontalDivider(Modifier.padding(start = 16.dp))
+                            }
                         }
                     }
                     if (group.titleRes == R.string.section_other) {
@@ -719,12 +761,24 @@ class MainActivity : ComponentActivity() {
                 showBeautifyDialog = false
                 showRoundAvatarDialog = true
             },
+            onOpenHomeQuickPanel = {
+                showBeautifyDialog = false
+                showHomeQuickPanelDialog = true
+            },
         )
 
         LiquidGlassDialog(
             show = showLiquidGlassDialog,
             onDismiss = {
                 showLiquidGlassDialog = false
+                showBeautifyDialog = true
+            },
+        )
+
+        HomeQuickPanelDialog(
+            show = showHomeQuickPanelDialog,
+            onDismiss = {
+                showHomeQuickPanelDialog = false
                 showBeautifyDialog = true
             },
         )
@@ -762,6 +816,16 @@ class MainActivity : ComponentActivity() {
                 showRoundAvatarDialog = false
                 showBeautifyDialog = true
             },
+        )
+
+        MiuixGroupingDetailDialog(
+            show = showGroupingDialog,
+            onDismiss = { showGroupingDialog = false },
+        )
+
+        MiuixConversationFoldersDialog(
+            show = showConversationFoldersDialog,
+            onDismiss = { showConversationFoldersDialog = false },
         )
     }
 
@@ -831,6 +895,12 @@ class MainActivity : ComponentActivity() {
         }
         var lngText by remember(show) {
             mutableStateOf(formatFakeCoordinate(loadFakeLocationSettings(prefs).longitude))
+        }
+        var radiusText by remember(show) {
+            mutableStateOf(loadFakeLocationSettings(prefs).randomRadiusM.toString())
+        }
+        var intervalText by remember(show) {
+            mutableStateOf(loadFakeLocationSettings(prefs).randomIntervalSec.toString())
         }
         var showOsmPicker by remember { mutableStateOf(false) }
 
@@ -905,6 +975,46 @@ class MainActivity : ComponentActivity() {
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp),
                 )
+                GlassSectionTitle(R.string.fake_location_random_title)
+                SuperSwitch(
+                    checked = settings.randomEnabled,
+                    onCheckedChange = {
+                        settings = settings.copy(randomEnabled = it)
+                        saveFakeLocationRandom(
+                            prefs, it,
+                            radiusText.trim().toIntOrNull()?.coerceIn(10, 2000) ?: settings.randomRadiusM,
+                            intervalText.trim().toIntOrNull()?.coerceIn(5, 600) ?: settings.randomIntervalSec,
+                        )
+                    },
+                    title = stringResource(R.string.fake_location_random_enabled),
+                    summary = stringResource(R.string.fake_location_random_enabled_summary),
+                )
+                MiuixDialogField(
+                    label = stringResource(R.string.fake_location_random_radius),
+                    value = radiusText,
+                    onValueChange = {
+                        radiusText = it
+                        val v = it.trim().toIntOrNull()
+                        if (v != null && v in 10..2000) {
+                            settings = settings.copy(randomRadiusM = v)
+                            saveFakeLocationRandom(prefs, settings.randomEnabled, v, settings.randomIntervalSec)
+                        }
+                    },
+                    useLabelAsPlaceholder = false,
+                )
+                MiuixDialogField(
+                    label = stringResource(R.string.fake_location_random_interval),
+                    value = intervalText,
+                    onValueChange = {
+                        intervalText = it
+                        val v = it.trim().toIntOrNull()
+                        if (v != null && v in 5..600) {
+                            settings = settings.copy(randomIntervalSec = v)
+                            saveFakeLocationRandom(prefs, settings.randomEnabled, settings.randomRadiusM, v)
+                        }
+                    },
+                    useLabelAsPlaceholder = false,
+                )
                 GlassSectionTitle(R.string.fake_location_pick_title)
                 SuperArrow(
                     title = stringResource(R.string.fake_location_pick_wechat),
@@ -961,9 +1071,13 @@ class MainActivity : ComponentActivity() {
         onOpenCenterProfile: () -> Unit,
         onOpenHideMe: () -> Unit,
         onOpenRoundAvatar: () -> Unit,
+        onOpenHomeQuickPanel: () -> Unit,
     ) {
         val context = LocalContext.current
         val prefs = remember(context) { modulePreferences(context) }
+        var homePanelEnabled by remember(show) {
+            mutableStateOf(prefs.getBoolean(Prefs.HOME_QUICK_PANEL_ENABLED, false))
+        }
         var glassEnabled by remember(show) {
             mutableStateOf(prefs.getBoolean(Prefs.LIQUID_GLASS_ENABLED, false))
         }
@@ -1078,6 +1192,28 @@ class MainActivity : ComponentActivity() {
                         },
                         onClick = onOpenRoundAvatar,
                     )
+                    HorizontalDivider(Modifier.padding(start = 16.dp))
+                    BasicComponent(
+                        title = stringResource(R.string.feature_home_quick_panel),
+                        summary = stringResource(R.string.home_quick_panel_summary),
+                        startAction = {
+                            Icon(
+                                imageVector = MiuixIcons.GridView,
+                                contentDescription = null,
+                                tint = MiuixTheme.colorScheme.primary,
+                            )
+                        },
+                        endActions = {
+                            Switch(
+                                checked = homePanelEnabled,
+                                onCheckedChange = {
+                                    homePanelEnabled = it
+                                    prefs.edit().putBoolean(Prefs.HOME_QUICK_PANEL_ENABLED, it).apply()
+                                },
+                            )
+                        },
+                        onClick = onOpenHomeQuickPanel,
+                    )
                 }
 
                 Spacer(Modifier.height(8.dp))
@@ -1176,11 +1312,11 @@ class MainActivity : ComponentActivity() {
                     title = stringResource(R.string.glass_wechat_rebuild_menu),
                     summary = stringResource(R.string.glass_wechat_rebuild_menu_summary),
                 )
-                SuperSwitch(
-                    checked = settings.wechatDetachedFoldButton,
-                    onCheckedChange = { settings = settings.copy(wechatDetachedFoldButton = it) },
-                    title = stringResource(R.string.glass_wechat_detached_fold),
-                    summary = stringResource(R.string.glass_wechat_detached_fold_summary),
+                Text(
+                    text = stringResource(R.string.glass_message_menu_summary),
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                 )
 
                 GlassSectionTitle(R.string.glass_section_appearance)
@@ -1326,6 +1462,99 @@ class MainActivity : ComponentActivity() {
                         text = stringResource(R.string.message_time_save),
                         onClick = {
                             saveLiquidGlassSettings(prefs, settings)
+                            onDismiss()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun HomeQuickPanelDialog(
+        show: Boolean,
+        onDismiss: () -> Unit,
+    ) {
+        val context = LocalContext.current
+        val prefs = remember(context) { modulePreferences(context) }
+        var settings by remember(show) { mutableStateOf(loadHomeQuickPanelSettings(prefs)) }
+        SuperDialog(
+            show = show,
+            title = stringResource(R.string.feature_home_quick_panel),
+            onDismissRequest = onDismiss,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 540.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                SuperSwitch(
+                    checked = settings.enabled,
+                    onCheckedChange = { settings = settings.copy(enabled = it) },
+                    title = stringResource(R.string.feature_home_quick_panel),
+                    summary = stringResource(R.string.home_quick_panel_summary),
+                )
+                GlassSectionTitle(R.string.home_quick_panel_section_cards)
+                SuperSwitch(
+                    checked = settings.cardTime,
+                    onCheckedChange = { settings = settings.copy(cardTime = it) },
+                    title = stringResource(R.string.home_quick_panel_card_time),
+                    summary = stringResource(R.string.home_quick_panel_card_time_summary),
+                )
+                SuperSwitch(
+                    checked = settings.cardWallet,
+                    onCheckedChange = { settings = settings.copy(cardWallet = it) },
+                    title = stringResource(R.string.home_quick_panel_card_wallet),
+                    summary = stringResource(R.string.home_quick_panel_card_wallet_summary),
+                )
+                SuperSwitch(
+                    checked = settings.cardHitokoto,
+                    onCheckedChange = { settings = settings.copy(cardHitokoto = it) },
+                    title = stringResource(R.string.home_quick_panel_card_hitokoto),
+                    summary = stringResource(R.string.home_quick_panel_card_hitokoto_summary),
+                )
+                GlassSectionTitle(R.string.home_quick_panel_section_actions)
+                SuperSwitch(
+                    checked = settings.actMarkRead,
+                    onCheckedChange = { settings = settings.copy(actMarkRead = it) },
+                    title = stringResource(R.string.home_quick_panel_act_mark_read),
+                )
+                SuperSwitch(
+                    checked = settings.actScan,
+                    onCheckedChange = { settings = settings.copy(actScan = it) },
+                    title = stringResource(R.string.home_quick_panel_act_scan),
+                )
+                SuperSwitch(
+                    checked = settings.actPay,
+                    onCheckedChange = { settings = settings.copy(actPay = it) },
+                    title = stringResource(R.string.home_quick_panel_act_pay),
+                )
+                SuperSwitch(
+                    checked = settings.actAddFriend,
+                    onCheckedChange = { settings = settings.copy(actAddFriend = it) },
+                    title = stringResource(R.string.home_quick_panel_act_add_friend),
+                )
+                SuperSwitch(
+                    checked = settings.actMoments,
+                    onCheckedChange = { settings = settings.copy(actMoments = it) },
+                    title = stringResource(R.string.home_quick_panel_act_moments),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                ) {
+                    TextButton(
+                        text = stringResource(R.string.message_time_cancel),
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        text = stringResource(R.string.message_time_save),
+                        onClick = {
+                            saveHomeQuickPanelSettings(prefs, settings)
                             onDismiss()
                         },
                         modifier = Modifier.weight(1f),
@@ -2160,6 +2389,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         var showDialog by remember { mutableStateOf(false) }
+        var showSwipeDialog by remember { mutableStateOf(false) }
         fun setFeature(spec: FeatureSpec, checked: Boolean) {
             states[spec.key] = checked
             prefs.edit().putBoolean(spec.key, checked).apply()
@@ -2199,6 +2429,25 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onClick = { showDialog = true },
                             )
+                        } else if (spec.key == Prefs.SWIPE_OPS_ENABLED) {
+                            BasicComponent(
+                                title = stringResource(spec.titleRes),
+                                summary = stringResource(R.string.swipe_ops_row_summary),
+                                startAction = {
+                                    Icon(
+                                        imageVector = spec.icon,
+                                        contentDescription = null,
+                                        tint = MiuixTheme.colorScheme.primary,
+                                    )
+                                },
+                                endActions = {
+                                    Switch(
+                                        checked = checked,
+                                        onCheckedChange = { setFeature(spec, it) },
+                                    )
+                                },
+                                onClick = { showSwipeDialog = true },
+                            )
                         } else {
                             FeatureSwitch(
                                 titleRes = spec.titleRes,
@@ -2217,6 +2466,77 @@ class MainActivity : ComponentActivity() {
             show = showDialog,
             onDismiss = { showDialog = false },
         )
+        SwipeOpsDialog(
+            show = showSwipeDialog,
+            onDismiss = { showSwipeDialog = false },
+        )
+    }
+
+    @Composable
+    private fun SwipeOpsDialog(
+        show: Boolean,
+        onDismiss: () -> Unit,
+    ) {
+        val context = LocalContext.current
+        val prefs = remember(context) { modulePreferences(context) }
+        var repeat by remember(show) {
+            mutableStateOf(prefs.getBoolean(Prefs.SWIPE_OPS_REPEAT, true))
+        }
+        var sticker by remember(show) {
+            mutableStateOf(prefs.getBoolean(Prefs.SWIPE_OPS_STICKER, true))
+        }
+        var image by remember(show) {
+            mutableStateOf(prefs.getBoolean(Prefs.SWIPE_OPS_IMAGE, true))
+        }
+        SuperDialog(
+            show = show,
+            title = stringResource(R.string.feature_swipe_ops),
+            onDismissRequest = onDismiss,
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = stringResource(R.string.swipe_ops_usage),
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
+                )
+                SuperSwitch(
+                    checked = repeat,
+                    onCheckedChange = {
+                        repeat = it
+                        prefs.edit().putBoolean(Prefs.SWIPE_OPS_REPEAT, it).apply()
+                    },
+                    title = stringResource(R.string.swipe_ops_repeat),
+                )
+                SuperSwitch(
+                    checked = sticker,
+                    onCheckedChange = {
+                        sticker = it
+                        prefs.edit().putBoolean(Prefs.SWIPE_OPS_STICKER, it).apply()
+                    },
+                    title = stringResource(R.string.swipe_ops_sticker),
+                )
+                SuperSwitch(
+                    checked = image,
+                    onCheckedChange = {
+                        image = it
+                        prefs.edit().putBoolean(Prefs.SWIPE_OPS_IMAGE, it).apply()
+                    },
+                    title = stringResource(R.string.swipe_ops_image),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                ) {
+                    TextButton(
+                        text = stringResource(R.string.swipe_ops_close),
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
     }
 
     @Composable

@@ -12,24 +12,18 @@ import com.stay.liquidglass.hook.GlassHostLayout
 import java.util.WeakHashMap
 import kotlin.math.roundToInt
 
-/** The caller supplies the exact local material edge and configured light uniforms. */
 internal object GlassEdgeHighlight {
-    // Callers clip the centered stroke to the material, leaving 0.30 dp visible.
     const val BLACK_HAIRLINE_STROKE_DP = .60f
-    // The hidden rim is clipped in half before being sampled through the slider.
     const val HIDDEN_BLACK_HAIRLINE_STROKE_DP = 1.20f
     const val LIGHT_BLACK_HAIRLINE_ALPHA = 70
-    // Output opacity only: leave light distribution, feather width and the strength slider intact.
     private const val LIGHT_THEME_OPACITY = 200
     @Volatile var transparency = 0f
     fun panelLightAlpha(dark: Boolean, strength: Float, lowEnergyBackdrop: Boolean = false): Float =
         ((if (lowEnergyBackdrop) .10f else if (dark) .58f else .75f) * strength).coerceIn(0f, 1f)
 
-    // Attenuate the composite, not the light uniform that defines feather width.
     fun hiddenTransparency(transparency: Float, progress: Float): Float =
         1f - (1f - transparency) * BottomBarIndicatorStyle.HIDDEN_SPECULAR_GAIN * progress.coerceIn(0f, 1f)
 
-    /** The caller clips to the same contour, leaving the inner half of the hairline. */
     fun drawPanelHairline(canvas: Canvas, edge: Path, paint: Paint, density: Float, dark: Boolean,
         progress: Float = 1f, strokeDp: Float = BLACK_HAIRLINE_STROKE_DP) {
         val alpha = ((if (dark) 78 else LIGHT_BLACK_HAIRLINE_ALPHA) * progress.coerceIn(0f, 1f)).roundToInt()
@@ -81,7 +75,6 @@ internal object GlassEdgeHighlight {
     fun prepareAnimatedPanelEdge(shader: RuntimeShader, path: Path, reach: Float, circle: Boolean): Boolean =
         synchronized(continuousStates) { continuousStates[shader] }?.animated?.bind(shader, path, reach, circle) == true
 
-    /** One draw for the light. The caller still owns the black outline. */
     fun drawContinuousLight(canvas: Canvas, edge: Path, paint: Paint, shader: RuntimeShader,
         reach: Float, dark: Boolean, transparency: Float = this.transparency, circle: Boolean = false,
         darkTint: Int? = null): Boolean {
@@ -112,8 +105,6 @@ internal object GlassEdgeHighlight {
         val oldStyle = paint.style
         val oldWidth = paint.strokeWidth
         try {
-            // The animated distance shader is transparent beyond reach. Draw
-            // only that band on large volume controls; the caller clips its outside.
             if (state.boundedStroke) {
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = (reach + 2f) * 2f
@@ -163,7 +154,6 @@ internal object GlassEdgeHighlight {
     }
 }
 
-/** For independent surfaces that previously had a flat contour stroke. */
 internal class NativeGlassEdge(private val animatedContour: Boolean = false) {
     private val effect by lazy(LazyThreadSafetyMode.NONE) {
         runCatching {

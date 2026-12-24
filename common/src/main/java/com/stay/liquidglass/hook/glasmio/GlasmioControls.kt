@@ -12,8 +12,6 @@ import com.stay.liquidglass.config.GlassConfig
 import com.stay.liquidglass.hook.adapters.AdapterOwnedOverlay
 import com.stay.liquidglass.hook.adapters.xhs.XhsGlassFace
 
-/** Non-ViewGroup controls and native Compose draw nodes retain their original drawing order.
- * Never insert children into a target layout. Only the original draw pass paints the material. */
 internal class GlasmioControls : View.OnAttachStateChangeListener {
     private var mount: Mount? = null
     private var glass: GlasmioPanel? = null
@@ -30,8 +28,6 @@ internal class GlasmioControls : View.OnAttachStateChangeListener {
         val owner = mount ?: return
         if (owner.target.isShown) owner.target.invalidate()
     }
-    // A nested renderer can cache its own drawing independently of its View.
-    // Consume overlay damage separately so it cannot schedule itself forever.
     fun prepareEmbeddedFrame(target: View): Boolean {
         val owner = mount ?: return false
         if (owner.target !== target || !target.isShown) return false
@@ -39,16 +35,12 @@ internal class GlasmioControls : View.OnAttachStateChangeListener {
         owner.pendingDraw = false
         if (!target.isDirty && !internal) return false
         if (!internal) {
-            // This traversal is already repainting the embedded control.
-            // Its synchronous texture invalidation must not queue another one.
             owner.refreshing = true
             try { glass?.refreshTexture() } finally { owner.refreshing = false }
         }
         return true
     }
 
-    /** A cached native draw can retain this output independently of the source.
-     * Repaint only the already mounted optics, without scheduling another host draw. */
     fun refreshEmbeddedOutput(target: View, output: RenderNode, input: RenderNode,
                               x: Float, y: Float, signature: Long) {
         val owner = mount ?: return
@@ -144,8 +136,6 @@ internal class GlasmioControls : View.OnAttachStateChangeListener {
                 panel.buttons?.update(next) ?: run { panel.buttons = GlasmioButtons(next) }
             }
         } else panel.buttons = null
-        // Consume source damage during this traversal. The invalidation of our
-        // own texture must not cause a second traversal of the same frame.
         owner.refreshing = liveSource != null
         try {
             val pixelsChanged = liveSource != null && paintedRevision != contentRevision

@@ -3,7 +3,6 @@ package com.stay.liquidglass.hook.topbar;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Project native channel indices, without inventing an identity or changing native order. */
 public final class HomeChannelProjection {
     private HomeChannelProjection() {}
 

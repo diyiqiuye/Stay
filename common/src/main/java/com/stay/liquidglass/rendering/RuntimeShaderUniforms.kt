@@ -2,9 +2,7 @@ package com.stay.liquidglass.rendering
 
 import android.graphics.RuntimeShader
 
-/** No pixel cache, quantization, cadence change or shader-source change. */
 private object UniformStates {
-    // Values contain no shader reference: dead shader instances remain collectible.
     private val states=java.util.WeakHashMap<RuntimeShader,ExactUniformValues>()
     @Synchronized fun get(shader: RuntimeShader)=states.getOrPut(shader){ExactUniformValues()}
 
@@ -33,8 +31,6 @@ internal fun RuntimeShader.setFloatUniformExact(name: String,values: FloatArray)
 @JvmName("setFloatUniformExactVarargs")
 internal fun RuntimeShader.setFloatUniformExact(name: String,vararg values: Float) = setFloatUniformExact(name,values)
 
-// Color setters can address float4 uniforms too. Preserve their exact native
-// semantics and invalidate a prior float record rather than assuming disjoint names.
 internal fun RuntimeShader.setColorUniformTracked(name: String,value: Int) {
     val s=UniformStates.get(this);synchronized(s){setColorUniform(name,value);s.invalidate(name)}
 }

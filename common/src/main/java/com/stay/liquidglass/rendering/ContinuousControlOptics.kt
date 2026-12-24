@@ -7,10 +7,7 @@ import android.graphics.RuntimeShader
 import com.stay.liquidglass.hook.GlassHostLayout
 import kotlin.math.*
 
-/** Composer geometry only. Shared posture, blur and optical policy are retained. */
 internal object ContinuousControlOptics {
-    // Native-position buttons use the same lens as the host. Supply its shape
-    // routine explicitly so the normal comes from the original path tangents.
     private const val BUTTON_CONTOUR = """
         uniform float continuousShape;
         uniform float shapeOrientation;
@@ -50,9 +47,6 @@ internal object ContinuousControlOptics {
         GlassHostLayout.ROUNDED_RECT_REFRACTION_SHADER.replace(shape, BUTTON_CONTOUR + helpers)
     }
 
-    // A nearest polygon edge/vertex gives discontinuous inward ray directions.
-    // Interpolate the original curve tangents instead; adjacent spans share
-    // identical endpoint normals, including the wrap-around span.
     val source: String = GlassHostLayout.ROUNDED_RECT_REFRACTION_SHADER
         .replace("uniform float2 shapePoints[64];", "uniform float2 shapePoints[64];\nuniform float2 shapeNormals[64];\nuniform float2 contourFlatBounds;")
         .replace("float3 continuousContour(float2 p) {", """float3 continuousContour(float2 p) {
@@ -104,7 +98,6 @@ internal object ContinuousControlOptics {
         val bounds = RectF().also { path.computeBounds(it,true) }
         var leftFlat = bounds.left
         var rightFlat = bounds.right
-        // Exact straight-edge extent from the original curve tangents.
         val top = ArrayList<Float>()
         val bottom = ArrayList<Float>()
         for (i in 0..1024) {

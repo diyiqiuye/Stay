@@ -672,9 +672,12 @@ private fun CouiFeaturesPage(
     val centerProfileSheet = remember { mutableStateOf(false) }
     val hideMeSheet = remember { mutableStateOf(false) }
     val liquidGlassSheet = remember { mutableStateOf(false) }
+    val homeQuickPanelSheet = remember { mutableStateOf(false) }
     val avatarSheet = remember { mutableStateOf(false) }
     val fakeLocationSheet = remember { mutableStateOf(false) }
     val roundAvatarSheet = remember { mutableStateOf(false) }
+    val groupingSheet = remember { mutableStateOf(false) }
+    val conversationFoldersSheet = remember { mutableStateOf(false) }
     var returnToGroupAfterAvatar by remember { mutableStateOf(false) }
     var returnToGroupAfterFakeLocation by remember { mutableStateOf(false) }
     LaunchedEffect(openFakeLocation) {
@@ -770,14 +773,68 @@ private fun CouiFeaturesPage(
         val group = activeGroup
         if (group != null) {
             Group {
-                group.features.forEachIndexed { index, spec ->
-                    CouiFeatureSwitchRow(
-                        spec = spec,
-                        checked = states[spec.key] ?: spec.default,
-                        onCheckedChange = { setFeature(spec, it) },
-                    )
-                    if (index != group.features.lastIndex) {
-                        Divider()
+                if (group.titleRes == R.string.section_grouping) {
+                    group.features.forEachIndexed { index, spec ->
+                        val checked = states[spec.key] ?: spec.default
+                        val summaryRes = if (spec.key == Prefs.CONVERSATION_AGGREGATION_ENABLED) {
+                            R.string.conversation_aggregation_summary
+                        } else {
+                            R.string.feature_grouping_summary
+                        }
+                        Item(
+                            icon = {
+                                Icon(
+                                    modifier = Modifier.size(CouiPageDefaults.iconSize),
+                                    imageVector = couiFeatureIcon(spec.titleRes),
+                                    contentDescription = null,
+                                    tint = colors.accent,
+                                )
+                            },
+                            title = {
+                                CouiText(
+                                    text = stringResource(spec.titleRes),
+                                    kind = CouiTextKind.ItemTitle,
+                                    color = colors.title,
+                                )
+                            },
+                            summary = {
+                                CouiText(
+                                    text = stringResource(summaryRes),
+                                    kind = CouiTextKind.ItemSummary,
+                                    color = colors.summary,
+                                )
+                            },
+                            trailing = {
+                                Switch(
+                                    modifier = Modifier.padding(start = 16.dp),
+                                    checked = checked,
+                                    onCheckedChange = { setFeature(spec, it) },
+                                    dark = CouiTheme.isDark,
+                                )
+                            },
+                            onClick = {
+                                groupSheet.value = false
+                                if (spec.key == Prefs.CONVERSATION_AGGREGATION_ENABLED) {
+                                    conversationFoldersSheet.value = true
+                                } else {
+                                    groupingSheet.value = true
+                                }
+                            },
+                        )
+                        if (index != group.features.lastIndex) {
+                            Divider()
+                        }
+                    }
+                } else {
+                    group.features.forEachIndexed { index, spec ->
+                        CouiFeatureSwitchRow(
+                            spec = spec,
+                            checked = states[spec.key] ?: spec.default,
+                            onCheckedChange = { setFeature(spec, it) },
+                        )
+                        if (index != group.features.lastIndex) {
+                            Divider()
+                        }
                     }
                 }
                 if (group.titleRes == R.string.section_other) {
@@ -844,6 +901,9 @@ private fun CouiFeaturesPage(
     var glassEnabled by remember {
         mutableStateOf(prefs.getBoolean(Prefs.LIQUID_GLASS_ENABLED, false))
     }
+    var homePanelEnabled by remember {
+        mutableStateOf(prefs.getBoolean(Prefs.HOME_QUICK_PANEL_ENABLED, false))
+    }
     var centerEnabled by remember {
         mutableStateOf(prefs.getBoolean(Prefs.CENTER_PROFILE_CARD_ENABLED, false))
     }
@@ -856,6 +916,7 @@ private fun CouiFeaturesPage(
     LaunchedEffect(beautifySheet.value) {
         if (beautifySheet.value) {
             glassEnabled = prefs.getBoolean(Prefs.LIQUID_GLASS_ENABLED, false)
+            homePanelEnabled = prefs.getBoolean(Prefs.HOME_QUICK_PANEL_ENABLED, false)
             centerEnabled = prefs.getBoolean(Prefs.CENTER_PROFILE_CARD_ENABLED, false)
             hideMeEnabled = prefs.getBoolean(Prefs.HIDE_ME_TAB_ENABLED, false)
             roundAvatarEnabled = prefs.getBoolean(Prefs.ROUND_AVATAR_ENABLED, false)
@@ -1039,10 +1100,51 @@ private fun CouiFeaturesPage(
                     roundAvatarSheet.value = true
                 },
             )
+            Divider()
+            Item(
+                icon = {
+                    Icon(
+                        modifier = Modifier.size(CouiPageDefaults.iconSize),
+                        imageVector = CouiIcons.Filled.Grid,
+                        contentDescription = null,
+                        tint = colors.accent,
+                    )
+                },
+                title = {
+                    CouiText(
+                        text = stringResource(R.string.feature_home_quick_panel),
+                        kind = CouiTextKind.ItemTitle,
+                        color = colors.title,
+                    )
+                },
+                summary = {
+                    CouiText(
+                        text = stringResource(R.string.home_quick_panel_summary),
+                        kind = CouiTextKind.ItemSummary,
+                        color = colors.summary,
+                    )
+                },
+                trailing = {
+                    Switch(
+                        modifier = Modifier.padding(start = 16.dp),
+                        checked = homePanelEnabled,
+                        onCheckedChange = {
+                            homePanelEnabled = it
+                            prefs.edit().putBoolean(Prefs.HOME_QUICK_PANEL_ENABLED, it).apply()
+                        },
+                        dark = CouiTheme.isDark,
+                    )
+                },
+                onClick = {
+                    beautifySheet.value = false
+                    homeQuickPanelSheet.value = true
+                },
+            )
         }
     }
 
     CouiLiquidGlassSheet(visible = liquidGlassSheet, onClosed = { beautifySheet.value = true })
+    CouiHomeQuickPanelSheet(visible = homeQuickPanelSheet, onClosed = { beautifySheet.value = true })
     CouiCenterProfileSheet(visible = centerProfileSheet, onClosed = { beautifySheet.value = true })
     CouiHideMeSheet(visible = hideMeSheet, onClosed = { beautifySheet.value = true })
     CouiFakeLocationSheet(
@@ -1068,6 +1170,8 @@ private fun CouiFeaturesPage(
             }
         },
     )
+    CouiGroupingDetailSheet(visible = groupingSheet)
+    CouiConversationFoldersSheet(visible = conversationFoldersSheet)
 }
 
 @Composable
@@ -1083,6 +1187,9 @@ private fun CouiFakeLocationSheet(
     var longitude by remember { mutableStateOf(Prefs.DEFAULT_FAKE_LOCATION_LNG) }
     var latText by remember { mutableStateOf("") }
     var lngText by remember { mutableStateOf("") }
+    var randomEnabled by remember { mutableStateOf(false) }
+    var radiusText by remember { mutableStateOf("100") }
+    var intervalText by remember { mutableStateOf("30") }
     var showOsmPicker by remember { mutableStateOf(false) }
 
     LaunchedEffect(visible.value) {
@@ -1093,6 +1200,9 @@ private fun CouiFakeLocationSheet(
             longitude = settings.longitude
             latText = formatFakeCoordinate(settings.latitude)
             lngText = formatFakeCoordinate(settings.longitude)
+            randomEnabled = settings.randomEnabled
+            radiusText = settings.randomRadiusM.toString()
+            intervalText = settings.randomIntervalSec.toString()
         }
     }
 
@@ -1189,6 +1299,58 @@ private fun CouiFakeLocationSheet(
                         updateCoordinates(parsed.first, parsed.second)
                     }
                 },
+            )
+        }
+        Group(title = stringResource(R.string.fake_location_random_title)) {
+            CouiSwitchRow(
+                title = stringResource(R.string.fake_location_random_enabled),
+                summary = stringResource(R.string.fake_location_random_enabled_summary),
+                icon = CouiIcons.Filled.Location,
+                checked = randomEnabled,
+                onCheckedChange = {
+                    randomEnabled = it
+                    saveFakeLocationRandom(
+                        prefs, it,
+                        radiusText.trim().toIntOrNull()?.coerceIn(10, 2000) ?: 100,
+                        intervalText.trim().toIntOrNull()?.coerceIn(5, 600) ?: 30,
+                    )
+                },
+            )
+            Divider()
+            CouiTextField(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                value = radiusText,
+                onValueChange = {
+                    radiusText = it
+                    val v = it.trim().toIntOrNull()
+                    if (v != null && v in 10..2000) {
+                        saveFakeLocationRandom(
+                            prefs, randomEnabled, v,
+                            intervalText.trim().toIntOrNull()?.coerceIn(5, 600) ?: 30,
+                        )
+                    }
+                },
+                title = stringResource(R.string.fake_location_random_radius),
+            )
+            CouiTextField(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                value = intervalText,
+                onValueChange = {
+                    intervalText = it
+                    val v = it.trim().toIntOrNull()
+                    if (v != null && v in 5..600) {
+                        saveFakeLocationRandom(
+                            prefs, randomEnabled,
+                            radiusText.trim().toIntOrNull()?.coerceIn(10, 2000) ?: 100,
+                            v,
+                        )
+                    }
+                },
+                title = stringResource(R.string.fake_location_random_interval),
             )
         }
         Group(title = stringResource(R.string.fake_location_pick_title)) {
@@ -1342,7 +1504,7 @@ private fun CouiFeatureSwitchRow(
 }
 
 @Composable
-private fun CouiSwitchRow(
+internal fun CouiSwitchRow(
     title: String,
     icon: ImageVector,
     checked: Boolean,
@@ -1407,7 +1569,7 @@ private fun CouiSwitchRow(
 }
 
 @Composable
-private fun CouiChevron() {
+internal fun CouiChevron() {
     val dark = CouiTheme.isDark
     Icon(
         modifier = Modifier.size(16.dp),
@@ -1432,8 +1594,11 @@ private fun couiFeatureIcon(titleRes: Int): ImageVector = when (titleRes) {
     R.string.feature_biz_message_list -> CouiIcons.Filled.BookOpen
     R.string.feature_voice_forward -> CouiIcons.Filled.Send
     R.string.feature_auto_raw_image -> CouiIcons.Filled.Photo
+    R.string.feature_auto_view_original -> CouiIcons.Filled.Photo
     R.string.feature_force_notify_unlimited -> CouiIcons.Filled.Bell
     R.string.feature_message_time -> CouiIcons.Filled.Bell
+    R.string.feature_swipe_ops -> CouiIcons.Filled.Send
+    R.string.feature_home_quick_panel -> CouiIcons.Filled.Grid
     R.string.feature_center_profile_card -> CouiIcons.Filled.UserCircle
     R.string.feature_hide_me_tab -> CouiIcons.Filled.BookOpen
     R.string.feature_grouping -> CouiIcons.Filled.ListFilter
@@ -1443,6 +1608,8 @@ private fun couiFeatureIcon(titleRes: Int): ImageVector = when (titleRes) {
     R.string.feature_remove_official_account_ads -> CouiIcons.Filled.BookOpen
     R.string.feature_remove_article_ads -> CouiIcons.Filled.Close
     R.string.feature_disable_host_hot_updates -> CouiIcons.Filled.Close
+    R.string.feature_conversation_aggregation -> CouiIcons.Filled.ListFilter
+    R.string.feature_conversation_add_to_folder -> CouiIcons.Filled.Send
     else -> CouiIcons.Filled.Info
 }
 
@@ -1624,7 +1791,11 @@ private fun CouiAvatarSheet(
                                         },
                                         style = CouiButtonStyle.Transparent,
                                     ) {
-                                        M3Text(stringResource(R.string.avatar_clear))
+                                        CouiText(
+                                            text = stringResource(R.string.avatar_clear),
+                                            kind = CouiTextKind.ItemTitle,
+                                            color = colors.accent,
+                                        )
                                     }
                                 },
                             )
@@ -1652,7 +1823,11 @@ private fun CouiAvatarSheet(
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 8.dp),
                             ) {
-                                M3Text(stringResource(R.string.avatar_retry))
+                                CouiText(
+                                    text = stringResource(R.string.avatar_retry),
+                                    kind = CouiTextKind.ItemTitle,
+                                    color = colors.accent,
+                                )
                             }
                         }
                     } else {
@@ -1926,6 +2101,115 @@ private fun CouiGlassSlider(
 }
 
 @Composable
+private fun CouiHomeQuickPanelSheet(
+    visible: androidx.compose.runtime.MutableState<Boolean>,
+    onClosed: () -> Unit = {},
+) {
+    val context = LocalContext.current
+    val prefs = remember(context) { uiModulePreferences(context) }
+    var settings by remember { mutableStateOf(HomeQuickPanelSettings()) }
+    LaunchedEffect(visible.value) {
+        if (visible.value) {
+            settings = loadHomeQuickPanelSettings(prefs)
+        }
+    }
+    BottomSheet(
+        visible = visible,
+        titleContent = {
+            CouiText(
+                text = stringResource(R.string.feature_home_quick_panel),
+                kind = CouiTextKind.SheetTitle,
+            )
+        },
+        trailingButton = CouiSheetButton(
+            label = stringResource(R.string.message_time_save),
+            onClick = {
+                saveHomeQuickPanelSettings(prefs, settings)
+                visible.value = false
+                onClosed()
+            },
+        ),
+        onDismissRequest = {
+            visible.value = false
+            onClosed()
+        },
+    ) {
+        Group {
+            CouiSwitchRow(
+                title = stringResource(R.string.feature_home_quick_panel),
+                summary = stringResource(R.string.home_quick_panel_summary),
+                icon = CouiIcons.Filled.Grid,
+                checked = settings.enabled,
+                onCheckedChange = { settings = settings.copy(enabled = it) },
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Group(title = stringResource(R.string.home_quick_panel_section_cards)) {
+            CouiSwitchRow(
+                title = stringResource(R.string.home_quick_panel_card_time),
+                summary = stringResource(R.string.home_quick_panel_card_time_summary),
+                icon = CouiIcons.Filled.Info,
+                checked = settings.cardTime,
+                onCheckedChange = { settings = settings.copy(cardTime = it) },
+            )
+            Divider()
+            CouiSwitchRow(
+                title = stringResource(R.string.home_quick_panel_card_wallet),
+                summary = stringResource(R.string.home_quick_panel_card_wallet_summary),
+                icon = CouiIcons.Filled.Info,
+                checked = settings.cardWallet,
+                onCheckedChange = { settings = settings.copy(cardWallet = it) },
+            )
+            Divider()
+            CouiSwitchRow(
+                title = stringResource(R.string.home_quick_panel_card_hitokoto),
+                summary = stringResource(R.string.home_quick_panel_card_hitokoto_summary),
+                icon = CouiIcons.Filled.Info,
+                checked = settings.cardHitokoto,
+                onCheckedChange = { settings = settings.copy(cardHitokoto = it) },
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Group(title = stringResource(R.string.home_quick_panel_section_actions)) {
+            CouiSwitchRow(
+                title = stringResource(R.string.home_quick_panel_act_mark_read),
+                icon = CouiIcons.Filled.BookOpen,
+                checked = settings.actMarkRead,
+                onCheckedChange = { settings = settings.copy(actMarkRead = it) },
+            )
+            Divider()
+            CouiSwitchRow(
+                title = stringResource(R.string.home_quick_panel_act_scan),
+                icon = CouiIcons.Filled.Info,
+                checked = settings.actScan,
+                onCheckedChange = { settings = settings.copy(actScan = it) },
+            )
+            Divider()
+            CouiSwitchRow(
+                title = stringResource(R.string.home_quick_panel_act_pay),
+                icon = CouiIcons.Filled.Wallet,
+                checked = settings.actPay,
+                onCheckedChange = { settings = settings.copy(actPay = it) },
+            )
+            Divider()
+            CouiSwitchRow(
+                title = stringResource(R.string.home_quick_panel_act_add_friend),
+                icon = CouiIcons.Filled.UserCircle,
+                checked = settings.actAddFriend,
+                onCheckedChange = { settings = settings.copy(actAddFriend = it) },
+            )
+            Divider()
+            CouiSwitchRow(
+                title = stringResource(R.string.home_quick_panel_act_moments),
+                icon = CouiIcons.Filled.Photo,
+                checked = settings.actMoments,
+                onCheckedChange = { settings = settings.copy(actMoments = it) },
+            )
+        }
+    }
+}
+
+@Composable
 private fun CouiLiquidGlassSheet(
     visible: androidx.compose.runtime.MutableState<Boolean>,
     onClosed: () -> Unit = {},
@@ -1995,12 +2279,21 @@ private fun CouiLiquidGlassSheet(
                 onCheckedChange = { settings = settings.copy(wechatRebuildMenu = it) },
             )
             Divider()
-            CouiSwitchRow(
-                title = stringResource(R.string.glass_wechat_detached_fold),
-                summary = stringResource(R.string.glass_wechat_detached_fold_summary),
-                icon = CouiIcons.Filled.Info,
-                checked = settings.wechatDetachedFoldButton,
-                onCheckedChange = { settings = settings.copy(wechatDetachedFoldButton = it) },
+            Item(
+                title = {
+                    CouiText(
+                        text = stringResource(R.string.glass_message_menu_title),
+                        kind = CouiTextKind.ItemTitle,
+                        color = colors.title,
+                    )
+                },
+                summary = {
+                    CouiText(
+                        text = stringResource(R.string.glass_message_menu_summary),
+                        kind = CouiTextKind.ItemSummary,
+                        color = colors.summary,
+                    )
+                },
             )
         }
         Spacer(Modifier.height(12.dp))
@@ -2482,6 +2775,7 @@ private fun CouiChatPage(onBack: () -> Unit) {
         prefs.edit().putBoolean(spec.key, checked).apply()
     }
     val sheetVisible = remember { mutableStateOf(false) }
+    val swipeSheetVisible = remember { mutableStateOf(false) }
     CouiSubPageScaffold(
         title = stringResource(R.string.section_chat),
         onBack = onBack,
@@ -2524,6 +2818,40 @@ private fun CouiChatPage(onBack: () -> Unit) {
                             },
                             onClick = { sheetVisible.value = true },
                         )
+                    } else if (spec.key == Prefs.SWIPE_OPS_ENABLED) {
+                        Item(
+                            icon = {
+                                Icon(
+                                    modifier = Modifier.size(CouiPageDefaults.iconSize),
+                                    imageVector = couiFeatureIcon(spec.titleRes),
+                                    contentDescription = null,
+                                    tint = colors.accent,
+                                )
+                            },
+                            title = {
+                                CouiText(
+                                    text = stringResource(spec.titleRes),
+                                    kind = CouiTextKind.ItemTitle,
+                                    color = colors.title,
+                                )
+                            },
+                            summary = {
+                                CouiText(
+                                    text = stringResource(R.string.swipe_ops_row_summary),
+                                    kind = CouiTextKind.ItemSummary,
+                                    color = colors.summary,
+                                )
+                            },
+                            trailing = {
+                                Switch(
+                                    modifier = Modifier.padding(start = 16.dp),
+                                    checked = checked,
+                                    onCheckedChange = { setFeature(spec, it) },
+                                    dark = CouiTheme.isDark,
+                                )
+                            },
+                            onClick = { swipeSheetVisible.value = true },
+                        )
                     } else {
                         CouiFeatureSwitchRow(
                             spec = spec,
@@ -2537,6 +2865,79 @@ private fun CouiChatPage(onBack: () -> Unit) {
         }
     }
     CouiMessageTimeSheet(visible = sheetVisible)
+    CouiSwipeOpsSheet(visible = swipeSheetVisible)
+}
+
+@Composable
+private fun CouiSwipeOpsSheet(
+    visible: androidx.compose.runtime.MutableState<Boolean>,
+) {
+    val context = LocalContext.current
+    val prefs = remember(context) { uiModulePreferences(context) }
+    val colors = CouiPageDefaults.themeColors()
+    var repeat by remember { mutableStateOf(true) }
+    var sticker by remember { mutableStateOf(true) }
+    var image by remember { mutableStateOf(true) }
+    LaunchedEffect(visible.value) {
+        if (visible.value) {
+            repeat = prefs.getBoolean(Prefs.SWIPE_OPS_REPEAT, true)
+            sticker = prefs.getBoolean(Prefs.SWIPE_OPS_STICKER, true)
+            image = prefs.getBoolean(Prefs.SWIPE_OPS_IMAGE, true)
+        }
+    }
+    BottomSheet(
+        visible = visible,
+        titleContent = {
+            CouiText(
+                text = stringResource(R.string.feature_swipe_ops),
+                kind = CouiTextKind.SheetTitle,
+            )
+        },
+        trailingButton = CouiSheetButton(
+            label = stringResource(R.string.swipe_ops_close),
+            onClick = { visible.value = false },
+        ),
+        onDismissRequest = { visible.value = false },
+    ) {
+        CouiText(
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
+            text = stringResource(R.string.swipe_ops_usage),
+            kind = CouiTextKind.ItemSummary,
+            color = colors.summary,
+        )
+        Group {
+            CouiSwitchRow(
+                title = stringResource(R.string.swipe_ops_repeat),
+                icon = CouiIcons.Filled.Send,
+                checked = repeat,
+                onCheckedChange = {
+                    repeat = it
+                    prefs.edit().putBoolean(Prefs.SWIPE_OPS_REPEAT, it).apply()
+                },
+            )
+            Divider()
+            CouiSwitchRow(
+                title = stringResource(R.string.swipe_ops_sticker),
+                icon = CouiIcons.Filled.GridSliders,
+                checked = sticker,
+                onCheckedChange = {
+                    sticker = it
+                    prefs.edit().putBoolean(Prefs.SWIPE_OPS_STICKER, it).apply()
+                },
+            )
+            Divider()
+            CouiSwitchRow(
+                title = stringResource(R.string.swipe_ops_image),
+                icon = CouiIcons.Filled.ListFilter,
+                checked = image,
+                onCheckedChange = {
+                    image = it
+                    prefs.edit().putBoolean(Prefs.SWIPE_OPS_IMAGE, it).apply()
+                },
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+    }
 }
 
 @Composable

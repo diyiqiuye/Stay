@@ -5,9 +5,6 @@ import org.json.JSONObject
 
 data class TikTokTopChannel(val id: String, val label: String)
 
-/** TikTok protocol tags verified from 47.4.3 TopTabLayoutAbility/05L7.
- * Nearby is always keyed by protocol, never by a user's current city text.
- */
 object TikTokTopChannels {
     const val ROUTE = "tiktok/top-tabs"
     const val DEFAULT_PINS = "For You\nFollowing"

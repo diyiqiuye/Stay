@@ -15,8 +15,6 @@ import io.github.neoruaa.glasmio.glass.render.BackdropEffectScopeImpl
 import com.stay.liquidglass.config.GlasmioFace
 import com.stay.liquidglass.hook.adapters.xhs.XhsGlassFace
 
-/** Debug-only contrast test. Use synthetic stripes and the standalone Glasmio
- * mip passes so a RenderNode can run them without a window or atlas producer. */
 internal object GlasmioBlurProbe {
     fun run(): Bundle = runCatching {
         val scope = object : BackdropEffectScopeImpl() {
@@ -42,8 +40,6 @@ internal object GlasmioBlurProbe {
                     val image = BoundedContourGpuProbe.renderNode(512, 256, effect) { canvas ->
                         canvas.drawColor(Color.BLACK)
                         val white = Paint().apply { color = Color.WHITE }
-                        // At an 8 px stripe width the 5 dp sample already averages
-                        // a full black/white period. Use wider bars to measure the slope.
                         for (x in 0 until 512 step (2 * stripe))
                             canvas.drawRect(x.toFloat(), 0f, x + stripe.toFloat(), 256f, white)
                     }

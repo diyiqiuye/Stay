@@ -7,7 +7,6 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import kotlin.math.roundToInt
 
-/** Keep the native center crop in the unoccluded chat viewport during IME resize. */
 internal class WeChatChatWallpaper private constructor(private val wallpaper: ImageView) {
     val host get() = wallpaper.parent as? FrameLayout
 
@@ -41,8 +40,6 @@ internal class WeChatChatWallpaper private constructor(private val wallpaper: Im
             return
         }
 
-        // An already open keyboard or a rotated window can arrive before any
-        // resting layout. Window metrics still expose the full window bottom.
         val reference = previous?.takeIf { it.width == width && it.orientation == orientation }
             ?: Viewport(width, maxOf(height, windowBottom - top - wallpaper.paddingBottom), top, orientation)
                 .also { viewport = it }
@@ -59,7 +56,6 @@ internal class WeChatChatWallpaper private constructor(private val wallpaper: Im
             wallpaper.scaleType = ImageView.ScaleType.MATRIX
             ownsMatrix = true
         }
-        // WeChat can post its own matrix update when a new bitmap is set.
         if (wallpaper.imageMatrix != matrix) wallpaper.imageMatrix = matrix
     }
 

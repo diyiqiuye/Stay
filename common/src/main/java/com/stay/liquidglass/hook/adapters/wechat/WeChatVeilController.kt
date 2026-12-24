@@ -7,7 +7,6 @@ import android.view.ViewGroup
 import android.view.WindowInsets
 import android.widget.FrameLayout
 
-/** App-specific veil placement and ownership; the shared glass engine stays in the host. */
 internal class WeChatVeilController {
     private var wechatContactsVeilTarget: View? = null
     private var wechatContactsVeilDrawable: WeChatContactsVeilDrawable? = null
@@ -33,13 +32,9 @@ internal class WeChatVeilController {
 
         val sourceLoc = IntArray(2).also(source::getLocationInWindow)
 
-        // WeChat's native row is taller than Tieba's and its frosting can
 
-        // extend slightly above the icon row. Move the fully opaque boundary
 
-        // upward by a small app-specific safety margin instead of copying a
 
-        // fixed Tieba height.
 
         val solidStart = (
 
@@ -47,11 +42,8 @@ internal class WeChatVeilController {
 
             ).coerceIn(0f, target.height.toFloat())
 
-        // Keep the opaque native-remnant coverage unchanged, but constrain the
 
-        // transition itself to at most half a LiquidTab height. The bar is only
 
-        // a ruler here; the fade still grows upward from the opaque edge.
 
         val fadeHeight = minOf(
 
@@ -147,9 +139,7 @@ internal class WeChatVeilController {
 
         }
 
-        // The raised navigation area's real top edge is the fully opaque anchor.
 
-        // Chat fades from the bar centre; Discover/Profile fade from its top.
 
         val navigationTopWindow = if (navigationInset > 0) {
 
@@ -261,17 +251,11 @@ internal class WeChatVeilController {
 
 
 
-    /**
 
-     * Joins the live chat blur to the system-owned gesture strip. The bottom
 
-     * pixel reaches the strip's real colour, while the colour fades upward
 
-     * through the already-blurred content. LiquidTab is a later sibling and
 
-     * remains optically and interactively above this non-touch overlay.
 
-     */
 
     fun applyNavigationBlend(host: View, target: View, surfaceColor: Int) {
 
@@ -299,11 +283,8 @@ internal class WeChatVeilController {
 
         }
 
-        // Gradient spans from the raised gesture surface's top all the way to
 
-        // the content bottom, with no solid zone: the navigation colour fades
 
-        // in gradually and reaches full opacity only at the very screen edge.
 
         val fadeTop = (content.height - inset).toFloat()
 
@@ -353,11 +334,8 @@ internal class WeChatVeilController {
 
             )
 
-            // This sibling is composited after the Gaussian-filtered page but
 
-            // before LiquidTab, so the navigation-colour join is never sampled
 
-            // into the blur and can still never tint or intercept the glass bar.
 
             wechatNavigationBlendTarget = content
 

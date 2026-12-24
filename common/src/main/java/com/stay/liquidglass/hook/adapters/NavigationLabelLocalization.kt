@@ -6,11 +6,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 
-/**
- * Module-owned translations for bottom labels which the adapter redraws itself.
- * This changes pixels only: native views, accessibility text and click owners
- * stay in the target application's own language and retain their semantics.
- */
 internal object NavigationLabelLocalization {
     private val labels = mapOf(
         "bilibili" to mapOf("首页" to "Home", "动态" to "Feed", "会员购" to "Mall", "我的" to "Profile"),
@@ -24,12 +19,10 @@ internal object NavigationLabelLocalization {
         "taobao" to mapOf("首页" to "Home", "视频" to "Video", "消息" to "Messages", "购物车" to "Cart", "我的淘宝" to "Account"),
         "amap" to mapOf("首页" to "Home", "附近" to "Explore", "消息" to "Messages", "打车" to "Ride", "我的" to "Profile"),
         "tiktok" to mapOf(
-            // Bottom navigation variants across TikTok locales/builds.
             "首页" to "Home", "主页" to "Home", "推荐" to "For You",
             "朋友" to "Friends", "好友" to "Friends", "发布" to "Create", "创建" to "Create",
             "消息" to "Inbox", "收件箱" to "Inbox", "通知" to "Inbox",
             "个人主页" to "Profile", "个人资料" to "Profile", "我" to "Profile", "我的" to "Profile",
-            // Reconstructed top channel row uses the same live language switch.
             "关注" to "Following", "推薦" to "For You", "關注" to "Following",
             "直播" to "LIVE", "附近" to "Nearby",
             "商城" to "Shop", "购物" to "Shop", "遊戲" to "Gaming", "游戏" to "Gaming",
@@ -41,7 +34,6 @@ internal object NavigationLabelLocalization {
             "首页" to "Home", "Shorts" to "Shorts", "发布" to "Create", "创建" to "Create",
             "订阅" to "Subscriptions", "订阅内容" to "Subscriptions",
             "通知" to "Notifications", "我" to "You", "你" to "You",
-            // YouTube's reconstructed home filter row.
             "全部" to "All", "播客" to "Podcasts", "直播" to "Live",
         ),
         "weibo" to mapOf("首页" to "Home", "视频" to "Video", "发现" to "Explore", "消息" to "Messages", "我" to "Me", "我的" to "Me"),
@@ -63,7 +55,6 @@ internal object NavigationLabelLocalization {
         "chatgpt" to mapOf("新聊天" to "New chat", "历史记录" to "History", "项目" to "Projects", "设置" to "Settings"),
     )
 
-    // All hosts in a target process share the module's language preference.
     @Volatile var language = ManagerLanguage.CHINESE
 
     private data class Caption(val pt: String, val ru: String, val de: String, val fr: String)
@@ -136,7 +127,6 @@ internal object NavigationLabelLocalization {
 
     data class SnapshotLabel(val view: TextView, val text: String)
 
-    /** Finds only labels with an explicit per-target translation. */
     fun snapshotLabels(targetKey: String, source: ViewGroup, candidates: List<TextView> = emptyList()): List<SnapshotLabel> {
         val views = buildList {
             addAll(candidates)
@@ -158,7 +148,6 @@ internal object NavigationLabelLocalization {
         }
     }
 
-    /** Paints translated pixels over a source snapshot without mutating the app's TextViews. */
     fun drawSnapshotLabels(canvas: android.graphics.Canvas, source: ViewGroup, labels: List<SnapshotLabel>) {
         if (labels.isEmpty()) return
         val sourcePosition = IntArray(2).also(source::getLocationInWindow)

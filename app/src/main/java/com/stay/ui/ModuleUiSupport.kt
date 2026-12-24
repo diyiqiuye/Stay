@@ -28,8 +28,6 @@ internal fun uiReadModuleStatus(context: Context): ModuleStatus {
     val timestamp = runCatching {
         marker.takeIf { it.isFile }?.readText()?.trim()?.toLongOrNull()
     }.getOrNull()
-    // A marker left over from a previous boot/process is stale even when the
-    // module has since been disabled or removed.
     val bootTime = System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime()
     val fresh = timestamp != null &&
         timestamp >= bootTime - 10_000L &&

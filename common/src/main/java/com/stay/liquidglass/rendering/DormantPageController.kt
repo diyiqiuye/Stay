@@ -7,7 +7,6 @@ import java.lang.ref.WeakReference
 import java.lang.reflect.Method
 import java.util.WeakHashMap
 
-/** Application-neutral UI dormancy; never owns/destroys a business page or worker. */
 internal class DormantPageController {
     private data class Paused(val view: WeakReference<View>, val resume: Method)
     private data class Lease(val ownsLayoutPause: Boolean, val animations: List<Paused>)
@@ -22,7 +21,6 @@ internal class DormantPageController {
         var visited = 0
         while (queue.isNotEmpty() && visited++ < 1024) {
             val view = queue.removeFirst()
-            // Stable Lottie capability, not app class names or obfuscated fields.
             runCatching {
                 val type = view.javaClass
                 val running = type.getMethod("isAnimating")
@@ -43,7 +41,6 @@ internal class DormantPageController {
         sleeping[root] = Lease(owns, paused)
     }
 
-    /** Native owner calls before foreground activation; only undo our own changes. */
     fun wake(root: ViewGroup, resumeAnimations: Boolean = true): Boolean {
         check(Looper.myLooper() == Looper.getMainLooper())
         val lease = sleeping.remove(root) ?: return false

@@ -3,7 +3,6 @@ package com.stay.liquidglass.rendering
 import android.os.Trace
 import android.view.View
 import android.view.ViewTreeObserver
-/** Defers native cold-tab work until the settled navigation frame is submitted. */
 internal class ColdTapMotionGate(private val host: View) {
     private var pending: (() -> Unit)? = null
     private var timeout: Runnable? = null

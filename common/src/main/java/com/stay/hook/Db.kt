@@ -1,5 +1,6 @@
 package com.stay.hook
 
+import android.content.ContentValues
 import android.database.Cursor
 import android.database.MatrixCursor
 import com.stay.core.Log2
@@ -11,8 +12,23 @@ import com.stay.core.Hooks
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 import java.util.Collections
+import java.util.concurrent.CopyOnWriteArrayList
 
 object Db {
+
+    interface InsertListener {
+        fun onInsert(table: String, values: ContentValues)
+    }
+
+    interface UpdateListener {
+        fun onUpdate(
+            table: String,
+            values: ContentValues,
+            whereClause: String?,
+            whereArgs: Array<String>?,
+            conflictAlgorithm: Int,
+        )
+    }
 
     private const val TAG = "Db"
 
@@ -24,6 +40,40 @@ object Db {
     private class Channel(val receiver: Any, val method: Method)
 
     private val channels = Collections.synchronizedList(ArrayList<Channel>())
+
+    @Volatile
+    private var database: Any? = null
+
+    @Volatile
+    var queryRewriter: ((String) -> String?)? = null
+
+    private val suppressQueryRewrite = ThreadLocal.withInitial { 0 }
+
+    private val queryRewriteHooks = Collections.synchronizedSet(HashSet<String>())
+
+    private val writeHooks = Collections.synchronizedSet(HashSet<String>())
+
+    private val insertListeners = CopyOnWriteArrayList<InsertListener>()
+
+    private val updateListeners = CopyOnWriteArrayList<UpdateListener>()
+
+    fun addInsertListener(listener: InsertListener) {
+        if (!insertListeners.contains(listener)) insertListeners.add(listener)
+    }
+
+    fun removeInsertListener(listener: InsertListener) {
+        insertListeners.remove(listener)
+    }
+
+    fun addUpdateListener(listener: UpdateListener) {
+        if (!updateListeners.contains(listener)) updateListeners.add(listener)
+    }
+
+    fun removeUpdateListener(listener: UpdateListener) {
+        updateListeners.remove(listener)
+    }
+
+    fun databaseReady(): Boolean = database != null
 
     @Volatile
     private var installed = false
@@ -45,13 +95,13 @@ object Db {
 
             Thread {
                 var waited = 0
-                while (!ready() && waited < 90_000) {
+                while ((!ready() || database == null) && waited < 90_000) {
                     runCatching { captureFromStorage(getStorage.invoke(null)) }
-                    if (ready()) break
+                    if (ready() && database != null) break
                     runCatching { Thread.sleep(3000) }
                     waited += 3000
                 }
-                if (ready()) {
+                if (ready() && database != null) {
                     Log2.i("数据库通道已建立")
                     if (!selfTest()) {
                         Thread {
@@ -93,8 +143,10 @@ object Db {
                         count += hook(m) { param -> (param.result as? Any)?.let { registerDb(it) } }
 
                     looksLikeCursorReturn(m) && m.parameterTypes.isNotEmpty() &&
-                        m.parameterTypes[0] == String::class.java ->
+                        m.parameterTypes[0] == String::class.java -> {
+                        hookQueryRewrite(m)
                         count += hook(m) { param -> (param.thisObject as? Any)?.let { registerWrapper(it, m) } }
+                    }
                 }
             }
             c = c.superclass
@@ -117,16 +169,41 @@ object Db {
     }
 
     private fun captureFromStorage(storage: Any?) {
-        if (storage == null || ready()) return
+        if (storage == null || (ready() && database != null)) return
         val wrapperType = Symbols.sqliteWrapperClass
         val wrapper = Refl.firstFieldOfType(storage) { t ->
             (wrapperType != null && wrapperType.isAssignableFrom(t)) || t.name == WCDB
         } ?: return
+        tryCaptureDatabase(wrapper)
         registerWrapper(wrapper, null)
+    }
+
+    private fun tryCaptureDatabase(wrapper: Any?) {
+        if (wrapper == null || database != null) return
+        var c: Class<*>? = wrapper.javaClass
+        var depth = 0
+        while (c != null && c != Any::class.java && depth < 12) {
+            for (m in c.declaredMethods) {
+                if (m.isSynthetic || m.parameterTypes.isNotEmpty()) continue
+                if (m.returnType.name == WCDB || m.returnType.name.endsWith("SQLiteDatabase")) {
+                    val db = runCatching {
+                        m.isAccessible = true
+                        m.invoke(wrapper)
+                    }.getOrNull()
+                    if (db != null) {
+                        registerDb(db)
+                        return
+                    }
+                }
+            }
+            c = c.superclass
+            depth++
+        }
     }
 
     private fun registerWrapper(wrapper: Any?, method: Method?) {
         if (wrapper == null) return
+        if (database == null) tryCaptureDatabase(wrapper)
         if (method != null) {
             addChannel(wrapper, method)
             return
@@ -154,11 +231,117 @@ object Db {
 
     private fun registerDb(dbInstance: Any?) {
         if (dbInstance == null) return
+        database = dbInstance
+        installDatabaseWriteHooks(dbInstance)
+        var c: Class<*>? = dbInstance.javaClass
+        var depth = 0
+        while (c != null && c != Any::class.java && depth < 12) {
+            for (m in c.declaredMethods) {
+                if (m.isSynthetic || Modifier.isAbstract(m.modifiers)) continue
+                if (looksLikeCursorReturn(m) && m.parameterTypes.isNotEmpty() &&
+                    m.parameterTypes[0] == String::class.java
+                ) {
+                    hookQueryRewrite(m)
+                }
+            }
+            c = c.superclass
+            depth++
+        }
         val m = dbInstance.javaClass.declaredMethods.firstOrNull {
             it.name == "rawQuery" && it.parameterTypes.size == 2 &&
-                it.parameterTypes[0] == String::class.java && it.parameterTypes[1] == Array<String>::class.java
+                it.parameterTypes[0] == String::class.java &&
+                (it.parameterTypes[1] == Array<String>::class.java ||
+                    it.parameterTypes[1] == Array<Any>::class.java)
         }
         if (m != null) addChannel(dbInstance, m)
+    }
+
+    private fun hookQueryRewrite(m: Method) {
+        val key = m.declaringClass.name + "#" + m.name + "#" +
+            m.parameterTypes.joinToString(",") { it.name }
+        if (!queryRewriteHooks.add(key)) return
+        runCatching {
+            Hooks.hookMethod(m, object : HookCallback() {
+                override fun beforeHookedMethod(param: HookParam) {
+                    val depth = suppressQueryRewrite.get() ?: 0
+                    if (depth > 0) return
+                    val rewriter = queryRewriter ?: return
+                    val sql = param.args.getOrNull(0) as? String ?: return
+                    val rewritten = runCatching { rewriter(sql) }.getOrNull() ?: return
+                    if (rewritten != sql) param.args[0] = rewritten
+                }
+            })
+        }.onFailure { Log2.d { "hook query rewrite ʧ�ܣ�${it.message}" } }
+    }
+
+    private fun installDatabaseWriteHooks(db: Any) {
+        val classes = LinkedHashSet<Class<*>>()
+        fun addHierarchy(start: Class<*>?) {
+            var c = start
+            var depth = 0
+            while (c != null && c != Any::class.java && depth < 12) {
+                classes.add(c)
+                c = c.superclass
+                depth++
+            }
+        }
+        addHierarchy(db.javaClass)
+        val loader = db.javaClass.classLoader
+        listOf("com.tencent.wcdb.compat.SQLiteDatabase", "com.tencent.wcdb.database.SQLiteDatabase")
+            .forEach { name -> runCatching { Class.forName(name, false, loader) }.getOrNull()?.let(::addHierarchy) }
+
+        classes.forEach { cls ->
+            cls.declaredMethods.forEach { m ->
+                if (m.isSynthetic || Modifier.isAbstract(m.modifiers)) return@forEach
+                val params = m.parameterTypes
+                when {
+                    m.name == "insertWithOnConflict" && params.size == 4 &&
+                        params[0] == String::class.java && params[2] == ContentValues::class.java -> {
+                        val key = "${cls.name}#insertWithOnConflict#${params.joinToString { it.name }}"
+                        if (writeHooks.add(key)) {
+                            runCatching {
+                                Hooks.hookMethod(m, object : HookCallback() {
+                                    override fun afterHookedMethod(param: HookParam) {
+                                        if (insertListeners.isEmpty()) return
+                                        val table = param.args.getOrNull(0) as? String ?: return
+                                        val values = param.args.getOrNull(2) as? ContentValues ?: return
+                                        insertListeners.forEach { listener ->
+                                            runCatching { listener.onInsert(table, values) }
+                                                .onFailure { Log2.d { "insert listener �쳣��${it.message}" } }
+                                        }
+                                    }
+                                })
+                            }
+                        }
+                    }
+
+                    m.name == "updateWithOnConflict" && params.size == 5 &&
+                        params[0] == String::class.java && params[1] == ContentValues::class.java -> {
+                        val key = "${cls.name}#updateWithOnConflict#${params.joinToString { it.name }}"
+                        if (writeHooks.add(key)) {
+                            runCatching {
+                                Hooks.hookMethod(m, object : HookCallback() {
+                                    override fun beforeHookedMethod(param: HookParam) {
+                                        if (updateListeners.isEmpty()) return
+                                        val table = param.args.getOrNull(0) as? String ?: return
+                                        val values = param.args.getOrNull(1) as? ContentValues ?: return
+                                        val whereClause = param.args.getOrNull(2) as? String
+                                        @Suppress("UNCHECKED_CAST")
+                                        val whereArgs = param.args.getOrNull(3) as? Array<String>
+                                        val conflictAlgorithm = param.args.getOrNull(4) as? Int ?: 0
+                                        updateListeners.forEach { listener ->
+                                            runCatching {
+                                                listener.onUpdate(table, values, whereClause, whereArgs, conflictAlgorithm)
+                                            }.onFailure { Log2.d { "update listener �쳣��${it.message}" } }
+                                        }
+                                    }
+                                })
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private fun addChannel(receiver: Any, method: Method) {
@@ -245,17 +428,86 @@ object Db {
     }
 
     fun rawQuery(sql: String, args: Array<String>): Cursor? {
-        val snapshot = synchronized(channels) { channels.toList() }
-        var fallback: Cursor? = null
-        for (ch in snapshot) {
-            val cursor = invokeQuery(ch.method, ch.receiver, sql, args)
-            if (cursor != null) {
-                val count = runCatching { cursor.count }.getOrDefault(0)
-                if (count > 0) return cursor
-                if (fallback == null) fallback = cursor else runCatching { cursor.close() }
+        val depth = suppressQueryRewrite.get() ?: 0
+        suppressQueryRewrite.set(depth + 1)
+        try {
+            val snapshot = synchronized(channels) { channels.toList() }
+            var fallback: Cursor? = null
+            for (ch in snapshot) {
+                val cursor = invokeQuery(ch.method, ch.receiver, sql, args)
+                if (cursor != null) {
+                    val count = runCatching { cursor.count }.getOrDefault(0)
+                    if (count > 0) return cursor
+                    if (fallback == null) fallback = cursor else runCatching { cursor.close() }
+                }
             }
+            return fallback
+        } finally {
+            suppressQueryRewrite.set(depth)
         }
-        return fallback
+    }
+
+    fun <T> withoutQueryRewrite(block: () -> T): T {
+        val depth = suppressQueryRewrite.get() ?: 0
+        suppressQueryRewrite.set(depth + 1)
+        return try {
+            block()
+        } finally {
+            suppressQueryRewrite.set(depth)
+        }
+    }
+
+    fun execSQL(sql: String, args: Array<out Any?>? = null) {
+        val db = database ?: error("database not ready")
+        val callArgs = args?.map { it }?.toTypedArray()
+        val method = findMethod(db.javaClass, "execSQL") { m ->
+            val p = m.parameterTypes
+            if (callArgs == null || callArgs.isEmpty()) {
+                p.size == 1 && p[0] == String::class.java
+            } else {
+                p.size == 2 && p[0] == String::class.java && p[1].isArray
+            }
+        } ?: error("execSQL method not found on ${db.javaClass.name}")
+        method.isAccessible = true
+        if (callArgs == null || callArgs.isEmpty()) {
+            method.invoke(db, sql)
+        } else {
+            method.invoke(db, sql, callArgs)
+        }
+    }
+
+    fun <T> transaction(block: () -> T): T {
+        val db = database ?: error("database not ready")
+        val begin = findMethod(db.javaClass, "beginTransaction") { it.parameterTypes.isEmpty() }
+            ?: error("beginTransaction not found")
+        val successful = findMethod(db.javaClass, "setTransactionSuccessful") { it.parameterTypes.isEmpty() }
+            ?: error("setTransactionSuccessful not found")
+        val end = findMethod(db.javaClass, "endTransaction") { it.parameterTypes.isEmpty() }
+            ?: error("endTransaction not found")
+        listOf(begin, successful, end).forEach { runCatching { it.isAccessible = true } }
+        begin.invoke(db)
+        return try {
+            val result = block()
+            successful.invoke(db)
+            result
+        } finally {
+            end.invoke(db)
+        }
+    }
+
+    private fun findMethod(
+        clazz: Class<*>,
+        name: String,
+        predicate: (Method) -> Boolean,
+    ): Method? {
+        var c: Class<*>? = clazz
+        var depth = 0
+        while (c != null && c != Any::class.java && depth < 16) {
+            c.declaredMethods.firstOrNull { !it.isSynthetic && it.name == name && predicate(it) }?.let { return it }
+            c = c.superclass
+            depth++
+        }
+        return null
     }
 
     fun findMessage(msgSvrId: String): RecalledRow? {

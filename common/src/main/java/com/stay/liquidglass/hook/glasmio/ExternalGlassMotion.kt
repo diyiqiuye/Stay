@@ -13,8 +13,6 @@ internal typealias ExternalMotionListener = (
     weight: Float, contact: Float, pressProgress: Float, lensHeight: Float,
 ) -> Unit
 
-/** UI thread only. Both rectangles are in physical pixels relative to the
- * untransformed panel. The measured lens height in pixels precedes flex scaling. */
 internal object ExternalGlassMotion {
     private var sink by mutableStateOf<ExternalMotionListener?>(null, referentialEqualityPolicy())
     private var lastPanel: Rect? = null
@@ -42,8 +40,6 @@ internal object ExternalGlassMotion {
         lastContact = contact
         lastPress = pressProgress
         lastHeight = lensHeight
-        // The consumer can read unrelated appearance or window state. Those
-        // reads must not invalidate the motion observer or retain its owner.
         Snapshot.withoutReadObservation {
             callback(panel.left, panel.top, panel.right, panel.bottom,
                 lens.left, lens.top, lens.right, lens.bottom, weight, contact, pressProgress, lensHeight)

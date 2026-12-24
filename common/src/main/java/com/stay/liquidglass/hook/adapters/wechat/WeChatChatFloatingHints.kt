@@ -8,7 +8,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** Keep the native history and quick-select hints anchored to the original scene top. */
 internal class WeChatChatFloatingHints(private val scene: FrameLayout) :
     View.OnLayoutChangeListener {
     private var watching = false
@@ -41,8 +40,6 @@ internal class WeChatChatFloatingHints(private val scene: FrameLayout) :
             hints = candidates.map { view -> hints.firstOrNull { it.view === view } ?: Hint(view) }
             needsBinding = false
         }
-        // History hints may move to the bottom as their native state changes.
-        // Re-read gravity, but keep discovery scoped to the cached hint views.
         val left = hints.singleOrNull { it.topEdge(scene) == Gravity.LEFT }
         val right = hints.singleOrNull { it.topEdge(scene) == Gravity.RIGHT }
         hints.forEach { it.place(scene, if (it === left || it === right) extension else 0) }
@@ -76,7 +73,6 @@ internal class WeChatChatFloatingHints(private val scene: FrameLayout) :
             val isTop = usesTop(params)
             val current = view.top
             val nativeTop = when {
-                // FrameLayout can relay out the child with the same parameters.
                 isTop && current == anchoredTop -> current
                 !isTop && current == scene.height - scene.paddingBottom - params.bottomMargin - view.height -> current
                 current == ownedTop -> current - offset
@@ -91,7 +87,6 @@ internal class WeChatChatFloatingHints(private val scene: FrameLayout) :
 
         private fun usesTop(params: FrameLayout.LayoutParams): Boolean =
             when (params.gravity and Gravity.VERTICAL_GRAVITY_MASK) {
-                // FrameLayout's default branch also places RIGHT-only hints at the top.
                 Gravity.NO_GRAVITY, Gravity.TOP -> true
                 else -> false
             }

@@ -37,16 +37,12 @@ internal interface GlasmioCustomItem {
     @Composable fun Content(selected: Boolean)
 }
 
-/** Stable tab identity. Both layers replay the adapter's original graphics, including unmasked artwork. */
 internal class GlasmioSlot(val index: Int, val action: Boolean, private val panel: GlasmioPanel) {
     val normal get() = panel.normalTint
     val accent get() = panel.accentColor
     val supportsLabel get() = !action || panel.labelInlineActions
     val restingTint get() = panel.restingTint
     @Composable fun Artwork(selected: Boolean, modifier: Modifier, reportCenter: Boolean) {
-        // XhsCanvasLayer paints the Compose root at the Android owner's origin.
-        // Window coordinates instead follow the attached overlay and can include
-        // a different translation from the one used in host.dispatchDraw().
         val placed = if (reportCenter && panel.tracksIconCenters) modifier.onGloballyPositioned {
             val center = it.localToRoot(Offset(it.size.width * .5f, it.size.height * .5f))
             panel.reportIconCenter(index, center)
@@ -66,8 +62,6 @@ private data class Row(
     val palette: com.stay.liquidglass.hook.adapters.NavigationColors?,
 )
 
-/** Render in the same window and through the same retained input as the pilot.
- * The Android owner remains responsible for routing all native actions and gestures. */
 internal class GlasmioPanel(
     private val owner: ViewGroup,
     var dark: Boolean,
@@ -94,8 +88,6 @@ internal class GlasmioPanel(
         recordedKey = null
         owner.invalidate()
     }
-    // Only this transform changes while the detached button folds. The application
-    // renders into the expanded slot; the glass and glyph move as one layer.
     private var actionTarget by mutableStateOf<RectF?>(null)
     private var recorded: Row? = null
     private var recordedKey: Any? = null
@@ -173,7 +165,6 @@ internal class GlasmioPanel(
         } else null
         fun RectF.matches(l: Float, t: Float, r: Float, b: Float) =
             this.left == l && this.top == t && this.right == r && this.bottom == b
-        // Never mutate a rectangle held by a previous Compose snapshot.
         fun actionBounds(bar: AdapterBarLayout?, previous: RectF?): RectF? =
             bar?.takeIf { it.actionSize > 0f }?.run {
                 val y = actionBottomY(h)
@@ -183,8 +174,6 @@ internal class GlasmioPanel(
         val old = row
         val target = actionBounds(layout, actionTarget)
         actionTarget = target
-        // A tab can become a detached button only during the fold. Sample its
-        // expanded cell, never the destination (which may contain another icon).
         val slot = if (target != null && folding && layout != null) indices.indexOf(layout.actionIndex) else -1
         val action = when {
             target == null -> null
@@ -214,7 +203,6 @@ internal class GlasmioPanel(
             compact, action, actionColor, surfaceOnly, opacity, iconOnly, palette)
     }
 
-    // The accent pass receives the finished base of this pair, never an older frame.
     fun record(artworkKey: Any?, press: Float, draw: (Canvas, RenderNode?) -> Unit) {
         val model = row ?: return
         if (owner.width <= 0 || owner.height <= 0) return
@@ -257,8 +245,6 @@ internal class GlasmioPanel(
         val step = (model.artworkBounds.width() - 2f * inset) / model.indices.size
         val x = model.artworkBounds.left + inset + (position + .5f) * step
         val save = canvas.save()
-        // The rendered cell can be wider than the distance between tab centers.
-        // Keep its neighbors out, including in the refracted selection layer.
         val halfCell = minOf(w, step) * .5f
         canvas.clipRect(w * .5f - halfCell, -h, w * .5f + halfCell, 2f * h)
         canvas.translate(w * .5f - x, h * .5f - owner.height * .5f)
@@ -313,7 +299,6 @@ internal class GlasmioPanel(
             layer.drawMaterial(canvas)
             return
         }
-        // Keep the original text pass fully visible when the idle timer expires.
         canvas.drawRenderNode(base)
         if (chrome <= 0f) return
         val save = canvas.saveLayerAlpha(0f, 0f, owner.width.toFloat(), owner.height.toFloat(),
@@ -321,8 +306,6 @@ internal class GlasmioPanel(
         layer.drawMaterial(canvas)
         canvas.restoreToCount(save)
     }
-    // Mount synchronously measures the overlay. Wait for the actual row, channel
-    // or button model instead of first composing a temporary full-width button.
     private val renderer = lazy(LazyThreadSafetyMode.NONE) {
         XhsGlasmio(owner, drawScene, {}, shared = this)
     }

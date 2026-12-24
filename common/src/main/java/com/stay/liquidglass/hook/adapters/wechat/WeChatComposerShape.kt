@@ -15,8 +15,6 @@ internal class WeChatComposerShape(private val host: GlassHostLayout) : Choreogr
     private var height = 0
     private var progress = 0f
     private val contact = GlasmioContactRow()
-    // Demo Glass Fusion -> GlasmioToolbarActionGroup, ToolbarActionSeparation.
-    // Spring(duration: .416, bounce: .25), with Compose's settling threshold.
     private val spring = FloatSpringSpec(.75f, 228.125102f, .0005f)
     private val clock = Choreographer.getInstance()
     private var start = -1L
@@ -73,8 +71,6 @@ internal class WeChatComposerShape(private val host: GlassHostLayout) : Choreogr
         height = h
         fixedRadius = -1f
         if (opening >= 0f) {
-            // Use the IME traversal itself as the only frame clock. A new
-            // opening may interrupt a still-running separation spring.
             stop()
             if (openingFrom < 0f) openingFrom = progress
             target = 1f

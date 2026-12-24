@@ -7,7 +7,6 @@ import android.widget.ListView
 import android.widget.TextView
 import kotlin.math.roundToInt
 
-/** Put the native preference content inside the painted card. Keep child layout and clipping native. */
 internal class WeChatPreferenceRowSpacing(private val alignText: Boolean) {
     private val rows = HashMap<View, Padding>()
     private val glyph = Rect()
@@ -73,8 +72,6 @@ internal class WeChatPreferenceRowSpacing(private val alignText: Boolean) {
             if (!row.isLaidOut || row.isLayoutRequested) continue
             val leftCrop = (inset - row.left).coerceAtLeast(0)
             val rightCrop = (row.right - (list.width - inset)).coerceAtLeast(0)
-            // Native home rows already center their icon slot with equal insets.
-            // Restoring the strip cropped by the mask includes custom and late-loaded icons.
             val adjustment = if (alignText) labelAdjustment(row, binding.extraLeft) else 0
             binding.dirty = false
             binding.item = item
@@ -97,8 +94,6 @@ internal class WeChatPreferenceRowSpacing(private val alignText: Boolean) {
     }
 
     private fun labelAdjustment(row: ViewGroup, extra: Int): Int {
-        // Match the leading title's native ink inset. Its description, previews and trailing action
-        // reflow in the same native row instead of translating text across nested clip bounds.
         val maxLead = (32f * row.resources.displayMetrics.density).roundToInt()
         var top = Int.MAX_VALUE
         var adjustment = 0

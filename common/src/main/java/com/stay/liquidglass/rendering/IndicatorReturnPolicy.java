@@ -1,6 +1,5 @@
 package com.stay.liquidglass.rendering;
 
-/** Release clock, not the press spring: the latter may still be rising after UP. */
 public final class IndicatorReturnPolicy {
     private IndicatorReturnPolicy() {}
     public static float mix(float release, boolean touching, boolean returning, boolean ready) {

@@ -3,9 +3,6 @@ package com.stay.liquidglass.hook.glasmio
 internal fun statusStripOverlap(statusBottom: Int, contentTop: Int): Int =
     (statusBottom - contentTop).coerceIn(0, statusBottom.coerceAtLeast(0))
 
-/** Index after removing the old strip. Recompute against direct children only,
- * so page replacement or a newly detached button cannot invert the order.
- * A second edge (old host being disposed) is neither page nor control. */
 internal inline fun edgeInsertionIndex(
     hostIndex: Int, current: Int, isControl: (Int) -> Boolean, isOtherEdge: (Int) -> Boolean,
 ): Int {

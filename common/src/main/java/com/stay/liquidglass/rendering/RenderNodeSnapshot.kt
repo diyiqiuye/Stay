@@ -7,7 +7,6 @@ import android.graphics.RenderNode
 import android.hardware.HardwareBuffer
 import android.media.ImageReader
 
-/** Freeze a display list into an independently owned GPU bitmap for the current transition. */
 internal fun snapshotRenderNode(node: RenderNode, width: Int, height: Int): Bitmap? {
     if (width <= 0 || height <= 0 || !node.hasDisplayList()) return null
     val usage = HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or HardwareBuffer.USAGE_GPU_COLOR_OUTPUT

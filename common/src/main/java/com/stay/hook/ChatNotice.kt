@@ -148,7 +148,7 @@ object ChatNotice {
     }
 
     private fun applyOrClear(row: View, msg: MessageInfo) {
-        if (Prefs.noticeEnabled() && msg.isUsable && RecallStore.isRecalled(msg)) {
+        if (Prefs.noticeEnabled() && msg.isUsable && !msg.isSelfSender && RecallStore.isRecalled(msg)) {
             applyStyle(row, msg)
         } else {
             clearStyle(row)

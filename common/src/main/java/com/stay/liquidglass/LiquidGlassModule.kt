@@ -18,11 +18,6 @@ import com.stay.liquidglass.hook.adapters.wechat.targetSpec
 import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * Entry point for the LiquidTab 3.x port. The master switch is read once at
- * process start; toggling it requires restarting WeChat. Appearance parameters
- * are polled live by the glass host and the WeChat page treatments.
- */
 object LiquidGlassModule {
     private const val TAG = "LiquidGlass"
     private const val PACKAGE = "com.tencent.mm"

@@ -16,6 +16,7 @@ object Prefs {
     const val BIZ_MESSAGE_LIST = "biz_message_list"
     const val VOICE_FORWARD = "voice_forward"
     const val AUTO_RAW_IMAGE = "auto_raw_image"
+    const val AUTO_VIEW_ORIGINAL = "auto_view_original"
     const val FORCE_NOTIFY_UNLIMITED = "force_notify_unlimited"
     const val NOTICE_ENABLED = "notice_enabled"
     const val NOTICE_DIM = "notice_dim"
@@ -36,6 +37,11 @@ object Prefs {
     const val MESSAGE_TIME_COLOR_LIGHT = "message_time_color_light"
     const val MESSAGE_TIME_COLOR_DARK = "message_time_color_dark"
     const val MESSAGE_TIME_CENTERED = "message_time_centered"
+
+    const val SWIPE_OPS_ENABLED = "swipe_ops_enabled"
+    const val SWIPE_OPS_REPEAT = "swipe_ops_repeat_enabled"
+    const val SWIPE_OPS_STICKER = "swipe_ops_sticker_enabled"
+    const val SWIPE_OPS_IMAGE = "swipe_ops_image_enabled"
 
     const val CENTER_PROFILE_CARD_ENABLED = "center_profile_card_enabled"
     const val CENTER_PROFILE_SHOW_NAME = "center_profile_show_name"
@@ -90,17 +96,32 @@ object Prefs {
     const val GLASS_FULL_BAR_SIDE_MARGIN = "glass_full_bar_side_margin_percent"
     const val GLASS_BOTTOM_BAR_MARGIN = "glass_bottom_bar_margin_percent"
     const val WECHAT_REBUILD_MENU = "wechat_rebuild_menu"
-    const val WECHAT_DETACHED_FOLD_BUTTON = "wechat_detached_fold_button"
+    const val HOME_QUICK_PANEL_ENABLED = "home_quick_panel_enabled"
+    const val HOME_QUICK_PANEL_CARD_TIME = "home_quick_panel_card_time"
+    const val HOME_QUICK_PANEL_CARD_WALLET = "home_quick_panel_card_wallet"
+    const val HOME_QUICK_PANEL_CARD_HITOKOTO = "home_quick_panel_card_hitokoto"
+    const val HOME_QUICK_PANEL_ACT_MARK_READ = "home_quick_panel_act_mark_read"
+    const val HOME_QUICK_PANEL_ACT_SCAN = "home_quick_panel_act_scan"
+    const val HOME_QUICK_PANEL_ACT_PAY = "home_quick_panel_act_pay"
+    const val HOME_QUICK_PANEL_ACT_ADD_FRIEND = "home_quick_panel_act_add_friend"
+    const val HOME_QUICK_PANEL_ACT_MOMENTS = "home_quick_panel_act_moments"
 
     const val FAKE_LOCATION_ENABLED = "fake_location_enabled"
     const val FAKE_LOCATION_LAT = "fake_location_lat"
     const val FAKE_LOCATION_LNG = "fake_location_lng"
+    const val FAKE_LOCATION_RANDOM_ENABLED = "fake_location_random_enabled"
+    const val FAKE_LOCATION_RANDOM_RADIUS_M = "fake_location_random_radius_m"
+    const val FAKE_LOCATION_RANDOM_INTERVAL_SEC = "fake_location_random_interval_sec"
     const val DEFAULT_FAKE_LOCATION_LAT = 31.224361f
     const val DEFAULT_FAKE_LOCATION_LNG = 121.469170f
 
     const val ROUND_AVATAR_ENABLED = "round_avatar_enabled"
     const val ROUND_AVATAR_RADIUS = "round_avatar_radius_factor"
     const val DEFAULT_ROUND_AVATAR_RADIUS = 0.5f
+
+    const val CONVERSATION_AGGREGATION_ENABLED = "conversation_aggregation_enabled"
+    const val CONVERSATION_ADD_TO_FOLDER_ENABLED = "conversation_add_to_folder_enabled"
+    const val CONVERSATION_ADD_TO_FOLDER_OPEN_CONFIG = "conversation_add_to_folder_open_config"
 
     const val REMOVE_OFFICIAL_ACCOUNT_ADS = "remove_official_account_ads"
     const val REMOVE_ARTICLE_ADS = "remove_article_ads"
@@ -151,6 +172,7 @@ object Prefs {
     fun bizMessageList(): Boolean = getBool(BIZ_MESSAGE_LIST, false)
     fun voiceForward(): Boolean = getBool(VOICE_FORWARD, false)
     fun autoRawImage(): Boolean = getBool(AUTO_RAW_IMAGE, false)
+    fun autoViewOriginal(): Boolean = getBool(AUTO_VIEW_ORIGINAL, false)
     fun forceNotifyUnlimited(): Boolean = getBool(FORCE_NOTIFY_UNLIMITED, false)
     fun anyMomentsEnhancement(): Boolean =
         momentsAds() || momentsOriginal() || momentsFakeLikes() || momentsCommentsAnti()
@@ -181,15 +203,22 @@ object Prefs {
     fun glassFullBarSideMargin(): Float = getFloat(GLASS_FULL_BAR_SIDE_MARGIN, 100f)
     fun glassBottomBarMargin(): Float = getFloat(GLASS_BOTTOM_BAR_MARGIN, 100f)
     fun wechatRebuildMenu(): Boolean = getBool(WECHAT_REBUILD_MENU, false)
-    fun wechatDetachedFoldButton(): Boolean = getBool(WECHAT_DETACHED_FOLD_BUTTON, false)
+    fun homeQuickPanelEnabled(): Boolean = getBool(HOME_QUICK_PANEL_ENABLED, false)
 
     fun fakeLocationEnabled(): Boolean = getBool(FAKE_LOCATION_ENABLED, false)
     fun fakeLocationLat(): Float = getFloat(FAKE_LOCATION_LAT, DEFAULT_FAKE_LOCATION_LAT)
     fun fakeLocationLng(): Float = getFloat(FAKE_LOCATION_LNG, DEFAULT_FAKE_LOCATION_LNG)
+    fun fakeLocationRandomEnabled(): Boolean = getBool(FAKE_LOCATION_RANDOM_ENABLED, false)
+    fun fakeLocationRandomRadiusM(): Int = getInt(FAKE_LOCATION_RANDOM_RADIUS_M, 100).coerceIn(10, 2000)
+    fun fakeLocationRandomIntervalSec(): Int = getInt(FAKE_LOCATION_RANDOM_INTERVAL_SEC, 30).coerceIn(5, 600)
 
     fun roundAvatarEnabled(): Boolean = getBool(ROUND_AVATAR_ENABLED, false)
     fun roundAvatarRadiusFactor(): Float =
         getFloat(ROUND_AVATAR_RADIUS, DEFAULT_ROUND_AVATAR_RADIUS).coerceIn(0.1f, 0.5f)
+
+    fun conversationAggregationEnabled(): Boolean = getBool(CONVERSATION_AGGREGATION_ENABLED, false)
+    fun conversationAddToFolderEnabled(): Boolean = conversationAggregationEnabled()
+    fun conversationAddToFolderOpenConfig(): Boolean = getBool(CONVERSATION_ADD_TO_FOLDER_OPEN_CONFIG, false)
 
     fun removeOfficialAccountAds(): Boolean = getBool(REMOVE_OFFICIAL_ACCOUNT_ADS, false)
     fun removeArticleAds(): Boolean = getBool(REMOVE_ARTICLE_ADS, false)
@@ -210,6 +239,11 @@ object Prefs {
     fun messageTimeColorDark(): String =
         getString(MESSAGE_TIME_COLOR_DARK)?.takeIf { it.isNotBlank() } ?: DEFAULT_MESSAGE_TIME_COLOR
     fun messageTimeCentered(): Boolean = getBool(MESSAGE_TIME_CENTERED, false)
+
+    fun swipeOpsEnabled(): Boolean = getBool(SWIPE_OPS_ENABLED, false)
+    fun swipeOpsRepeatEnabled(): Boolean = getBool(SWIPE_OPS_REPEAT, true)
+    fun swipeOpsStickerEnabled(): Boolean = getBool(SWIPE_OPS_STICKER, true)
+    fun swipeOpsImageEnabled(): Boolean = getBool(SWIPE_OPS_IMAGE, true)
 
     fun centerProfileCardEnabled(): Boolean = getBool(CENTER_PROFILE_CARD_ENABLED, false)
     fun centerProfileShowName(): Boolean = getBool(CENTER_PROFILE_SHOW_NAME, true)

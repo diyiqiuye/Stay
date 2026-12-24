@@ -6,7 +6,6 @@ import com.stay.liquidglass.compat.XposedBridge
 import java.util.Collections
 import java.util.WeakHashMap
 
-/** BaseAddressUIFragment owns an independent native-tab padding, separate from frost. */
 internal object WeChatContactsLayoutRepair {
     private val pages = Collections.newSetFromMap(WeakHashMap<View, Boolean>())
 

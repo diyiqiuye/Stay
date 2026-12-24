@@ -1,9 +1,3 @@
-/* Copyright 2025 Kyant
- * Licensed under the Apache License, Version 2.0.
- * https://www.apache.org/licenses/LICENSE-2.0
- * Adapted from Kyant0/AndroidLiquidGlass backdrop/internal/Shaders.kt.
- * The View bridge uses the same AGSL lens through Android RenderEffect.
- */
 package com.stay.liquidglass.rendering
 
 internal const val KYANT_LENS_SHADER = """

@@ -7,7 +7,6 @@ import android.graphics.RuntimeShader
 import android.os.Bundle
 import com.stay.liquidglass.hook.setBottomBarSquircle
 
-/** Shell-only diagnostic: no app settings, navigation or business state changed. */
 internal fun verifyExactOpticalWork(): Bundle = runCatching {
     val cache = ExactOpticalGeometryCache(8)
     fun sameContour(expected: Path, actual: Path) {
@@ -15,8 +14,6 @@ internal fun verifyExactOpticalWork(): Bundle = runCatching {
         val b = PathMeasure(actual, true)
         val p = FloatArray(2)
         val q = FloatArray(2)
-        // Float arithmetic under translation can change its last bits; no
-        // coordinate snapping is allowed. Check physical contour error instead.
         check(kotlin.math.abs(a.length - b.length) < .01f)
         for (i in 0..128) {
             check(a.getPosTan(a.length * i / 128f, p, null))
@@ -37,7 +34,7 @@ internal fun verifyExactOpticalWork(): Bundle = runCatching {
                     cache.copyInto(actual, rect, height / 2, curve)
                     sameContour(expected, actual)
                     check(actual.fillType == fill)
-                    actual.rewind() // Caller mutation must never corrupt the stored contour.
+                    actual.rewind()
                     cache.copyInto(actual, rect, height / 2, curve)
                     sameContour(expected, actual)
                     cases++
@@ -65,7 +62,7 @@ internal fun verifyExactOpticalWork(): Bundle = runCatching {
     check(uniforms.updates == 3)
     mutable[0] = .7f
     uniforms.array("p", mutable)
-    check(uniforms.updates == 4) // caller mutation must not mutate cache ownership
+    check(uniforms.updates == 4)
     Bundle().apply {
         putString("result", "PASS"); putInt("cases", cases)
         putInt("builds", cache.builds); putInt("hits", cache.hits)

@@ -18,7 +18,6 @@ import java.util.WeakHashMap
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.CardDefaults
 
-/** Draw continuous corners around the native address book sections. */
 internal object WeChatContactsCards {
     private val lists = WeakHashMap<ViewGroup, Cards>()
     private var recyclerType: Class<*>? = null
@@ -33,8 +32,6 @@ internal object WeChatContactsCards {
             cards.restoreIndex()
             return
         }
-        // The baked clip is owned by the recycler's display list. Android can
-        // reposition the native children without recording that parent again.
         if (cards.refreshMask(list, searchType)) list.invalidate()
         indexType?.let { cards.updateIndex(list, it) }
     }
@@ -145,8 +142,6 @@ internal object WeChatContactsCards {
             }
             val params = rightAlignedParams(bar) ?: return
             if (params.rightMargin != appliedIndexMargin) nativeIndexMargin = params.rightMargin
-            // Lay out the original view at its new position so its drawing,
-            // touch region and accessibility bounds all use the same geometry.
             val target = nativeIndexMargin + rightInset.coerceAtLeast((SEARCH_INSET_DP * density).roundToInt())
             if (params.rightMargin != target) {
                 params.rightMargin = target
@@ -182,14 +177,10 @@ internal object WeChatContactsCards {
             val first = list.getChildAt(0) as? LinearLayout
             val search = first?.let { searchBar(it, searchType) } as? ViewGroup
             if (leftInset == 0 && width > 0) {
-                // The address fragment conditionally omits the search row.
-                // Its native search layouts all reserve 8 dp on either side.
                 leftInset = (SEARCH_INSET_DP * density).roundToInt()
                 rightInset = leftInset
             }
             if (first != null && search != null && search.visibility == View.VISIBLE) {
-                // SearchEntranceBarView inflates one frame around the actual
-                // search surface. The surface margins can vary with UI scale.
                 val frame = search.getChildAt(0) as? FrameLayout
                 val surface = frame?.getChildAt(0)
                 if (frame?.childCount == 1 && surface?.background != null && first.width == width) {
@@ -230,8 +221,6 @@ internal object WeChatContactsCards {
                 val heading = cell?.getChildAt(0) as? ViewGroup
                 val title = heading?.getChildAt(0) as? TextView
                 val body = cell?.getChildAt(1) as? LinearLayout
-                // The native binder shows or hides this heading inside each
-                // contact cell. Its visibility marks the real section break.
                 if (cell?.childCount != 2 || heading?.childCount != 1 || title == null ||
                     body == null || body.width != width || body.height <= 0 || body.bottom != cell.height
                 ) {
@@ -246,8 +235,6 @@ internal object WeChatContactsCards {
                 val continuesFromAbove = index == 0 && heading.visibility != View.VISIBLE
                 addBody(top + body.top, bottom, continuesFromAbove)
             }
-            // The next section boundary can be outside the attached children.
-            // Extend only when content continues past the visible viewport.
             val continuesBelow = !cardTop.isNaN() && cardBottom >= list.height && list.canScrollVertically(1)
             flushCard(continuesBelow)
             if (!hasCard) return clearMask()
@@ -285,8 +272,6 @@ internal object WeChatContactsCards {
                 if (entry.visibility != View.VISIBLE || entry.height <= 0) continue
                 val entryTop = top + entry.y
                 val entryBottom = entryTop + entry.height
-                // The enterprise section wraps a native label and its entries
-                // in their own vertical container inside the leading header.
                 val wrapper = entry as? ViewGroup
                 val group = wrapper?.getChildAt(0) as? LinearLayout
                 val title = group?.getChildAt(0) as? TextView
@@ -317,8 +302,6 @@ internal object WeChatContactsCards {
 
         private fun flushCard(continuesBelow: Boolean = false) {
             if (cardTop.isNaN()) return
-            // Native hairlines are one physical pixel. Trim only a group edge;
-            // every row boundary inside the same card is still drawn by WeChat.
             val bottom = cardBottom + if (continuesBelow) cornerOutset else -SEPARATOR_PX
             if (bottom > cardTop) {
                 nextSegments.add(cardTop, bottom, rounded = true)

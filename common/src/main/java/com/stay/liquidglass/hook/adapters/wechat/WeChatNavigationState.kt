@@ -7,7 +7,6 @@ import com.stay.liquidglass.hook.adapters.AppNavigationState
 import com.stay.liquidglass.hook.adapters.AdapterBarLayout
 import kotlin.math.roundToInt
 
-/** Mutable WeChat resources belong to one host, not the process-wide adapter. */
 internal class WeChatNavigationState : AppNavigationState {
     override val persistentRestingIndicatorFill = true
     override val retainHiddenSourceFillWhileExpanded = false
@@ -33,8 +32,6 @@ internal class WeChatNavigationState : AppNavigationState {
             canvas.clipOutPath(selectionPath)
             drawSource()
         } finally { canvas.restoreToCount(outside) }
-        // The selected row is already inside the refracting RenderNode. Only
-        // draw a direct fallback when the optical pass is unavailable/fading.
         if (opticalMix < 1f) {
             val inside = canvas.save()
             try {
@@ -73,10 +70,6 @@ internal class WeChatNavigationState : AppNavigationState {
     override fun beforeHostDraw(host: View, source: ViewGroup?): Boolean {
         if (artworkHost.get() !== host) artworkHost = java.lang.ref.WeakReference(host as? com.stay.liquidglass.hook.GlassHostLayout)
         currentNavigationSource = source
-        // The taskbar header retains a visible sliver at list top. Its 2%
-        // theme guard must not replace the resting lens's material input.
-        // Only an expanded drawer or an actual bar transition needs the
-        // panel-composed optical scene; ordinary scroll keeps the tinted row.
         usePanelBackdrop = recentVisible ||
             (host as? com.stay.liquidglass.hook.GlassHostLayout)?.barVisibilityAnimating == true
         return true
@@ -90,10 +83,6 @@ internal class WeChatNavigationState : AppNavigationState {
         barHeightPx: Int,
         surfaceColor: () -> Int,
     ) {
-        // WeChat draws its tab labels through drawNativeNavigation(), bypassing
-        // the regular adapter draw(frame) callback. Refresh the language here
-        // on the shared host's live pre-draw path so the switch takes effect
-        // without restarting WeChat.
         val glass = host as? com.stay.liquidglass.hook.GlassHostLayout
         val config = glass?.config
         glass?.let { sceneResume.update(it, enabled, source?.parent as? View) }
@@ -105,8 +94,6 @@ internal class WeChatNavigationState : AppNavigationState {
         while (context is android.content.ContextWrapper && context !is android.app.Activity) {
             context = context.baseContext
         }
-        // Hold theme classification before the 25% threshold starts the exit.
-        // Native taskbar colours change as soon as the pull-down begins.
         val visibleFraction = recentDrawerDetector.visibleHeightFraction(context as? android.app.Activity)
         recentBackdropHeld = visibleFraction >= 0.02f
         val open = visibleFraction >= 0.25f
@@ -127,10 +114,11 @@ internal class WeChatNavigationState : AppNavigationState {
 
     override fun syncVisibilityCompanion(host: View, selectedIndex: Int): Boolean {
         if (host is com.stay.liquidglass.hook.GlassHostLayout) foldController.syncHost(host)
-        return false // Keep the shared optical surfaces in sync as well.
+        return false
     }
 
     override fun onHostFocusLost() {
+        HomeQuickPanel.dismissImmediate()
         foldController.restoreAllWeChatFoldBarTranslations()
         foldController.weChatFoldBarTarget = null
         foldController.weChatFoldBarTouchProxy?.hideWithHost()
@@ -153,8 +141,6 @@ internal class WeChatNavigationState : AppNavigationState {
     override fun transientPageAllowsNavigation(activity: android.app.Activity?): Boolean =
         !recentDrawerDetector.isVisible(activity) && !miniProgramDetector.isVisible(activity)
 
-    // Freeze theme classification only. Retaining a RenderNode does not freeze
-    // its children, and keeping its old origin clips the incoming bar's bottom.
     override fun deferThemeDetection(now: Long): Boolean = recentBackdropHeld
     override fun forceDarkMode(selectedIndex: Int): Boolean? =
         if (recentBackdropHeld) recordedIndicatorDark else null
@@ -163,19 +149,36 @@ internal class WeChatNavigationState : AppNavigationState {
         recentGeometryMoving || android.os.SystemClock.uptimeMillis() < refreshBackdropUntil
 
 
-    // Record both optical scenes from the same live backdrop throughout entry
-    // and exit, including final resting coordinates on otherwise static lists.
+    private var combinedRecordWidth = -1
+    private var combinedRecordHeight = -1
+    private var combinedRecordDark = false
+    private var combinedRecordSignature = Long.MIN_VALUE
+    private var combinedRecordBackdrop = 0
+    private var combinedRecordNavigation = 0
+
     override fun reuseCombinedIndicatorScene(surfaceActive: Boolean): Boolean = true
     override fun combinedIndicatorSceneNeedsRecord(
         backdrop: android.graphics.Bitmap?, navigation: android.graphics.Bitmap?, signature: Long,
         width: Int, height: Int, dark: Boolean, hasDisplayList: Boolean,
-    ): Boolean = true
+    ): Boolean {
+        if (!hasDisplayList) return true
+        return width != combinedRecordWidth || height != combinedRecordHeight || dark != combinedRecordDark ||
+            signature != combinedRecordSignature ||
+            (backdrop?.let(System::identityHashCode) ?: 0) != combinedRecordBackdrop ||
+            (navigation?.let(System::identityHashCode) ?: 0) != combinedRecordNavigation
+    }
 
     override fun onCombinedIndicatorSceneRecorded(
         backdrop: android.graphics.Bitmap?, navigation: android.graphics.Bitmap?, signature: Long,
         width: Int, height: Int, dark: Boolean,
     ) {
         if (!recentBackdropHeld) recordedIndicatorDark = dark
+        combinedRecordWidth = width
+        combinedRecordHeight = height
+        combinedRecordDark = dark
+        combinedRecordSignature = signature
+        combinedRecordBackdrop = backdrop?.let(System::identityHashCode) ?: 0
+        combinedRecordNavigation = navigation?.let(System::identityHashCode) ?: 0
     }
     override fun suppressHostNativeChrome(source: ViewGroup?, root: View, selected: Int) {
         frostController.suppress(source, root, selected)
@@ -195,10 +198,6 @@ internal class WeChatNavigationState : AppNavigationState {
         return true
     }
 
-    // The shared host routes adapters that own their artwork through draw(),
-    // so this renderer must also be connected to that path. The native source
-    // row remains attached for selection and badge state but is hidden beneath
-    // the LiquidTab surface.
     override fun draw(canvas: Canvas, frame: com.stay.liquidglass.hook.adapters.AdapterNavigationFrame) {
         managerEnglishLabels = frame.managerEnglishLabels
         val source = currentNavigationSource ?: return

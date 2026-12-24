@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Rect
+import android.graphics.RectF
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.PathInterpolator
@@ -23,7 +24,6 @@ import java.lang.ref.WeakReference
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** One material under the original launcher actions. Native icons, badges and hit targets remain in place. */
 internal class WeChatTopActions(container: FrameLayout, toolbar: ViewGroup, pager: View) {
     private val container = WeakReference(container)
     private val toolbar = WeakReference(toolbar)
@@ -36,6 +36,8 @@ internal class WeChatTopActions(container: FrameLayout, toolbar: ViewGroup, page
     private var layer = WeakReference<ActionLayer>(null)
     private var titleLayer = WeakReference<WeChatConversationGlassPanel>(null)
     private val titleBounds = Rect()
+    private val titleRect = RectF()
+    private val titleToGlobal = Matrix()
     private var nextDiscovery = 0L
     private var returningFromProfile = false
 
@@ -128,11 +130,21 @@ internal class WeChatTopActions(container: FrameLayout, toolbar: ViewGroup, page
             titleLayer.get()?.visibility = View.INVISIBLE
             return
         }
-        titleBounds.set(0, 0, title.width, title.height)
-        runCatching { header.offsetDescendantRectToMyCoords(title, titleBounds) }.onFailure {
+        headerToGlobal.reset()
+        header.transformMatrixToGlobal(headerToGlobal)
+        if (!headerToGlobal.invert(globalToHeader)) {
             titleLayer.get()?.visibility = View.INVISIBLE
             return
         }
+        titleToGlobal.reset()
+        title.transformMatrixToGlobal(titleToGlobal)
+        titleRect.set(0f, 0f, title.width.toFloat(), title.height.toFloat())
+        titleToGlobal.mapRect(titleRect)
+        globalToHeader.mapRect(titleRect)
+        titleBounds.set(
+            titleRect.left.roundToInt(), titleRect.top.roundToInt(),
+            titleRect.right.roundToInt(), titleRect.bottom.roundToInt(),
+        )
         if (titleBounds.width() <= 0 || titleBounds.height() <= 0) {
             titleLayer.get()?.visibility = View.INVISIBLE
             return
@@ -206,8 +218,6 @@ internal class WeChatTopActions(container: FrameLayout, toolbar: ViewGroup, page
     }
 
     private fun findActions(toolbar: ViewGroup): Binding? {
-        // HomeUI installs a custom RelativeLayout containing the centered
-        // android title and a right-aligned horizontal row of native actions.
         val title = toolbar.findViewById<View>(android.R.id.text1) ?: return null
         return (0 until toolbar.childCount).asSequence().mapNotNull { index ->
             val custom = toolbar.getChildAt(index) as? RelativeLayout ?: return@mapNotNull null
@@ -329,8 +339,6 @@ internal class WeChatTopActions(container: FrameLayout, toolbar: ViewGroup, page
                 super.dispatchDraw(canvas)
                 return
             }
-            // A partially transparent View can be composited in a layer the
-            // size of the lens. Include the normal shadow mask's full extent.
             val inset = GlassHostLayout.PANEL_SHADOW_BLUR_DP * 3.5f * resources.displayMetrics.density
             val left = panel.x + panel.pivotX * (1f - panel.scaleX)
             val top = panel.y + panel.pivotY * (1f - panel.scaleY)
@@ -456,8 +464,6 @@ internal class WeChatTopActions(container: FrameLayout, toolbar: ViewGroup, page
             if (next == previous && count == actionCount) return
             target = next
             if (previous != null && count == actionCount) {
-                // Native position changes during the pull. Move the running
-                // morph with the icons instead of restarting it at every frame.
                 val motion = animator
                 if (motion?.isRunning == true) {
                     origin = origin?.let { from ->

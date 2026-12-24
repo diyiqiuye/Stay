@@ -1,5 +1,3 @@
-// SPDX-License-Identifier: Apache-2.0
-// Fixed-viewport adaptation of Glasmio 0.1.6 BottomNavigationContact.
 @file:Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER")
 
 package com.stay.liquidglass.hook.glasmio
@@ -28,12 +26,6 @@ import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
 import io.github.neoruaa.glasmio.glass.render.rememberGlassMaterialContext
 import io.github.neoruaa.glasmio.glass.render.sampleBackdropLuminance
 
-/**
- * Our injected navigation only samples the material plane. Its selection
- * lens owns a separate artwork plane, so there is no transformed neighbor
- * source to measure. Never resize the material layer to each union's AABB:
- * apply that offset to Glasmio's contour and optical field together instead.
- */
 @Composable
 internal fun FoldingNavigationContact(
     backdrop: Backdrop,
@@ -66,10 +58,6 @@ internal fun FoldingNavigationContact(
     Box(Modifier.fillMaxSize().onSizeChanged { hostSize.value = it }
         .onGloballyPositioned(contact::updateCoordinates).then(probeModifier)) {
         if (ready) {
-            // The pressed platter grows by up to 8 dp per side plus a 4 dp
-            // horizontal displacement and spring overshoot. Use smaller steps
-            // vertically to keep the material's short-edge profile close to the
-            // real contour. The live union, including any action, sets the limit.
             val outset = remember(contact, density, reserveHairline) {
                 val dx = with(density) { 16.dp.roundToPx() }
                 val dy = with(density) { 2.dp.roundToPx() }
@@ -104,8 +92,6 @@ internal fun FoldingNavigationContact(
                     fusePressOverlayIntoCompletion = true,
                 )
             }
-            // Only the material owns the overscan. Give its backdrop a real
-            // child coordinate space so the lens samples the same screen pixels.
             Layout(modifier = Modifier.matchParentSize(), content = {
                 Box(Modifier.layerBackdrop(material, reuseContent = true).then(background))
             }) { children, constraints ->

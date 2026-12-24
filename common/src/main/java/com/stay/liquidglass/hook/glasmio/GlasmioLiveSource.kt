@@ -5,11 +5,6 @@ import android.view.ViewTreeObserver
 import com.stay.liquidglass.hook.adapters.xhs.XhsSceneDamage
 import java.util.WeakHashMap
 
-/**
- * A RenderNode is a mutable display list, not a content revision. Observe the
- * producer once, before any of its consumers can clear descendant damage.
- * Independent from the adapter's geometry, scene recording and selection.
- */
 internal class GlasmioLiveSource(private val root: ViewGroup) : ViewTreeObserver.OnPreDrawListener {
     private val clients = LinkedHashSet<GlasmioControls>()
     private val lists = WeakHashMap<ViewGroup, Anchor>()
@@ -17,7 +12,6 @@ internal class GlasmioLiveSource(private val root: ViewGroup) : ViewTreeObserver
     private val viewport = Anchor()
     private var revision = 0L
 
-    // RecyclerView moves children without necessarily changing its scrollY.
     private class Anchor {
         var key = Long.MIN_VALUE
         fun changed(group: ViewGroup): Boolean {

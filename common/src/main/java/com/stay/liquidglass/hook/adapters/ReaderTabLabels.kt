@@ -5,7 +5,6 @@ import android.os.Bundle
 import com.stay.liquidglass.config.ConfigContract
 import java.util.concurrent.ForkJoinPool
 
-/** Publish in native index order, including entries hidden by the module. */
 internal class ReaderTabLabels {
     private var last = emptyList<String>()
     fun update(context: Context, titles: List<String>) {

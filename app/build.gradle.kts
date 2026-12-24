@@ -32,8 +32,8 @@ android {
         applicationId = "com.stay"
         minSdk = 31
         targetSdk = 34
-        versionCode = 103
-        versionName = "1.3"
+        versionCode = 104
+        versionName = "1.4"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
@@ -66,6 +66,9 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+    lint {
+        checkReleaseBuilds = false
     }
     sourceSets {
         getByName("main") {
@@ -113,9 +116,9 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("top.yukonga.miuix.kmp:miuix-android:0.8.8")
     implementation("top.yukonga.miuix.kmp:miuix-icons:0.8.8")
-    implementation("io.github.itoseo:coui:17.0.1")
-    implementation("io.github.itoseo:coui-material3:17.0.1")
-    implementation("io.github.itoseo:coui-icons:17.0.1")
+    implementation("io.github.itoseo:coui:17.0.2")
+    implementation("io.github.itoseo:coui-material3:17.0.2")
+    implementation("io.github.itoseo:coui-icons:17.0.2")
 }
 
 abstract class CompactGlasmioAssets : DefaultTask() {

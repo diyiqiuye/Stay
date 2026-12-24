@@ -1,6 +1,7 @@
 package com.stay.hook
 
 import com.stay.core.Log2
+import com.stay.core.Refl
 import com.stay.core.Prefs
 import com.stay.core.RecallStore
 import com.stay.dex.Symbols
@@ -132,6 +133,15 @@ object ShanhaiHook {
                         pendingSelfRecalls[scene] = msg
                     }
                 }
+
+                override fun afterHookedMethod(param: HookParam) {
+                    guard("撤回场景构造器还原") {
+                        if (!Prefs.enabled() || !Prefs.recallOutgoing()) return@guard
+                        val scene = param.thisObject ?: return@guard
+                        val msg = pendingSelfRecalls[scene] ?: return@guard
+                        if (msg.isSelfSender) restoreKeptSelfMessage(msg)
+                    }
+                }
             })
         }.onFailure { Log2.w("hook 撤回场景构造器失败：${it.message}") }
 
@@ -181,6 +191,60 @@ object ShanhaiHook {
             Log2.i("已保留自己撤回的消息：$msg")
         }
         ChatNotice.refresh(msg.talker, msg.serverId)
+    }
+
+
+    private fun restoreKeptSelfMessage(msg: MessageInfo) {
+        val instance = msg.instance
+        val flag = Refl.intField(instance, "F")
+        if ((flag and 4) != 0 && setIntField(instance, "F", flag and 4.inv())) {
+            Log2.d { "已清除自己撤回标记：msgId=${msg.localId}" }
+        }
+        runCatching {
+            val serviceGet = Symbols.serviceGet ?: return@runCatching
+            val serviceClass = Symbols.msgStorageServiceClass ?: return@runCatching
+            val storageGetter = Symbols.msgStorageGetter ?: return@runCatching
+            serviceGet.isAccessible = true
+            storageGetter.isAccessible = true
+            val service = serviceGet.invoke(null, serviceClass) ?: return@runCatching
+            val storage = storageGetter.invoke(service) ?: return@runCatching
+            val sync = findMessageSyncMethod(storage.javaClass, instance) ?: return@runCatching
+            sync.isAccessible = true
+            sync.invoke(storage, msg.localId, instance, true)
+        }.onFailure { Log2.d { "同步自己撤回原消息失败：${it.message}" } }
+    }
+
+    private fun findMessageSyncMethod(storageClass: Class<*>, message: Any): java.lang.reflect.Method? {
+        var c: Class<*>? = storageClass
+        while (c != null && c != Any::class.java) {
+            for (m in c.declaredMethods) {
+                val t = m.parameterTypes
+                if (t.size != 3) continue
+                if (t[0] != java.lang.Long.TYPE) continue
+                if (!t[1].isInstance(message)) continue
+                if (t[2] != java.lang.Boolean.TYPE && t[2] != java.lang.Boolean::class.java) continue
+                if (m.returnType != Void.TYPE) continue
+                return m
+            }
+            c = c.superclass
+        }
+        return null
+    }
+
+    private fun setIntField(obj: Any, name: String, value: Int): Boolean {
+        var c: Class<*>? = obj.javaClass
+        while (c != null && c != Any::class.java) {
+            val f = runCatching { c!!.getDeclaredField(name) }.getOrNull()
+            if (f != null) {
+                return runCatching {
+                    f.isAccessible = true
+                    f.setInt(obj, value)
+                    true
+                }.getOrDefault(false)
+            }
+            c = c.superclass
+        }
+        return false
     }
 
     private fun interfaceFieldOf(obj: Any, predicate: (Class<*>) -> Boolean): Field? {

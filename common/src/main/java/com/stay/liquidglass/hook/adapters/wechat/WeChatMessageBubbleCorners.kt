@@ -27,13 +27,10 @@ import kotlin.math.sqrt
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 
-/** Keep WeChat's themed nine-patch, including the original tail and pressed state. */
 internal object WeChatMessageBubbleCorners : View.OnAttachStateChangeListener {
     private const val MESSAGE_LIST = "com.tencent.mm.ui.chatting.view.MMChattingListView"
     private const val RADIUS_DP = 16f
     private const val MAX_TAIL_INSET_DP = 12f
-    // The voice and attachment assets have a 5 dp tail, including file patches
-    // with symmetric padding and the outgoing voice sending artwork.
     private const val MESSAGE_TAIL_DP = 5f
     private val voiceBubbles = WeakHashMap<View, List<WeakReference<View>>>()
 
@@ -87,8 +84,6 @@ internal object WeChatMessageBubbleCorners : View.OnAttachStateChangeListener {
     }
 
     fun installVoice(loader: ClassLoader) {
-        // Despite the name, the native playback view draws its waveform as a
-        // TextView compound drawable. The holder changes its background separately.
         observeConstructions(loader, "com.tencent.mm.ui.base.AnimImageView", TextView::class.java, voiceLifecycle)
     }
 
@@ -152,7 +147,6 @@ internal object WeChatMessageBubbleCorners : View.OnAttachStateChangeListener {
             ViewGroup::class.java, Boolean::class.javaPrimitiveType)
         WeChatUiHooks.hookMethod(inflate, object : XC_MethodHook() {
             override fun afterHookedMethod(param: MethodHookParam) {
-                // Native message containers inflate a detached horizontal row.
                 if (param.args[1] != null) return
                 val row = param.result as? LinearLayout ?: return
                 if (row.orientation != LinearLayout.HORIZONTAL || row.childCount !in 2..5) return
@@ -196,8 +190,6 @@ internal object WeChatMessageBubbleCorners : View.OnAttachStateChangeListener {
     }
 
     private fun findPaymentBubble(row: LinearLayout, label: Class<out TextView>): ViewGroup? {
-        // Transfers have a native two-label footer. Red packets layer the
-        // envelope artwork under a separate column with the same title/status pair.
         fun matches(body: ViewGroup, hasTransferFooter: Boolean): Boolean {
             if (body.childCount != 2) return false
             val heading = body.getChildAt(0) as? LinearLayout ?: return false
@@ -238,8 +230,6 @@ internal object WeChatMessageBubbleCorners : View.OnAttachStateChangeListener {
     private val fileLifecycle = object : View.OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) {
             if (!inMessageList(v)) return
-            // File selectors have equal content padding on both sides. Find
-            // the physical side from the aligned message row instead.
             val side = generateSequence(v.parent as? View) { it.parent as? View }.take(8)
                 .filterIsInstance<LinearLayout>().filter { it.orientation == LinearLayout.HORIZONTAL }
                 .map { it.gravity and Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK }
@@ -253,8 +243,6 @@ internal object WeChatMessageBubbleCorners : View.OnAttachStateChangeListener {
     private val recordLifecycle = object : View.OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) {
             if (!inMessageList(v) || activePatch(v.background) == null) return
-            // The sent and received layouts put the native 5 dp padding on
-            // the tail side of the record host, outside its summary content.
             val side = when {
                 v.paddingLeft > v.paddingRight -> Gravity.LEFT
                 v.paddingRight > v.paddingLeft -> Gravity.RIGHT
@@ -286,13 +274,9 @@ internal object WeChatMessageBubbleCorners : View.OnAttachStateChangeListener {
             val h = view.height.toFloat()
             outline.setRect(0, 0, view.width, view.height)
             if (HookConfigReader.cachedSnapshot("com.tencent.mm")?.enabled != true) return
-            // The packet binder may replace the local selector with custom
-            // artwork. Its container retains the same outer clip.
             val patch = activePatch(view.background)
             if (kind != Kind.PAYMENT && patch?.getPadding(padding) != true) return
             val density = view.resources.displayMetrics.density
-            // The alternate playback selectors have no tail. Their assets
-            // reserve a transparent margin below the inset bubble body.
             if (kind == Kind.VOICE && padding.bottom - padding.top >= 3f * density) {
                 patch?.getOutline(outline)
                 if (outline.getRect(nativeBounds) && !nativeBounds.isEmpty) {
@@ -319,13 +303,20 @@ internal object WeChatMessageBubbleCorners : View.OnAttachStateChangeListener {
             val right = if (left == 0f) w - tail else w
             shape.rewind()
             shape.addRoundRect(left, 0f, right, h, radius, radius, Path.Direction.CW)
-            // Keep the tail's native vertical span even as the body radius grows.
-            // At the start of that span, overlap the corner arc by one pixel.
-            val tailInset = minOf(radius, MAX_TAIL_INSET_DP * density)
-            val rise = radius - tailInset
-            val overlap = radius - sqrt(radius * radius - rise * rise) + 1f
-            if (left > 0f) shape.addRect(0f, tailInset, left + overlap, h - tailInset, Path.Direction.CW)
-            else shape.addRect(right - overlap, tailInset, w, h - tailInset, Path.Direction.CW)
+            val sampled = patch?.let { WeChatBubbleTailSampler.verticalSpan(view, it, tail.toInt(), leftTail) }
+            val fallbackInset = minOf(radius, MAX_TAIL_INSET_DP * density)
+            val tailTop = (sampled?.first?.toFloat() ?: fallbackInset).coerceIn(0f, h)
+            val tailBottom = (sampled?.last?.toFloat() ?: (h - fallbackInset)).coerceIn(tailTop, h)
+            fun cornerInset(y: Float): Float {
+                val inset = minOf(radius, y.coerceAtLeast(0f))
+                val rise = radius - inset
+                return radius - sqrt((radius * radius - rise * rise).coerceAtLeast(0f)) + 1f
+            }
+            val overlap = maxOf(cornerInset(tailTop), cornerInset(h - tailBottom))
+            val top = (tailTop - 1f).coerceAtLeast(0f)
+            val bottom = (tailBottom + 1f).coerceAtMost(h)
+            if (left > 0f) shape.addRect(0f, top, left + overlap, bottom, Path.Direction.CW)
+            else shape.addRect(right - overlap, top, w, bottom, Path.Direction.CW)
             outline.setPath(shape)
         }
     }

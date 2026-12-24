@@ -17,7 +17,6 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
-/** Two glass surfaces backed by the native Moments feed and native action views. */
 internal class WeChatMomentsActions private constructor(
     private val header: FrameLayout,
     private val toolbar: ViewGroup,
@@ -95,8 +94,6 @@ internal class WeChatMomentsActions private constructor(
         backOffset.move(returnBounds.left + side / 2f - (layoutX(back, header) + back.width / 2f))
         cameraOffset.move(cameraBounds.exactCenterX() - (layoutX(camera, header) + camera.width / 2f))
         titleOffset.move((returnBounds.left + titleInset - layoutX(title, header)).toFloat())
-        // The native title retains its alpha and text. Reveal only the portion
-        // already inside the changing return surface during a fast snap.
         val available = (width - titleInset - endInset).coerceIn(0, title.width)
         reveal.set(0, 0, available, title.height)
         originalTitleClip?.let { if (!reveal.intersect(it)) reveal.setEmpty() }
@@ -106,8 +103,6 @@ internal class WeChatMomentsActions private constructor(
         alignLayer(hitZone)
         hitZone.visibility = View.VISIBLE
 
-        // Native pull-to-refresh uses this same list boundary. Title progress
-        // still controls shape and tint, which can stay at zero after scrolling starts.
         val show = feed.canScrollVertically(-1)
         if (showBackground != show) {
             showBackground = show

@@ -1,6 +1,5 @@
 package com.stay.liquidglass.config
 
-/** Module UI choice and the source of truth for supported target navigation labels. */
 enum class ManagerLanguage(val value: String, val menuLabel: String) {
     CHINESE("zh", "中文 / Chinese"),
     ENGLISH("en", "English / 英文"),

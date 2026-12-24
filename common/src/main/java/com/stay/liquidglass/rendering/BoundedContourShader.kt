@@ -1,6 +1,5 @@
 package com.stay.liquidglass.rendering
 
-/** XHS opt-in shader specialization. Geometry, projection arithmetic and tie order stay intact. */
 internal object BoundedContourShader {
     private val sources = android.util.LruCache<String, String>(4)
 
@@ -12,7 +11,6 @@ internal object BoundedContourShader {
         val end = source.indexOf("float radiusAt(", start.coerceAtLeast(0))
         if (start < 0 || end <= start) return null
         val original = source.substring(start, end)
-        // Keep a full-search fallback compiled from the ORIGINAL source, not another approximation.
         val fallback = original.replace("continuousContour(float2 p)", "fullContourSearch(float2 p)")
         val specialized = source.substring(0, start) + fallback + function + source.substring(end)
         sources.put(source, specialized)
@@ -30,7 +28,6 @@ internal object BoundedContourShader {
                         return fullContourSearch(p);
                     float seedBest = 1.0e20;
             """)
-            // Fixed indices let the compiler address uniforms directly; do not sort candidate edges.
             repeat(8) { group ->
                 append("{ float2 seedDelta = p - shapePoints[${group * 8}]; seedBest = min(seedBest, dot(seedDelta, seedDelta)); }\n")
             }
@@ -66,7 +63,6 @@ internal object BoundedContourShader {
                 """)
             }
             append("""
-                    // Defensive original-search fallback; finite validated contours must find a candidate.
                     if (best == 1.0e20) return fullContourSearch(p);
                     float2 outward = shapeOrientation * normalize(float2(winningEdge.y, -winningEdge.x));
                     float distance = sqrt(best);

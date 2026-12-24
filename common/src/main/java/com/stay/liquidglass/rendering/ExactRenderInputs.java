@@ -2,10 +2,6 @@ package com.stay.liquidglass.rendering;
 
 import java.util.Arrays;
 
-/** Per-owner, single-entry input key. No pixel cache, rounding, hashing or per-frame allocation.
- * Stage every slot before matches(), then commit only after native work succeeds.
- * The identity is the actual source/shader, not an app name or a geometry hash.
- */
 public final class ExactRenderInputs {
     private final int[] staged;
     private final int[] applied;

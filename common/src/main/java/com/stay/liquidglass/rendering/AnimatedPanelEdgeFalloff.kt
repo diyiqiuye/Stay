@@ -5,7 +5,6 @@ import android.graphics.RectF
 import android.graphics.RuntimeShader
 import kotlin.math.min
 
-/** Distance to the real symmetric panel contour, limited to the feather's reach. */
 internal class AnimatedPanelEdgeFalloff(private val groupedSearch: Boolean = true) {
     private val bounds = RectF()
     private val segments = FloatArray(MAX_SEGMENTS * 4)
@@ -27,7 +26,6 @@ internal class AnimatedPanelEdgeFalloff(private val groupedSearch: Boolean = tru
         if (bounds.isEmpty) return false
         if (!circle) {
             val fineCount = sampleQuadrant(path, .12f)
-            // Only more detailed curves need the second, still subpixel, approximation.
             val count = if (fineCount < 0) sampleQuadrant(path, .25f) else fineCount
             if (count <= 0) return false
             shader.setFloatUniform("edgeContour", segments)
@@ -45,8 +43,6 @@ internal class AnimatedPanelEdgeFalloff(private val groupedSearch: Boolean = tru
     }
 
     private fun sampleQuadrant(path: Path, tolerance: Float): Int {
-        // Work in the top-left quadrant. The supplied panel shape is
-        // symmetric, and the original Path remains the actual paint clip.
         val samples = path.approximate(tolerance)
         val cx = bounds.centerX()
         val cy = bounds.centerY()
@@ -91,7 +87,6 @@ internal class AnimatedPanelEdgeFalloff(private val groupedSearch: Boolean = tru
                 right = maxOf(right, x, endX); bottom = maxOf(bottom, y, endY)
             }
             val i = first / SEGMENTS_PER_GROUP * 4
-            // Round outwards so the broad-phase test cannot cut off a segment.
             groupBounds[i] = Math.nextDown(left); groupBounds[i + 1] = Math.nextDown(top)
             groupBounds[i + 2] = Math.nextUp(right); groupBounds[i + 3] = Math.nextUp(bottom)
         }
@@ -102,7 +97,6 @@ internal class AnimatedPanelEdgeFalloff(private val groupedSearch: Boolean = tru
         private const val SEGMENTS_PER_GROUP = 8
         fun source(bloom: String, groupedSearch: Boolean = true): String {
             val scan = if (!groupedSearch) segmentScan(0, MAX_SEGMENTS) else buildString {
-                // Each loop has literal endpoints so AGSL can unroll uniform array reads.
                 for (group in 0 until MAX_SEGMENTS / SEGMENTS_PER_GROUP) {
                     val first = group * SEGMENTS_PER_GROUP
                     appendLine("""
@@ -139,14 +133,10 @@ internal class AnimatedPanelEdgeFalloff(private val groupedSearch: Boolean = tru
             """.trimIndent())
             .replace("1.0 - float(edgeDistanceMask.eval(fragCoord).a)", "animatedEdgeDistance(fragCoord)")
             if (!groupedSearch) return source
-            // Groups are visited in the old order. Only a strict lower-bound
-            // miss skips work; projection, distance and all light math are unchanged.
             return source.replace("float normalizedDistance = animatedEdgeDistance(fragCoord);", "")
                 .replace("half4 main(float2 fragCoord) {", """
                     half4 main(float2 fragCoord) {
                         float normalizedDistance = animatedEdgeDistance(fragCoord);
-                        // At or beyond the feather reach the original
-                        // smoothstep is exactly zero, regardless of light angle.
                         if (normalizedDistance >= 1.0) return half4(0.0);
                 """.trimIndent())
         }

@@ -19,7 +19,6 @@ import java.util.WeakHashMap
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.CardDefaults
 
-/** Round native preference sections in Discover and Profile. */
 internal object WeChatPreferenceCards {
     private val lists = WeakHashMap<ListView, Cards>()
     private var accountRole: Class<*>? = null
@@ -133,8 +132,6 @@ internal object WeChatPreferenceCards {
         })
         val listDraw = ListView::class.java.getMethod("draw", Canvas::class.java)
         WeChatUiHooks.hookMethod(listDraw, clipping { cards, list ->
-            // MoreTabUI installs its account gradient as the list background.
-            // It draws before dispatchDraw, behind the top half of the card.
             cards.accountMask.takeIf { cards.prepareAccountBackground(list, roles) }
         })
     }
@@ -241,8 +238,6 @@ internal object WeChatPreferenceCards {
             list.getLocationInWindow(location)
             val rowStart = location[1] + list.listPaddingTop
             val gap = (8f * dp).roundToInt()
-            // Shrink the native row reservation so the whole section moves up.
-            // The clip above the card already preserves its interior padding.
             val top = (status + gap - rowStart).coerceAtLeast(0) + cardPadding
             if (identity.paddingTop != appliedProfileTop) nativeProfileTop = identity.paddingTop
             val target = minOf(nativeProfileTop, top)
@@ -312,8 +307,6 @@ internal object WeChatPreferenceCards {
                     continue
                 }
                 if (profile && roles.isAccount(adapter.getItem(first + index))) {
-                    // The account preference contains the avatar, identity,
-                    // QR action and status controls plus a native top spacer.
                     val top = row.top + profileTopInset(row)
                     if (updateAccountContour(list.width, top, row.bottom, radius)) {
                         mask.addPath(accountContour)
@@ -323,7 +316,6 @@ internal object WeChatPreferenceCards {
                     continue
                 }
                 if (!roles.isSectionItem(adapter, first + index, profile)) {
-                    // Gap and footer rows belong to the surrounding page.
                     mask.addRect(0f, row.top.toFloat(), list.width.toFloat(), row.bottom.toFloat(), Path.Direction.CW)
                     index++
                     continue
@@ -395,8 +387,6 @@ internal object WeChatPreferenceCards {
         }
 
         private fun findIdentity(row: View): LinearLayout? {
-            // The installed layouts use a single full-width interactive child
-            // for the avatar and account text. The other branches are decorations.
             val account = row as? ViewGroup ?: return null
             var info: LinearLayout? = null
             for (index in 0 until account.childCount) {

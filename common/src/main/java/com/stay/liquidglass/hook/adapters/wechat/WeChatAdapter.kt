@@ -10,7 +10,6 @@ import com.stay.liquidglass.hook.HookCoordinator
 import com.stay.liquidglass.hook.adapters.TargetAdapter
 import com.stay.liquidglass.targets.TargetSpec
 
-/** The navigation scanner and the page hooks share the live WeChat UI process. */
 internal object WeChatAdapter : TargetAdapter {
     override val key = "wechat"
     override val glasmioTabLabels get() = targetSpec.entryLabels
@@ -18,8 +17,6 @@ internal object WeChatAdapter : TargetAdapter {
     override val allowRenderNodeRefresh = true
     override val skipBackdropStableDelay = true
     override val ownsHostNativeChrome = true
-    // A non-null zero keeps parent/window inset compensation active without
-    // adding any app-specific gap to the shared four-tab geometry.
     override val hostLiftDp = 0f
     override val hasPerFrameScene = true
     override val navigationImmersionOverride = true
@@ -31,13 +28,10 @@ internal object WeChatAdapter : TargetAdapter {
     override val nativeNavigationDrawsInSourceSpace = true
     override val glasmioHostArtwork = true
     override val foregroundNavigationOverSelection = true
-    // Inset tap geometry is not compatible with this artwork pipeline yet.
     override val foregroundUsesRenderedSelectionOutline = true
     override val foregroundMaskInsetDp = 0f
     override val usesNavigationOpticalMix = true
     override val persistentNavigationOpticalMix = true
-    // The host already draws an ambient glass shadow; avoid stacking the
-    // platform elevation shadow beneath it.
     override val suppressPlatformElevation = true
     override val themeProbeIntervalMs = 80L
     override val usesContentDarkMode = true
@@ -99,7 +93,6 @@ internal object WeChatAdapter : TargetAdapter {
     }
 
     private fun installPages(loader: ClassLoader, spec: TargetSpec) {
-        // Auxiliary native repairs must never prevent the navigation host from loading.
         var failed = 0
         var changed = 0
         listOf<Pair<String, () -> Unit>>(
@@ -108,6 +101,7 @@ internal object WeChatAdapter : TargetAdapter {
             "chat attachment card" to { WeChatChatAttachmentCard.install(loader) },
             "chat header touch feedback" to { WeChatChatConversationHeader.installTouchObserver() },
             "chat message menu glass" to { WeChatMessageMenuGlass.install() },
+            "folder header glass insets" to { WeChatFolderHeaderGlass.install(loader) },
             "chat text bubble corners" to { WeChatMessageBubbleCorners.install(loader) },
             "chat voice bubble corners" to { WeChatMessageBubbleCorners.installVoice(loader) },
             "chat file bubble corners" to { WeChatMessageBubbleCorners.installFile(loader, preview = false) },
@@ -147,7 +141,6 @@ internal object WeChatAdapter : TargetAdapter {
         Triple("getTopBlurAreaHeight", "setTopBlurAreaHeight", 0),
     )
 
-    // Suppress only LauncherUI's native tab frost. ChatFooter remains untouched.
     private fun installWeChatNativeFrostSuppression(
         loader: ClassLoader,
         spec: TargetSpec,
@@ -157,12 +150,6 @@ internal object WeChatAdapter : TargetAdapter {
         }.getOrNull() ?: return
         val clearBottomArea: (Any?) -> Unit = clear@ { rawView ->
             val view = rawView ?: return@clear
-            // FrostedContentView is also used by WeChat's chatting/detail
-            // surfaces.  Suppressing every instance globally removes the
-            // native backdrop behind the gesture-navigation area and leaves a
-            // visibly different strip below the input panel.  The unwanted
-            // native tab frost only belongs to pages hosted by LauncherUI's
-            // main CustomViewPager, so leave secondary pages completely native.
             if (!isWeChatLauncherPageFrost(view)) return@clear
             var changed = false
             for ((getter, setter, value) in frostProperties) {
@@ -184,13 +171,6 @@ internal object WeChatAdapter : TargetAdapter {
                 }
             })
         }
-        // LauncherUI can restore its 171 px native blur strip after the module's
-        // normal pre-draw pass. Clear it both at the writer and immediately
-        // before FrostedContentView records its RenderNode.
-        // Preserve WeChat's native a(ZIF) geometry and color update exactly as
-        // decompiled; clear only its resulting native frost after it returns.
-        // Mutating translationY here corrupts WeChat's computed clip and can
-        // leave a stale RenderNode until a theme-triggered relayout.
         WeChatUiHooks.hookAllMethods(frostedClass, "dispatchDraw", object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
                 clearBottomArea(param.thisObject)
@@ -199,12 +179,6 @@ internal object WeChatAdapter : TargetAdapter {
         XposedBridge.log("[OfflineGlass][WeChatFrostHook] installed")
         android.util.Log.i("LiquidTabInject", "WECHAT-FROST-HOOKS-INSTALLED class=${frostedClass.name}")
 
-        // LauncherUIBottomTabView.onLayout forwards native-tab geometry to each
-        // direct page child. If Contacts is added after that callback, its
-        // FrostedContentView keeps the old bottomBlurAreaHeight until the next
-        // theme/configuration relayout. dispatchDraw then paints frostedColor
-        // into that stale bottom clip. Repair the page immediately after the
-        // native callback using the verified public setter.
         val tabViewClass = runCatching {
             WeChatUiHooks.findClass(
                 bottomTabClass,
@@ -215,12 +189,6 @@ internal object WeChatAdapter : TargetAdapter {
             WeChatUiHooks.hookAllMethods(tabViewClass, "onLayout", object : XC_MethodHook() {
                 override fun afterHookedMethod(param: MethodHookParam) {
                     val view = param.thisObject as? ViewGroup ?: return
-                    // LauncherUI replaces this view in-place after returning
-                    // from chat/background. ScannerSession has already marked
-                    // the old source installed, so a global-layout scan alone
-                    // cannot repair the binding. Dispatch the exact replacement
-                    // owner; GlassInstaller keeps the host and atomically rebinds
-                    // it once this layout is complete.
                     HookCoordinator.onNavigationView(view, spec)
 
                 }
@@ -231,10 +199,4 @@ internal object WeChatAdapter : TargetAdapter {
 
     private fun isWeChatLauncherPageFrost(instance: Any?): Boolean =
         WeChatLauncherPages.owns(instance)
-
-
-
-
 }
-
-

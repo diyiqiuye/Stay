@@ -62,9 +62,6 @@ object NavigationFinder {
             spec.textHints.forEach { hint -> if (text.contains(hint)) score += 7 }
             if (className.contains("BottomNavigation", true) || className.contains("NavigationBar", true)) score += 30
             if (spec.key == "qq") {
-                // QQ 9.3.30 keeps the opaque bottom chrome (kmr) beside the
-                // actual three-tab HorizontalScrollView. Prefer the latter;
-                // installing on the chrome leaves QQ's native bar untouched.
                 if (view is HorizontalScrollView) score += 90
                 if (idName == "kmr") score -= 90
             }

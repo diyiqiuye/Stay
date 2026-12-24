@@ -9,8 +9,6 @@ import com.stay.liquidglass.compat.XC_MethodHook
 import com.stay.liquidglass.compat.XposedBridge
 import java.lang.ref.WeakReference
 
-/** The package-ready loader can precede WeChat's application/patch loader. Wait for
- * a real activity, but hook before its onCreate inflates any chat or tab content. */
 internal object WeChatUiStartup {
     private const val PACKAGE = "com.tencent.mm"
     private const val LAUNCHER = "com.tencent.mm.ui.LauncherUI"
@@ -35,8 +33,6 @@ internal object WeChatUiStartup {
             XposedBridge.hookAllMethods(Instrumentation::class.java, "callActivityOnCreate", object : XC_MethodHook() {
                 override fun beforeHookedMethod(param: MethodHookParam) {
                     val activity = param.args.firstOrNull() as? Activity ?: return
-                    // Installing observers before inflation says nothing about which
-                    // controls were actually created or intercepted.
                     attempt("activity owner") { activate(activity) }
                 }
             })
@@ -49,7 +45,6 @@ internal object WeChatUiStartup {
                 }
             })
         }
-        // A verified configuration may arrive after onPostResume has already run.
         attempt("current activity") { foreground.get()?.let(::resume) }
         foreground.clear()
     }
@@ -77,8 +72,6 @@ internal object WeChatUiStartup {
             val tab = boundTab.get()
             if (tab != null && tab.isAttachedToWindow && tab.rootView === activity.window?.peekDecorView()) return true
         }
-        // Splash activities can already resolve the launcher in the base APK.
-        // Only a real UI host may start installation before the bottom bar exists.
         if (!launcher && !hasFragmentHost(activity)) return false
         val loader = WeChatUiLoader.resolve(activity.javaClass, activity.classLoader) ?: return false
         if (loader === previous) return true
@@ -100,7 +93,6 @@ internal object WeChatUiStartup {
             if (launcher) {
                 bindLauncher(activity, window)
             } else {
-                // These binders check the page type and reuse existing instances.
                 recoverOwner(activity.javaClass, activity.classLoader)
                 attempt("details") { WeChatFriendProfile.bindExisting(activity) }
                 attempt("moments") { WeChatMomentsTopGradient.bindExisting(activity) }
@@ -121,7 +113,6 @@ internal object WeChatUiStartup {
         attempt("live page owner") {
             WeChatUiHooks.withLiveOwner(type) {
                 val loader = WeChatUiLoader.resolve(type, context) ?: return@withLiveOwner
-                // Do not change the process-wide navigation loader.
                 installer?.invoke(loader)
             }
         }
@@ -132,8 +123,6 @@ internal object WeChatUiStartup {
         attempt("toolbar") { WeChatChatToolbarGradient.bindWindow(window) }
     }
 
-    // Called from the installed navigation host, including native onLayout installs
-    // which bypass findNavigation. Never install hooks inside a draw traversal.
     fun onNavigationBound(tab: ViewGroup, pager: ViewGroup) {
         val window = tab.rootView
         window.post {
@@ -148,8 +137,6 @@ internal object WeChatUiStartup {
     }
 
     private fun bindNavigation(activity: Activity, tab: ViewGroup, pager: ViewGroup) {
-        // Live controls remain authoritative even when no single loader can
-        // reproduce all three classes. Keep the last good registrations then.
         attempt("navigation types") { ensureNavigation(activity, tab, pager) }
         bindPager(activity, pager)
         attempt("embedded chat") { WeChatChatRecovery.embedded(activity, tab, pager) }
@@ -200,8 +187,6 @@ internal object WeChatUiStartup {
         attempt("tab fragments") { WeChatMainPageTopContent.bindExisting(activity) }
     }
 
-    // Lazy fragments can be created long after the two resume probes. On some
-    // runtimes the native getView call is inlined and does not reach the hook.
     fun onPagerSettled(pager: View) {
         val activity = WeChatChatInsets.activityOf(pager) ?: return
         if (activity.javaClass.name != LAUNCHER || pager !is ViewGroup || !pager.isAttachedToWindow ||

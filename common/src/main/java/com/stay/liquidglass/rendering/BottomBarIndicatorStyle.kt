@@ -2,9 +2,7 @@ package com.stay.liquidglass.rendering
 import com.stay.liquidglass.hook.setBottomBarSquircle
 import kotlin.math.roundToInt
 
-/** Shared, user-accepted bottom-tab lens style. No app identity or page logic. */
 internal object BottomBarIndicatorStyle {
-    /** Shared resting thumb fill; active refraction remains untinted. */
     fun restingFill(dark: Boolean, selectedAccent: Boolean, accent: Int, alpha: Float): Int {
         val color = if (selectedAccent) accent else if (dark) android.graphics.Color.WHITE else android.graphics.Color.BLACK
         return android.graphics.Color.argb((alpha * 255f).toInt(),
@@ -16,8 +14,6 @@ internal object BottomBarIndicatorStyle {
     fun idlePinkAlpha(dark: Boolean) = if (dark) .020f else .016f
     const val PRESS_SCALE = 1.48f
     const val PRESS_GROWTH_GAIN = 1.08f
-    // Reference five-tab bar: 497dpi app geometry on a 520dpi display.
-    // Screen-relative conversion prevents per-app density overrides changing height.
     fun compactBarHeightPx(heightDp: Float, fallbackDensity: Float, glasmio: Boolean = false): Int {
         val screenDensity = android.content.res.Resources.getSystem().configuration.densityDpi
             .takeIf { it > 0 }?.div(160f) ?: fallbackDensity
@@ -25,7 +21,6 @@ internal object BottomBarIndicatorStyle {
         else BottomBarHeightPolicy.heightPx(heightDp, screenDensity)
     }
     const val COMPACT_TAB_PRESS_SCALE_X = 1.32f
-    /** Wider slots need less horizontal growth; vertical optics stay unchanged. */
     fun pressedScaleX(tabCount: Int, fullScale: Float = PRESS_SCALE): Float =
         if (tabCount in 1..4) 1f + (fullScale - 1f) *
             ((COMPACT_TAB_PRESS_SCALE_X - 1f) / (PRESS_SCALE - 1f)) else fullScale
@@ -35,8 +30,6 @@ internal object BottomBarIndicatorStyle {
         else activeCurve
     const val HIDDEN_SPECULAR_GAIN = 0.25f
     const val RESTING_TINT_RETURN_MS = 240L
-    // The moving outline is un-clipped and already in final draw coordinates.
-    // Match the visible width of the shared, inside-clipped hairline in light mode.
     fun expandedRimStrokeDp(dark: Boolean): Float =
         if (dark) .45f else GlassEdgeHighlight.BLACK_HAIRLINE_STROKE_DP / 2f
     fun expandedRimAlpha(dark: Boolean, progress: Float): Int =

@@ -5,7 +5,6 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsAnimation
 
-/** Observe only the module-owned panel. Never consume or replace ChatFooter insets. */
 internal class WeChatComposerIme(private val panel: View) :
     WindowInsetsAnimation.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
     private val ime = WindowInsets.Type.ime()
@@ -69,16 +68,12 @@ internal class WeChatComposerIme(private val panel: View) :
             return true
         }
         if (ended && opening && visible) openingProgress = 1f
-        // Without animation callbacks start the normal spring immediately on
-        // show. Only dismissal waits for a stable footer.
         if (ended || settled == null || visible || visible == settled) {
             ended = false
             settled = visible
             lastInset = -1
             return false
         }
-        // Some parents consume animated insets. Check both the IME and the
-        // moving footer, since rootWindowInsets can report the final value early.
         panel.getLocationOnScreen(location)
         val now = SystemClock.uptimeMillis()
         if (lastInset != inset || lastY != location[1]) {

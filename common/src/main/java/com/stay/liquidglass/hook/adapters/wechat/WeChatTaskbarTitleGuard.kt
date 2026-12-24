@@ -7,24 +7,33 @@ import com.stay.liquidglass.compat.XC_MethodHook
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 
-/** The taskbar owns a second native action bar, not a screenshot of the main bar. */
 internal object WeChatTaskbarTitleGuard {
     private val bindings = WeakHashMap<ViewGroup, WeakReference<ViewGroup>>()
     private val copies = WeakHashMap<View, WeChatTaskbarTitleContract.PaintState>()
     private val observers = WeakHashMap<ViewGroup, Boolean>()
+    private val savedAlpha = WeakHashMap<View, Float>()
 
     private fun update(root: ViewGroup) {
         val wrapper = bindings[root]?.get() ?: return
         val state = copies[wrapper] ?: return
         val expanded = WeChatRecentDrawerDetector.isExpanded(root, root.rootView, .25f)
-        if (!state.update(WeChatChatToolbarGradient.nativeMainHeaderVisible(root.rootView), expanded)) return
-        // A suppressed wrapper can have a valid but EMPTY native RenderNode.
-        // Releasing the hook alone does not make Android record that node again.
+        val changed = state.update(WeChatChatToolbarGradient.nativeMainHeaderVisible(root.rootView), expanded)
+        applySuppression(wrapper, state.isSuppressed)
+        if (!changed) return
         var view: View? = wrapper
         while (view != null) {
             view.invalidate()
             if (view === root) break
             view = view.parent as? View
+        }
+    }
+
+    private fun applySuppression(wrapper: View, suppressed: Boolean) {
+        if (suppressed) {
+            if (!savedAlpha.containsKey(wrapper)) savedAlpha[wrapper] = wrapper.alpha
+            if (wrapper.alpha != 0f) wrapper.alpha = 0f
+        } else {
+            savedAlpha.remove(wrapper)?.let { alpha -> if (wrapper.alpha != alpha) wrapper.alpha = alpha }
         }
     }
 
@@ -67,6 +76,7 @@ internal object WeChatTaskbarTitleGuard {
                     while (ancestor != null && ancestor !== root) ancestor = ancestor.parent as? View
                     if (ancestor === root) { update(root); return }
                     copies.remove(bound)
+                    savedAlpha.remove(bound)?.let { alpha -> if (bound.alpha != alpha) bound.alpha = alpha }
                     bound.invalidate()
                 }
                 val plusId = root.resources.getIdentifier("plus_icon", "id", "com.tencent.mm")
@@ -86,8 +96,6 @@ internal object WeChatTaskbarTitleGuard {
                     if (view is android.widget.AbsListView || view.javaClass.name.contains("RecyclerView")) continue
                     if (view is ViewGroup && depth < 12) for (i in 0 until view.childCount) pending += view.getChildAt(i) to depth + 1
                 }
-                // Never hide the complete mini-program desktop on an ambiguous
-                // common ancestor: the validated copy is a header-sized strip.
                 val maximum = (root.rootWindowInsets?.systemWindowInsetTop ?: 0) + 112f * root.resources.displayMetrics.density
                 val bar = WeChatTaskbarTitleContract.select<View>(root, titles, plus, back,
                     object : WeChatTaskbarTitleContract.Tree<View> {
@@ -95,9 +103,6 @@ internal object WeChatTaskbarTitleGuard {
                         override fun width(node: View): Int = node.width
                         override fun height(node: View): Int = node.height
                     }, root.width * .7f, maximum) as? ViewGroup ?: return
-                // cxw inflates a wrapper with two siblings: TaskBarBottomView
-                // paints the surface, the anchor-containing group paints controls.
-                // Owning only the latter leaves the opaque native surface behind.
                 val wrapper = bar.parent as? ViewGroup ?: return
                 val surfaces = (0 until wrapper.childCount).map(wrapper::getChildAt).filter {
                     it.javaClass.name == "com.tencent.mm.plugin.taskbar.ui.TaskBarBottomView"
@@ -110,17 +115,5 @@ internal object WeChatTaskbarTitleGuard {
                 update(root)
             }
         })
-        val paintHook = object : XC_MethodHook() {
-            override fun beforeHookedMethod(param: MethodHookParam) {
-                val view = param.thisObject as? View ?: return
-                if (copies[view]?.isSuppressed != true) return
-                // Keep native animation clocks/input/state intact. Only this
-                // duplicate's paint is suppressed while the real bar is shown.
-                if (param.args.size == 3) return
-                param.result = null
-            }
-        }
-        WeChatUiHooks.hookAllMethods(View::class.java, "draw", paintHook)
-        WeChatUiHooks.hookAllMethods(ViewGroup::class.java, "dispatchDraw", paintHook)
     }
 }

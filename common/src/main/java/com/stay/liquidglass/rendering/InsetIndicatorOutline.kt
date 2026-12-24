@@ -6,7 +6,6 @@ import android.graphics.RectF
 import com.stay.liquidglass.hook.setBottomBarSquircle
 import kotlin.math.min
 
-/** Parallel offsets of the bottom panel, shared by View and Compose hosts. */
 internal object InsetIndicatorOutline {
     class Scratch {
         val panel = Path()
@@ -31,7 +30,6 @@ internal object InsetIndicatorOutline {
         if (inset <= 0f || (!wholePanel && bounds.width() + 2f * inset > panelWidth)) return false
         val cap = (panelRadius.coerceAtMost(min(panelWidth, panelHeight) / 2f) *
             (1f + 0.2f * curve.coerceIn(0f, 1f)) - inset).coerceAtLeast(0f)
-        // Cut only through the straight portion of the inset panel.
         if (!wholePanel && (bounds.width() < 2f * cap || (!allowWholePanelInset && curve < -1f))) return false
         val panel = scratch?.panel ?: Path()
         val panelBounds = scratch?.panelBounds ?: RectF()
@@ -47,7 +45,6 @@ internal object InsetIndicatorOutline {
             return true
         }
         val half = bounds.width() / 2f
-        // Overlap the cuts so float translations don't leave two contours.
         val overlap = min(0.5f, (panelWidth - 2f * inset - bounds.width()) / 4f)
         val left = (scratch?.left ?: Path()).apply {
             rewind(); fillType = Path.FillType.WINDING

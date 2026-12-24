@@ -4,11 +4,6 @@ import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
 
-/**
- * An async list can lay out its first items before its leading header. If those
- * items would be visible through a glass control, allow the pending adapter
- * updates one traversal to settle. Never debounce scrolling or later rebinds.
- */
 internal class GlasmioFirstContent {
     private var pending = true
     private val surface = Rect()

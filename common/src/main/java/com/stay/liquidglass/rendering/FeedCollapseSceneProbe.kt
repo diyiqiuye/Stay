@@ -7,7 +7,6 @@ import android.os.Bundle
 import kotlin.math.ceil
 import kotlin.math.floor
 
-/** Shell-only debug fixture using synthetic artwork, never a device screenshot. */
 internal object FeedCollapseSceneProbe {
     private data class Case(val reference: RenderNode, val retained: RenderNode, val selection: Path)
 
@@ -71,8 +70,6 @@ internal object FeedCollapseSceneProbe {
                 }
         }
         check(reuseHits > 0) { "Fixture did not exercise retained input" }
-        // A single renderer owns all the inputs. Destroying separate
-        // HardwareRenderers can invalidate a shared child mid-comparison.
         val width = 352
         val height = cases.size * 76 * 2
         val bitmap = BoundedContourGpuProbe.renderNode(width, height) { canvas ->

@@ -11,7 +11,6 @@ import java.lang.ref.WeakReference
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
-/** Use the native title and keep its measured space during list scrolling. */
 internal class WeChatLauncherTitleVisibility {
     private var fade: TitleFade? = null
     private var page: Int? = null
@@ -75,7 +74,6 @@ internal class WeChatLauncherTitleVisibility {
         fun show(visible: Boolean) {
             val next = if (visible) 1f else 0f
             if (next == target) {
-                // Native code may show the TextView again when refreshing its title.
                 if (target == 0f && opacity == 0f) title.get()?.let { view ->
                     if (view.visibility == View.VISIBLE) {
                         view.visibility = View.INVISIBLE

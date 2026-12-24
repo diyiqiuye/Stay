@@ -5,7 +5,6 @@ import org.json.JSONObject
 
 data class DouyinTopChannel(val id: String, val label: String)
 
-/** First enabled channel is the rightmost pin. Native IDs survive city-label changes. */
 object DouyinTopChannels {
     const val MAX_PINS = 3
     const val SETTINGS_ROUTE = "douyin/top-tabs"
@@ -24,7 +23,6 @@ object DouyinTopChannels {
 
     fun ordered(channels: List<DouyinTopChannel>, value: String): List<DouyinTopChannel> {
         val selected = pins(value)
-        // Keep a saved, temporarily unavailable entry switchable off.
         val all = channels + selected.filter { id -> channels.none { it.id == id } }
             .map { DouyinTopChannel(it, "$it（暂不可用）") }
         return selected.mapNotNull { id -> all.firstOrNull { it.id == id } } + all.filterNot { it.id in selected }

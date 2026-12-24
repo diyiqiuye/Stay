@@ -41,6 +41,59 @@ object Symbols {
     var netCallbackClass: Class<*>? = null
     var disablePatMethod: Method? = null
 
+    var convStorageClass: Class<*>? = null
+
+    var convUpdateUnread: Method? = null
+
+    var convQueryByParent: Method? = null
+
+    var convStorageGetter: Method? = null
+
+    var serviceGet: Method? = null
+
+    var popupMenuShow: Method? = null
+
+    var selectConvClickUser: Method? = null
+
+    var mvvmMainClick: Method? = null
+
+    var mvvmSearchClick: Method? = null
+
+    var convLongClickMenu: Method? = null
+
+    var convLongClickSelect: Method? = null
+
+    var swipeContainerIntercept: Method? = null
+    var chatFooterHide: Method? = null
+    var sendMsgCtor: Constructor<*>? = null
+    var netQueueGetter: Method? = null
+    var netQueueEnqueue: Method? = null
+    var msgStorageServiceClass: Class<*>? = null
+    var msgStorageGetter: Method? = null
+    var msgGetByTalkerSvrId: Method? = null
+    var imgStorageGetter: Method? = null
+    var imgMd5: Method? = null
+    var imgSend: Method? = null
+    var emojiServiceClass: Class<*>? = null
+    var emojiMgrGetter: Method? = null
+    var emojiStorageMgrGetter: Method? = null
+    var emojiStorageGetter: Method? = null
+    var emojiInfoByMd5: Method? = null
+    var emojiSend: Method? = null
+    var emojiDecodeAsGif: Method? = null
+    var emojiFavUpdate: Method? = null
+    var emojiFavMaxIndex: Method? = null
+    var emojiFavReorder: Method? = null
+    var autoViewImageAction: Method? = null
+    var autoViewVideoAction: Method? = null
+    var autoViewVideoBottomUpdate: Method? = null
+    var autoViewLiveBind: Method? = null
+    var walletCacheRead: Method? = null
+
+    fun aggregationReady(): Boolean =
+        convStorageClass != null && convUpdateUnread != null && convQueryByParent != null &&
+            convStorageGetter != null && serviceGet != null
+
     fun coreReady(): Boolean = xmlParserClass != null && revokeSceneCtor != null && revokeSceneEnd != null
 
     fun noticeReady(): Boolean = chatItemBind != null
@@ -48,6 +101,10 @@ object Symbols {
     fun groupingReady(): Boolean = convGetViewLegacy != null || convGetViewMvvm != null
 
     fun plusMenuReady(): Boolean = plusMenuAdd != null && plusMenuClick != null
+
+    fun swipeSendReady(): Boolean =
+        swipeContainerIntercept != null && chatFooterHide != null && sendMsgCtor != null &&
+            netQueueGetter != null && netQueueEnqueue != null
 
     fun convRecyclerReady(): Boolean =
         convQueryPage != null && convSubmitUiChange != null && convRefreshAll != null

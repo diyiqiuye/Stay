@@ -16,12 +16,6 @@ import com.stay.liquidglass.compat.XposedBridge
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 
-/**
- * Single boundary between live app nodes and Glasmio's transformed lens passes.
- * HWUI dispatches position updates for every retained occurrence of a node,
- * even when clipped. During a tracked transition only the native tree may
- * replay the source. The glasses themselves stay mounted and interactive.
- */
 internal class GlasmioScene(
     val host: View,
     private val paint: (Canvas) -> Unit,
@@ -35,13 +29,9 @@ internal class GlasmioScene(
     private var liveRecordingPending = false
     private val resume = Runnable { if (!paused && !tracking) suspendReplay(false) }
 
-    // The host may be detached or reparented when Activity.onResume runs.
-    // A focused window is another reliable return signal. Never replay while
-    // the platform is tracking transformed positions.
     fun windowReady() {
         if (!host.isAttachedToWindow) return
         if (paused) returning()
-        // Focus confirms return even when the feed has not scrolled yet.
         if (!tracking && host.hasWindowFocus()) {
             host.removeCallbacks(resume)
             suspendReplay(false)
@@ -56,8 +46,6 @@ internal class GlasmioScene(
         suspendReplay(false)
     }
 
-    // A Compose layer can be reused even after a sibling has changed.
-    // Update the bridge that existing layers already reference before replay.
     private var preparedForPaint = false
 
     fun invalidateInput() {
@@ -75,8 +63,6 @@ internal class GlasmioScene(
         preparedForPaint = false
     }
 
-    // The same scene can be sampled by several Glasmio passes (lens, rim, tint,
-    // and trailing action). Resolve it at the control's native size once on HWUI.
     private var overscan = 0
     fun isolateInput(padding: Int) {
         overscan = padding
@@ -92,7 +78,6 @@ internal class GlasmioScene(
     fun returning() {
         if (!paused) return
         paused = false
-        // No registration follows a cancelled launch or a non-animated return.
         if (!tracking) {
             if (host.isAttachedToWindow && host.hasWindowFocus() && host.isShown) suspendReplay(false)
             else host.postDelayed(resume, 650L)
@@ -118,8 +103,6 @@ internal class GlasmioScene(
     private fun suspendReplay(value: Boolean) {
         if (suspended == value) return
         suspended = value
-        // Preserve the exact pre-transition pixels once, in GPU memory. Re-record
-        // the bridge itself so even already-retained lens layers see the change.
         still = if (value && input.hasDisplayList() && input.width > 0 && input.height > 0 &&
             input.width.toLong() * input.height <= 1024 * 1024) runCatching {
             copyFrame(input)
@@ -129,8 +112,6 @@ internal class GlasmioScene(
             val recording = input.beginRecording()
             try { drawStill(recording) } finally { input.endRecording() }
         }
-        // The next host paint must replace the bitmap in the original node
-        // even when Compose reuses its display list without calling draw().
         refresh()
         host.invalidate()
     }
@@ -141,7 +122,6 @@ internal class GlasmioScene(
         else canvas.drawColor(if (host.resources.configuration.isNightModeActive) 0xff282828.toInt() else Color.WHITE)
     }
 
-    // Only used during a transition. The wrapped bitmap retains its own buffer reference.
     private fun copyFrame(node: RenderNode): Bitmap? {
         val usage = android.hardware.HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or
             android.hardware.HardwareBuffer.USAGE_GPU_COLOR_OUTPUT
@@ -170,14 +150,10 @@ internal class GlasmioScene(
         val w = host.width
         val h = host.height
         if (w <= 0 || h <= 0) return
-        // A newly recorded Compose source and a reused one must see the
-        // same scene. Only share inside this paint, never across frames.
         if (!input.hasDisplayList() || (!suspended && (!preparedForPaint || liveRecordingPending ||
                 input.width != w + 2 * overscan || input.height != h + 2 * overscan))) {
             recordInput(w, h)
         }
-        // The transition bitmap includes the entire gutter. Offset only when
-        // presenting it, never in the node copied for the transition.
         val p = overscan
         if (p == 0) {
             canvas.drawRenderNode(input)
@@ -190,9 +166,6 @@ internal class GlasmioScene(
     }
 
     private fun recordInput(w: Int, h: Int) {
-        // HWUI clips the offscreen texture to its allocation even when the
-        // RenderNode itself is unclipped. Keep adjacent scene pixels for the
-        // magnified slider. The transition bitmap already includes this gutter.
         val p = overscan
         input.setPosition(0, 0, w + 2 * p, h + 2 * p)
         val recording = input.beginRecording()
@@ -208,8 +181,6 @@ internal class GlasmioScene(
     }
 }
 
-// Observe, never replace, the platform registration. No hook in system_server,
-// SystemUI or the launcher. Scoped to processes with Glasmio scene consumers.
 private object PositionTracking : Application.ActivityLifecycleCallbacks {
     private val windows = WeakHashMap<Activity, Unit>()
 
@@ -286,14 +257,12 @@ private object PositionTracking : Application.ActivityLifecycleCallbacks {
             if (param.hasThrowable()) return
             val listener = param.args.singleOrNull() ?: return
             if (!listener.javaClass.name.startsWith("android.app.hyperviewscale.")) return
-            // Registration can be on the animation thread. Never touch Views there.
             main.post {
                 if (added) {
                     val view = sourceView(listener) ?: return@post
                     tracked[listener] = WeakReference(view)
                 } else if (tracked.remove(listener) == null) return@post
                 main.removeCallbacks(expire)
-                // Only a safety net for an aborted transition with no unregister.
                 if (tracked.isNotEmpty()) main.postDelayed(expire, 5000L)
                 update()
             }

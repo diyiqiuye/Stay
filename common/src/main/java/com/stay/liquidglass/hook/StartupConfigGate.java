@@ -1,6 +1,5 @@
 package com.stay.liquidglass.hook;
 
-/** Unknown is not enabled. The first verified decision is applied once per process. */
 final class StartupConfigGate {
     private boolean resolved;
     private boolean enabled;

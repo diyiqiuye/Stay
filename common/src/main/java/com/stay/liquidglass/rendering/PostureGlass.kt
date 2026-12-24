@@ -8,10 +8,7 @@ import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 import kotlin.math.*
 
-/** Shared optical policy. No package identity, sampling, network or app layout. */
 internal object PostureGlass {
-    // Reduce the posture-driven horizontal and vertical sampling shift while
-    // leaving the material's static refraction scale unchanged.
     const val STRENGTH = 0.45f
     const val REFRACTION_SCALE = 1.25f
     const val SHADOW_STRENGTH = 1.8f
@@ -21,8 +18,6 @@ internal object PostureGlass {
         var wanted = false
         var referenceX = Float.NaN
         var referencePitch = Float.NaN
-        // A root observer can outlive this control. Neither the observer callback
-        // nor this weak-map value may retain the control (or its old window).
         var focusObserver = WeakReference<ViewTreeObserver>(null)
         var focusListener: ViewTreeObserver.OnWindowFocusChangeListener? = null
     }
@@ -154,7 +149,6 @@ internal object PostureGlass {
         }
     }
 
-    /** RenderEffect snapshots uniforms; refresh only when their optical value changes. */
     fun effectChanged(shader: RuntimeShader): Boolean {
         val state = flowingShaders[shader] ?: return false
         if (!state.forceRefresh && state.applied[0].isFinite() &&

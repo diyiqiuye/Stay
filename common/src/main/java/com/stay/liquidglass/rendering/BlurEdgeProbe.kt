@@ -7,7 +7,6 @@ import android.os.Bundle
 import com.stay.liquidglass.hook.GlassHostLayout
 import java.io.File
 
-/** Debug-only caller: reproducible GPU pixels, not merely AGSL compilation. */
 internal object BlurEdgeProbe {
     fun run(directory: File): Bundle {
         directory.mkdirs()
@@ -96,11 +95,6 @@ internal object BlurEdgeProbe {
                         cornerMappingRows.append(Color.green(cornerRamp.getPixel(x, row))).append(',')
                     cornerMappingRows.append("]")
                 }
-                // Test the transition too: ordering at a single end-cap column
-                // misses upper/lower inversion farther along the bar.
-                // Retain measurements after rollback, but do not enforce the
-                // rejected cap-field shape as an acceptance criterion.
-                // Actual rounded end caps, previously omitted by the centre-only check.
                 for (x in (610..621) + (878..889)) for (y in 616..639) {
                     if (Color.green(cornerRamp.getPixel(x, y + 1)) <
                         Color.green(cornerRamp.getPixel(x, y))) cornerMappingReversals++
@@ -110,15 +104,12 @@ internal object BlurEdgeProbe {
                 }
             } finally { cornerRamp.recycle() }
         }
-        // Shape metrics are diagnostics, not visual acceptance or a reason to
-        // silently re-enable the rejected corner mapping.
         listOf("before" to old, "after" to fixed, "zero" to zero).forEach { (name, bitmap) ->
             File(directory, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
         var changed = 0
         var oldTransparent = 0
         var newTransparent = 0
-        // Stay inside the visible mask, excluding antialiased silhouette pixels.
         for (y in 603..652) for (x in 604..895) {
             val dx = when { x < 628 -> 628 - x; x > 872 -> x - 872; else -> 0 }
             val dy = y - 628

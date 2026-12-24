@@ -35,7 +35,6 @@ import com.stay.liquidglass.hook.setBottomBarSquircle
 import com.stay.liquidglass.rendering.PanelPointer
 import java.util.WeakHashMap
 
-/** Replace the fill of WeChat's message and conversation action popups in their native windows. */
 internal object WeChatMessageMenuGlass {
     private const val PACKAGE = "com.tencent.mm"
     private const val MESSAGE_LIST = "com.tencent.mm.ui.chatting.view.MMChattingListView"
@@ -58,8 +57,6 @@ internal object WeChatMessageMenuGlass {
                 val anchor = param.args[0] as? View ?: return
                 val binding = bindMessage(popup, anchor) ?: bindConversation(popup, anchor) ?: return
                 pending[param] = binding
-                // PopupWindow converts elevation to drawing surface insets before
-                // adding the window. The content frame and hit area keep their size.
                 popup.elevation = maxOf(binding.popupElevation,
                     SHADOW_SURFACE_ELEVATION_DP * anchor.resources.displayMetrics.density)
             }
@@ -74,8 +71,6 @@ internal object WeChatMessageMenuGlass {
                 if (decor.rootView !== decor) return
                 val messageHost = binding.messageHost
                 if (messageHost != null && !messageHost.canShow(binding.scene, Rect())) {
-                    // Let WeChat's dismiss listener run, even for a late show
-                    // made after the Activity stopped or the chat moved away.
                     decor.alpha = 0f
                     dismissMessageWindow(popup, binding.frame, decor)
                     return
@@ -111,12 +106,14 @@ internal object WeChatMessageMenuGlass {
         if (frame.childCount != 1 || popup.background != null) return null
         val wrapper = frame.getChildAt(0) as? LinearLayout ?: return null
         if (wrapper.orientation != LinearLayout.VERTICAL || wrapper.childCount != 3) return null
-        val topPointer = wrapper.getChildAt(0) as? ImageView ?: return null
-        val body = wrapper.getChildAt(1) as? LinearLayout ?: return null
-        val bottomPointer = wrapper.getChildAt(2) as? ImageView ?: return null
+        val topPointer = wrapper.getChildAt(0) as? ImageView
+        val body = wrapper.getChildAt(1) as? LinearLayout
+        val bottomPointer = wrapper.getChildAt(2) as? ImageView
+        if (topPointer == null || body == null || bottomPointer == null) return null
         if (topPointer.drawable == null || bottomPointer.drawable == null || !isActionGrid(body)) return null
         val pointer = listOf(topPointer, bottomPointer).singleOrNull { it.visibility == View.VISIBLE } ?: return null
-        val fill = (body.background?.current as? GradientDrawable)?.color ?: return null
+        val background = body.background
+        val fill = (background?.current as? GradientDrawable)?.color ?: return null
         val nativeColor = fill.getColorForState(body.drawableState, fill.defaultColor)
         if (Color.alpha(nativeColor) == 0) return null
         val config = HookConfigReader.cachedSnapshot(PACKAGE)?.takeIf { it.enabled } ?: return null
@@ -136,7 +133,8 @@ internal object WeChatMessageMenuGlass {
         val native = popup.background as? NinePatchDrawable ?: return null
         if (frame.background !== native) return null
         if (!popup.isFocusable || list.onItemClickListener == null || list.adapter?.count !in 1..12) return null
-        if (WeChatChatInsets.activityOf(anchor)?.javaClass?.name != "com.tencent.mm.ui.LauncherUI") return null
+        val activity = WeChatChatInsets.activityOf(anchor)
+        if (activity?.javaClass?.name != "com.tencent.mm.ui.LauncherUI") return null
         val scene = generateSequence(anchor.parent as? View) { it.parent as? View }.take(24)
             .firstOrNull(WeChatLauncherPages::isConversationList) ?: return null
         val config = HookConfigReader.cachedSnapshot(PACKAGE)?.takeIf { it.enabled } ?: return null
@@ -148,8 +146,6 @@ internal object WeChatMessageMenuGlass {
         val patch = native.constantState?.newDrawable(list.resources) ?: return null
         val padding = Rect()
         if (!patch.getPadding(padding) || minOf(padding.left, padding.top, padding.right, padding.bottom) <= 0) return null
-        // The native nine-patch bakes the shadow into its outer slices. Read
-        // just the flat, opaque center from a clone and let glass draw the shadow.
         val side = maxOf(padding.left + padding.right, padding.top + padding.bottom, 48) * 3
         patch.setBounds(0, 0, side, side)
         val sample = Bitmap.createBitmap(3, 3, Bitmap.Config.ARGB_8888)
@@ -200,8 +196,6 @@ internal object WeChatMessageMenuGlass {
         }
 
         override fun onActivityPreStopped(activity: Activity) {
-            // A non-focusable popup can survive Activity stop and redraw when
-            // the task resumes. Stop its native window while we still own it.
             started = false
             activeMenu?.closeMessageMenu()
         }
@@ -223,7 +217,6 @@ internal object WeChatMessageMenuGlass {
 
     private fun dismissMessageWindow(popup: PopupWindow, frame: View, decor: View) {
         mainHandler.post {
-            // A native popup can reuse its content in a different window.
             if (!popup.isShowing || popup.contentView !== frame || frame.parent !== decor) return@post
             runCatching { popup.dismiss() }.onFailure {
                 XposedBridge.log("[OfflineGlass][WeChat] stale message menu dismiss failed: $it")
@@ -281,8 +274,6 @@ internal object WeChatMessageMenuGlass {
         private var inkDarkSurface: Boolean? = null
         private var originalLayer = View.LAYER_TYPE_NONE
 
-        // The glass is a sibling. Tint only the transparent action grid/list, including
-        // custom-drawn glyphs and recycled rows, without modifying native drawables.
         private fun updateInk(darkSurface: Boolean?) {
             if (inkDarkSurface == darkSurface) return
             if (darkSurface == null) {
@@ -305,8 +296,6 @@ internal object WeChatMessageMenuGlass {
         private var entrance: android.animation.ValueAnimator? = null
         private var restoreTransform: (() -> Unit)? = null
 
-        // Animate the popup content and the separate glass sibling in one coordinate
-        // space. Keep native layout and dismissal ownership in PopupWindow.
         private fun enterMenu() {
             val sx = decor.scaleX
             val sy = decor.scaleY
@@ -364,7 +353,6 @@ internal object WeChatMessageMenuGlass {
 
         override fun onPreDraw(): Boolean {
             if (released) return true
-            // The popup can draw without scheduling another source-window frame.
             if (messageHost?.canShow(scene, sourceBounds) == false) {
                 closeMessageMenu()
                 return true
@@ -469,8 +457,6 @@ internal object WeChatMessageMenuGlass {
 
         fun closeMessageMenu() {
             if (released) return
-            // Suppress the whole stale window, including its native icons and
-            // any exit animation, before the source window draws another page.
             decor.alpha = 0f
             release()
             dismissMessageWindow(popup, frame, decor)
@@ -489,7 +475,6 @@ internal object WeChatMessageMenuGlass {
             }
             decor.removeOnAttachStateChangeListener(this)
             restoreNative()
-            // A native dismiss may currently be dispatching this decor's detach.
             mainHandler.post {
                 decor.removeView(glass)
                 decor.clipChildren = decorClipsChildren

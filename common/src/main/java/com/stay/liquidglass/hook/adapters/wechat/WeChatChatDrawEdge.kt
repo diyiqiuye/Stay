@@ -3,8 +3,6 @@ package com.stay.liquidglass.hook.adapters.wechat
 import android.view.ViewGroup
 import java.util.WeakHashMap
 
-/** Both the glass header and the conversation may need to draw outside the
- * same parent. Restore the native flags only after the last user releases it. */
 internal class WeChatChatClip(private val group: ViewGroup) {
     private class Flags(val children: Boolean, val padding: Boolean, var users: Int = 0)
     private var opened = false
@@ -33,8 +31,6 @@ internal class WeChatChatClip(private val group: ViewGroup) {
     }
 }
 
-/** Extend drawing only. The native scroll viewport, padding, message positions
- * and system gesture clearance continue to belong to WeChat. */
 internal class WeChatChatDrawEdge(private val scene: ViewGroup, private val viewport: ViewGroup) {
     private val position = IntArray(2)
     private val parents = generateSequence(scene.parent as? ViewGroup) { it.parent as? ViewGroup }
@@ -50,8 +46,6 @@ internal class WeChatChatDrawEdge(private val scene: ViewGroup, private val view
         wallpaper = nativeExtension
         val bottom = if (reachBottom) scene.rootView.height else 0
         if (bottom > 0) {
-            // Coordinates are local to this window, including split screen.
-            // A translated last row must not change the wallpaper's crop.
             wallpaper = maxOf(nativeExtension, distance(scene, bottom))
             messages = maxOf(nativeExtension, distance(viewport, bottom))
         }

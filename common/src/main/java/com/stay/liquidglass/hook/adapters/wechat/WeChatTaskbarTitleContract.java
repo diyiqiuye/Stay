@@ -2,9 +2,7 @@ package com.stay.liquidglass.hook.adapters.wechat;
 
 import java.util.List;
 
-/** Pure structure contract, independent of native internal symbols. */
 public final class WeChatTaskbarTitleContract {
-    /** Every ownership transition must retire the previous native display list. */
     public static final class PaintState {
         private Boolean suppressed;
         public boolean update(boolean mainHeaderVisible, boolean desktopExpanded) {

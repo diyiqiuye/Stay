@@ -3,7 +3,6 @@ package com.stay.liquidglass.hook.navigation
 import android.graphics.Paint
 import android.graphics.Typeface
 
-/** Typography and compact bounds for a navigation row made of text labels. */
 internal object TextNavigationStyle {
     private const val LABEL_SIZE_SP = 18f
     private const val COMPACT_LABEL_SCALE = 1.12f * 0.70f

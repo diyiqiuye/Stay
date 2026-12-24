@@ -3,6 +3,7 @@ package com.stay.liquidglass.hook.adapters.wechat
 import android.app.Activity
 import android.content.ContextWrapper
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
@@ -20,7 +21,6 @@ import com.stay.liquidglass.hook.HookConfigReader
 import com.stay.liquidglass.compat.XC_MethodHook
 import java.util.WeakHashMap
 
-/** Keep navigation spacing local to the active conversation layout. */
 internal object WeChatChatInsets {
     private val immersiveRoots = WeakHashMap<View, Boolean>()
     private val nativeNavigationColors = WeakHashMap<View, Int>()
@@ -31,8 +31,6 @@ internal object WeChatChatInsets {
     private val mainHandler = Handler(Looper.getMainLooper())
     private const val CHAT_LAYOUT = "com.tencent.mm.pluginsdk.ui.chat.ChattingUILayout"
 
-    // The page, host and Activity can each come from different defining loaders.
-    // Check the live hierarchy once at attach, including notification subclasses.
     internal fun hasType(view: Any, name: String): Boolean {
         var type: Class<*>? = view.javaClass
         while (type != null) {
@@ -118,7 +116,6 @@ internal object WeChatChatInsets {
         }
         val current = insets.systemWindowInsetBottom
         val stable = insets.stableInsetBottom
-        // On legacy Android, systemWindowInsetBottom can include the IME.
         if (current > stable && current - stable > 100 * view.resources.displayMetrics.density) return stable
         return maxOf(current, stable, if (Build.VERSION.SDK_INT >= 29) insets.mandatorySystemGestureInsets.bottom else 0)
     }
@@ -169,12 +166,38 @@ internal object WeChatChatInsets {
         }
         private var fillAttached = false
         private var lastFillLeft = Int.MIN_VALUE
+        private var stripPaint: Paint? = null
+        private var stripOriginalAlpha = 255
+        private var stripChecked = false
+
+        private fun bindNavStrip() {
+            if (stripChecked) return
+            stripChecked = true
+            val field = page.javaClass.declaredFields.firstOrNull {
+                !java.lang.reflect.Modifier.isStatic(it.modifiers) && it.type == Paint::class.java
+            } ?: return
+            runCatching {
+                field.isAccessible = true
+                val paint = field.get(page) as? Paint ?: return
+                stripPaint = paint
+                stripOriginalAlpha = paint.alpha
+            }
+        }
+
+        private fun syncNavStrip(enabled: Boolean) {
+            bindNavStrip()
+            val paint = stripPaint ?: return
+            val target = if (enabled) 0 else stripOriginalAlpha
+            if (paint.alpha != target) {
+                paint.alpha = target
+                page.invalidate()
+            }
+        }
 
         override fun onViewAttachedToWindow(v: View) {
             val host = activityOf(page) ?: return
             if (host.isFinishing || host.isDestroyed) return
             val container = embeddedHost(page)
-            // Notification chats subclass ChattingUI and use the same message layout.
             if (container == null && !hasType(host, "com.tencent.mm.ui.chatting.ChattingUI")) return
             activity = host
             changeOwner(container)
@@ -183,6 +206,7 @@ internal object WeChatChatInsets {
 
         override fun onViewDetachedFromWindow(v: View) {
             restoreEdge()
+            stripPaint?.let { if (it.alpha != stripOriginalAlpha) it.alpha = stripOriginalAlpha }
             observer?.takeIf { it.isAlive }?.removeOnPreDrawListener(this)
             observer = null
             activity?.takeIf { standaloneImmersed }?.let { host ->
@@ -215,32 +239,28 @@ internal object WeChatChatInsets {
             if (host.isFinishing || host.isDestroyed) return true
             val root = host.window.peekDecorView() ?: return true
             if (page.rootView !== root) return true
+            val enabled = HookConfigReader.startupSnapshot("com.tencent.mm")?.enabled != false &&
+                immersiveRoots[root] != false
+            syncNavStrip(enabled)
             val currentOwner = owner
             if (currentOwner == null) {
-                // An independent ChattingUI owns a separate window. Keep the
-                // same fitting through the IME animation while the feed is bound.
                 val active = page.isShown && page.height > 0 && page in gestureFeeds
                 setStandaloneImmersed(host, active)
                 if (active) extendEdge(root, standalone = true) else restoreEdge()
                 return true
             }
             if (currentOwner.rootView !== root) return true
-            val enabled = HookConfigReader.startupSnapshot("com.tencent.mm")?.enabled != false &&
-                immersiveRoots[root] != false
             if (enabled && page.isShown && page.height > 0 && page in gestureFeeds) {
                 extendEdge(root, standalone = false)
             } else if (edgeChecked) restoreEdge()
             if (!page.isShown || page.height <= 0 || root.height <= 0) {
                 updateFill(currentOwner, root, 0)
-                // Keep the outgoing conversation's measured geometry.
                 if (enabled) return true
             }
 
             val retainedPadding = appliedBottom?.takeIf { currentOwner.paddingBottom == it }
             if (retainedPadding == null) nativeBottom = currentOwner.paddingBottom
             val ownedPadding = (retainedPadding ?: nativeBottom) - nativeBottom
-            // The reconstructed composer keeps its own native input clearance.
-            // Let its message scene reach the gesture area without the legacy fill.
             val extra = if (enabled && page !in gestureFeeds) {
                 requiredPadding(host, root, currentOwner, ownedPadding)
             } else 0
@@ -248,8 +268,6 @@ internal object WeChatChatInsets {
             updateFill(currentOwner, root, extra)
             if (currentOwner.paddingBottom == target) return true
 
-            // Insets can be reapplied by native layout during a traversal.
-            // Defer only a new geometry, never block drawing on repeated writes.
             val changedTarget = appliedBottom != target
             appliedBottom = target
             if (false && changedTarget) {
@@ -285,8 +303,6 @@ internal object WeChatChatInsets {
             edgeChecked = false
         }
 
-        // WeChat can paint a solid strip *after* drawing descendants in either
-        // window. Walk the actual chat branch once, never an unrelated sibling.
         private fun extendEdge(root: View, standalone: Boolean) {
             if (Build.VERSION.SDK_INT < 30) return
             val insets = root.rootWindowInsets ?: return
@@ -326,8 +342,6 @@ internal object WeChatChatInsets {
                 wrapper.getLocationInWindow(ownerPosition)
                 if (ownerPosition[1] + wrapper.height != root.height) return
             }
-            // A consumed navigation inset can be zero even though the wrapper
-            // still paints its own strip. The color writer does not relayout.
             edgeColor?.let { field ->
                 runCatching {
                     val color = field.read(wrapper)
@@ -338,8 +352,6 @@ internal object WeChatChatInsets {
                     }
                 }.onFailure { edgeColor = null }
             }
-            // Preserve the proven standalone fitting only for an exact match.
-            // Other layouts extend their drawing without changing margins.
             if (!standalone || wrapper.height != root.height) return
             val nav = insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom
             val gap = wrapper.height - child.bottom
@@ -374,8 +386,6 @@ internal object WeChatChatInsets {
             }?.bottom ?: 0
             if (nav <= 0) return 0
 
-            // Legacy adjustResize and floating-window implementations may
-            // report IME visibility only through the visible display frame.
             root.getWindowVisibleDisplayFrame(visibleFrame)
             val keyboardThreshold = maxOf(nav * 2, (80f * root.resources.displayMetrics.density).toInt())
             if (!visibleFrame.isEmpty && rootBottom - visibleFrame.bottom > keyboardThreshold) return 0

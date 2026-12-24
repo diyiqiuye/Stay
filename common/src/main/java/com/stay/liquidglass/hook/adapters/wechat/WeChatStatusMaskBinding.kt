@@ -7,7 +7,6 @@ import com.stay.liquidglass.compat.XC_MethodHook
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 
-/** Native list mask setter and its page-level companion share one paint owner. */
 internal object WeChatStatusMaskBinding {
     private class Mask(var nativeAlpha: Float)
     private val masks = WeakHashMap<View, Mask>()
@@ -17,7 +16,6 @@ internal object WeChatStatusMaskBinding {
         var companionStrip = WeakReference<View>(null)
     }
     private val observed = WeakHashMap<View, Binding>()
-    private var writing = false
 
     fun install(loader: ClassLoader) {
         for (listType in WeChatLauncherPages.conversationListTypes(loader)) {
@@ -31,14 +29,6 @@ internal object WeChatStatusMaskBinding {
                 }
             })
         }
-        WeChatUiHooks.hookAllMethods(View::class.java, "setAlpha", object : XC_MethodHook() {
-            override fun beforeHookedMethod(param: MethodHookParam) {
-                if (writing) return
-                val state = masks[param.thisObject] ?: return
-                state.nativeAlpha = param.args[0] as Float
-                param.args[0] = 0f
-            }
-        })
     }
 
     fun bind(list: View) {
@@ -85,8 +75,6 @@ internal object WeChatStatusMaskBinding {
                 val content = list.parent as? ViewGroup ?: break
                 val primary = binding.nativeMask.get()?.takeIf { it.parent === content }
                     ?: statusStrip(content, list, status, status)
-                // The companion covers the status bar plus part of the toolbar on
-                // some layouts. Only match a sibling above this list's own branch.
                 val companion = if (branch !== list)
                     statusStrip(parent, branch, status, status + header.height) else null
                 applyMasks(binding, primary, companion)
@@ -115,9 +103,7 @@ internal object WeChatStatusMaskBinding {
     private fun applyMasks(binding: Binding, primary: View?, companion: View?) {
         val oldPrimary = binding.primary.get()
         val oldCompanion = binding.companionStrip.get()
-        writing = true
-        try {
-            if (oldPrimary !== primary) {
+        if (oldPrimary !== primary) {
                 restore(oldPrimary)
                 binding.primary = WeakReference(primary)
             }
@@ -125,9 +111,8 @@ internal object WeChatStatusMaskBinding {
                 restore(oldCompanion)
                 binding.companionStrip = WeakReference(companion)
             }
-            suppress(primary)
-            suppress(companion)
-        } finally { writing = false }
+        suppress(primary)
+        suppress(companion)
     }
 
     private fun suppress(view: View?) {

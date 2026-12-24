@@ -2,7 +2,6 @@ package com.stay.liquidglass.rendering;
 
 import java.util.Arrays;
 
-/** Reusable traversal workspace; never caches a topology or retains popped views. */
 public final class ReusableDepthStack<T> {
     private Object[] values=new Object[32];
     private int[] depths=new int[32];

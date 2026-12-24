@@ -12,6 +12,7 @@ import android.widget.ImageView
 import com.stay.core.Core
 import com.stay.core.Log2
 import com.stay.core.Prefs
+import com.stay.aggregation.ConversationAggregation
 import com.stay.dex.Descriptor
 import com.stay.dex.DexKitLoader
 import com.stay.group.GroupResolver
@@ -64,7 +65,29 @@ object CustomAvatars {
 
     private fun applyAvatar(param: HookParam) {
         val imageView = param.args.getOrNull(0) as? ImageView ?: return
-        val username = param.args.getOrNull(1) as? String ?: return
+        var username = param.args.getOrNull(1) as? String ?: return
+        if (ConversationAggregation.isAggregationFolderId(username)) {
+            avatarFor(username)?.let { base64 ->
+                val bitmap = decode(base64, username) ?: return
+                imageView.scaleType = ImageView.ScaleType.FIT_XY
+                imageView.setImageBitmap(bitmap)
+                imageView.invalidate()
+                param.result = null
+                return
+            }
+            val fallback = ConversationAggregation.fallbackAvatarMember(username) ?: return
+            val fallbackBase64 = avatarFor(fallback)
+            if (fallbackBase64 != null) {
+                val bitmap = decode(fallbackBase64, fallback) ?: return
+                imageView.scaleType = ImageView.ScaleType.FIT_XY
+                imageView.setImageBitmap(bitmap)
+                imageView.invalidate()
+                param.result = null
+                return
+            }
+            username = fallback
+            param.args[1] = username
+        }
         val base64 = avatarFor(username) ?: return
         val bitmap = decode(base64, username) ?: return
 

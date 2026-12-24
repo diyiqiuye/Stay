@@ -19,14 +19,12 @@ import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 import kotlin.math.abs
 
-/** A verified page can use the idle timer, the scroll gesture, or both. */
 internal data class FeedCollapsePage(
     val key: Any,
     val dwellMs: Long? = null,
     val collapseOnScroll: Boolean = dwellMs == null,
 )
 
-/** One non-consuming window observer, with gesture state owned by the active main bar. */
 internal class FeedNavigationCollapse(
     private val host: GlassHostLayout,
     private val enabled: () -> Boolean,
@@ -233,8 +231,6 @@ internal class FeedNavigationCollapse(
                 val y = (event.rawY - rootLocation[1]).toInt()
                 if (!host.getGlobalVisibleRect(bounds) || y >= bounds.top) return
                 feed = if (gestureScene != null) {
-                    // The adapter owns this scene. Native containers can handle
-                    // vertical gestures without exposing Android scrollability.
                     gestureScene.invoke()?.takeIf {
                         it.isShown && it.getGlobalVisibleRect(bounds) && bounds.contains(x, y)
                     }
@@ -255,8 +251,6 @@ internal class FeedNavigationCollapse(
                 if (abs(y - origin) < slop * 2) return
                 vertical = true
                 val wantCollapse = y < origin
-                // Pre-draw owns the recurring availability check. Revalidate
-                // before an actual animation change, not on every MOVE.
                 if (wantCollapse != (session.motion.target > 0f) &&
                     (!wantCollapse || gestureScene != null || source.canScrollVertically(1))) {
                     if (!hasGestureWindow() || !enabled() || !eligible()) { unbindInput(); return }
@@ -271,8 +265,6 @@ internal class FeedNavigationCollapse(
     }
 
     private fun findFeed(root: View, scope: View, x: Int, y: Int): View? {
-        // At DOWN only. Require a broad, actually scrollable page, not a horizontal
-        // carousel, native tab, floating widget or a class-name match.
         val pending = feedSearch
         pending.add(scope)
         var remaining = 160
@@ -305,7 +297,6 @@ internal class FeedNavigationCollapse(
         owners[current] = WeakReference(this)
     }
 
-    /** A hidden/defocused window stops drawing animation frames but keeps its geometry. */
     fun suspend() {
         host.removeCallbacks(collapseAfterDwell)
         currentDwellPage = null
@@ -314,7 +305,6 @@ internal class FeedNavigationCollapse(
         tap = false
     }
 
-    /** Only an explicitly disabled feature forgets the window's preferred shape. */
     fun deactivate() {
         suspend()
         cachedLayout = null
@@ -323,7 +313,6 @@ internal class FeedNavigationCollapse(
     }
 
     companion object {
-        // No view/activity is retained by the value; recreated hosts in this window inherit the motion.
         private val sessions = WeakHashMap<View, Session>()
         private val owners = WeakHashMap<View, WeakReference<FeedNavigationCollapse>>()
         private var installed: Boolean? = null

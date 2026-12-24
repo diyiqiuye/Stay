@@ -28,6 +28,9 @@ class MessageInfo(val instance: Any) {
     val content: String
         get() = Refl.stringField(instance, FIELD_CONTENT).orEmpty()
 
+    val imagePath: String
+        get() = Refl.stringField(instance, FIELD_IMG_PATH).orEmpty()
+
     val mentionedUsers: List<String>
         get() = parseAtUserList(msgSource)
 
@@ -69,6 +72,7 @@ class MessageInfo(val instance: Any) {
         const val FIELD_TYPE = "field_type"
         const val FIELD_CONTENT = "field_content"
         const val FIELD_LVBUFFER = "field_lvbuffer"
+    const val FIELD_IMG_PATH = "field_imgPath"
         const val TYPE_SYSTEM_NOTICE = 9999
         const val TYPE_SYSTEM = 10000
 

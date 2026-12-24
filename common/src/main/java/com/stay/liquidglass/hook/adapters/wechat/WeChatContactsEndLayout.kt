@@ -8,7 +8,6 @@ import android.widget.TextView
 import java.lang.ref.WeakReference
 import kotlin.math.roundToInt
 
-/** Keep the native contact count row above the floating bar at the end of the list. */
 internal class WeChatContactsEndLayout {
     private var pager = WeakReference<ViewGroup>(null)
     private var viewport = WeakReference<ViewGroup>(null)
@@ -38,8 +37,6 @@ internal class WeChatContactsEndLayout {
         val hostParent = host.parent as? ViewGroup ?: return
         if (host.height <= 0 || list.height <= 0) return
         val viewportTop = layoutTopIn(list, hostParent) ?: return
-        // MMWeUIBounceView translates the viewport during overscroll. Use
-        // untransformed layout bounds so pulling at the bottom keeps the gap.
         val viewportBottom = viewportTop + list.height
         val barTop = host.top
         if (barTop <= viewportTop) return

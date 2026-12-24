@@ -10,7 +10,6 @@ import android.graphics.Shader
 import com.stay.liquidglass.hook.setBottomBarSquircle
 import com.stay.liquidglass.hook.SquircleReference
 
-/** Local interaction light only. No application identity or navigation state. */
 internal class IndicatorInteractionLight(private val reuseOutline: Boolean = false) {
     companion object {
         fun verifyTranslation(): android.os.Bundle {
@@ -104,7 +103,6 @@ internal class IndicatorInteractionLight(private val reuseOutline: Boolean = fal
                 if (dark) 255 else 0, if (dark) 255 else 0, if (dark) 255 else 0))
         }
         val save = canvas.save()
-        // Never darken the interior in light mode, including the rounded edges.
         val contour = outline ?: path
         trace("LiquidTab.OuterLight.Clip") { canvas.clipOutPath(contour) }
         trace("LiquidTab.OuterLight.Draw") { canvas.drawPath(contour, paint) }

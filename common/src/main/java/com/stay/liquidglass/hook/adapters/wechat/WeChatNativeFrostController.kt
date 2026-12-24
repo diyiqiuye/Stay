@@ -6,7 +6,6 @@ import com.stay.liquidglass.compat.XposedBridge
 import com.stay.liquidglass.compat.XposedHelpers
 import java.lang.ref.WeakReference
 
-/** Repairs only LauncherUI page FrostedContentView instances. */
 internal class WeChatNativeFrostController {
     private var loggedRepair = false
     private var cachedPager = WeakReference<ViewGroup>(null)

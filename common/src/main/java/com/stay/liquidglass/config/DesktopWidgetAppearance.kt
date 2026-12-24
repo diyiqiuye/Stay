@@ -2,10 +2,8 @@ package com.stay.liquidglass.config
 
 internal const val DESKTOP_WIDGET_SETTINGS_PACKAGE = "com.miui.home"
 
-// Full Glasmio field. The native protocol keeps its two curve slots for older peers.
 internal const val DESKTOP_GLASMIO_CURVE_PERCENT = 100
 
-/** The assistant owns its lifecycle and header settings, and uses Home's widget appearance. */
 internal fun GlassConfig.withDesktopWidgetAppearance(
     desktop: GlassConfig,
     mirrorGlasmio: Boolean = true,

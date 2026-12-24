@@ -2,7 +2,6 @@ package com.stay.liquidglass.rendering;
 
 import java.util.HashMap;
 
-/** Exact last submitted values. Commit only after the native setter succeeds. */
 public final class ExactUniformValues {
     private static final class Value {
         int size,a,b,c,d; int[] large;

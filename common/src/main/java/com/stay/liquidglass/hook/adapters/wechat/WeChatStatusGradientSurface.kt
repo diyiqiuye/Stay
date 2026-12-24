@@ -18,7 +18,6 @@ import com.stay.liquidglass.compat.XposedBridge
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 
-/** The window overlay can move to a different ancestor during a conversation slide. */
 internal open class WeChatStatusGradient(colors: IntArray) :
     GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, colors) {
     private val blur = EdgeBlurBackdrop()
@@ -45,7 +44,6 @@ internal open class WeChatStatusGradient(colors: IntArray) :
     }
 }
 
-/** Share transparent status-bar ownership between the launcher and reconstructed conversations. */
 internal object WeChatStatusGradientSurface {
     private class Surface(window: Window, val extendsIntoStatus: Boolean = true) {
         val window = WeakReference(window)
@@ -67,7 +65,6 @@ internal object WeChatStatusGradientSurface {
         var inset = 0
             internal set
 
-        // Padding can be changed before the wrapper consumes it in layout.
         fun toolbarOffset(): Int = content.get()?.let { (inset - it.top).coerceIn(0, inset) } ?: 0
     }
     private class Drawing(host: View, val drawable: Drawable) {
@@ -82,6 +79,8 @@ internal object WeChatStatusGradientSurface {
     private val windows = WeakHashMap<Window, Surface>()
     private val roots = WeakHashMap<View, Surface>()
     private val nativeStatusOwners = WeakHashMap<View, Surface>()
+    private val nativeObservedPadding = WeakHashMap<View, Int>()
+    private val nativeStatusWatchers = WeakHashMap<View, Unit>()
     private val conversationStatusOwners = WeakHashMap<View, Unit>()
     private val profileStatusOwners = WeakHashMap<View, ProfilePaint>()
     private var nativeStatusType: Class<out ViewGroup>? = null
@@ -122,9 +121,6 @@ internal object WeChatStatusGradientSurface {
         if (height <= 0 || owner.width <= 0) return
         decor.getLocationInWindow(decorPosition)
         owner.getLocationInWindow(conversationPosition)
-        // The toolbar owner can start below an edge-to-edge wrapper's status
-        // inset even while the message scene already draws into that region.
-        // Mount on the nearest ancestor that contains the window's top band.
         var host: View = owner
         var top: Int
         var depth = 0
@@ -135,8 +131,6 @@ internal object WeChatStatusGradientSurface {
             if (host === decor || depth++ >= 24) return
             host = host.parent as? View ?: return
         }
-        // Keep the overlay aligned to the moving chat rather than filling any
-        // portion of the launcher that is still visible during a room slide.
         val left = conversationPosition[0] - drawingPosition[0]
         val surface = windows.getOrPut(window) { Surface(window) }
         roots[owner] = surface
@@ -228,11 +222,10 @@ internal object WeChatStatusGradientSurface {
         val path = generateSequence(scrollingContent) { it.parent as? ViewGroup }
             .take(24).takeWhile { it !== painter }.toList()
         val branch = path.lastOrNull()?.takeIf { it.parent === painter && it.top == padding } ?: return
-        // The toolbar and list must be laid out in the same inset branch.
         if (generateSequence(header) { it.parent as? View }.take(24).none { it === branch }) return
         path.forEach { openProfileClipping(surface, it) }
         surface.nativePadding[painter] = padding
-        nativeStatusOwners[painter] = surface
+        watchNativeStatusOwner(surface, painter, padding)
         surface.profileViewport = ProfileViewport(branch)
     }
 
@@ -306,9 +299,6 @@ internal object WeChatStatusGradientSurface {
         }.getOrNull() ?: return
         val paint = runCatching { nativeStatus.getDeclaredMethod("dispatchDraw", android.graphics.Canvas::class.java) }
             .getOrNull() ?: return
-        // Its dispatchDraw checks this public method around its two status paint
-        // passes, while always calling super.dispatchDraw for content. The native
-        // setWillNotDraw override is a no-op, so setting the flag cannot do this.
         WeChatUiHooks.hookAllMethods(nativeStatus, "willNotDraw", object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
                 if (nativeStatusOwners.containsKey(param.thisObject) ||
@@ -316,7 +306,6 @@ internal object WeChatStatusGradientSurface {
                     profileStatusOwners.containsKey(param.thisObject)) param.result = true
             }
         })
-        // The tiny final getter can be inlined into this verified paint caller.
         XposedBridge.framework().deoptimize(paint)
         WeChatUiHooks.hookMethod(paint, object : XC_MethodHook() {
             private fun drawProfileTint(param: MethodHookParam) {
@@ -327,27 +316,34 @@ internal object WeChatStatusGradientSurface {
                 profile.tint.draw(canvas)
             }
             override fun beforeHookedMethod(param: MethodHookParam) {
-                // Paint behind descendants so the glass shadows can cross the
-                // status inset without changing its native padding.
                 drawProfileTint(param)
             }
             override fun afterHookedMethod(param: MethodHookParam) {
-                // WeChat 8.0.81 paints its own opaque status background/child
-                // after the pre-pass; repaint the matched page tint on top so
-                // the system status band blends with the page background.
                 drawProfileTint(param)
             }
         })
         nativeStatusType = nativeStatus
-        WeChatUiHooks.hookAllMethods(View::class.java, "setPadding", object : XC_MethodHook() {
-            override fun beforeHookedMethod(param: MethodHookParam) {
-                if (writing) return
-                val view = param.thisObject as? View ?: return
-                val surface = nativeStatusOwners[view] ?: return
-                surface.nativePadding[view] = param.args[1] as Int
-                param.args[1] = 0
+    }
+
+    private fun watchNativeStatusOwner(surface: Surface, view: View, initialPadding: Int) {
+        nativeStatusOwners[view] = surface
+        surface.nativePadding[view] = initialPadding
+        nativeObservedPadding[view] = view.paddingTop
+        if (nativeStatusWatchers.put(view, Unit) != null) return
+        view.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            val owner = nativeStatusOwners[v] ?: return@addOnLayoutChangeListener
+            val observed = nativeObservedPadding[v]
+            if (observed == null) {
+                nativeObservedPadding[v] = v.paddingTop
+                return@addOnLayoutChangeListener
             }
-        })
+            val top = v.paddingTop
+            if (top != observed) {
+                owner.nativePadding[v] = top
+                nativeObservedPadding[v] = 0
+                if (top != 0) v.setPadding(v.paddingLeft, 0, v.paddingRight, v.paddingBottom)
+            }
+        }
     }
 
     private fun activityOf(view: View): Activity? {
@@ -365,8 +361,6 @@ internal object WeChatStatusGradientSurface {
     private fun embeddedChatInWindow(window: Window): Boolean {
         val chats = embeddedChats[window] ?: return false
         if (chats.isEmpty() || !window.decorView.getGlobalVisibleRect(windowBounds)) return false
-        // WeChat sets the host VISIBLE before translating it offscreen to stage
-        // entry. Only a laid-out conversation with on-screen content owns status.
         return chats.any { (chat, host) ->
             val container = host.get() ?: return@any false
             chat.isShown && chat.alpha > .01f && container.alpha > .01f &&
@@ -376,8 +370,6 @@ internal object WeChatStatusGradientSurface {
 
     fun show(container: View, gradient: WeChatStatusGradient, host: View, page: View?, progressive: Boolean) {
         val window = windowOf(container) ?: return
-        // The launcher can still be shown underneath the native chat during a
-        // slide transition. Its window-wide policy must yield to that chat.
         if (embeddedChatInWindow(window)) {
             hide(host)
             return
@@ -399,9 +391,9 @@ internal object WeChatStatusGradientSurface {
                     type = type.superclass
                 }
                 if (drawsStatus) {
-                    if (!surface.nativePadding.containsKey(ancestor)) surface.nativePadding[ancestor] = ancestor.paddingTop
-                    nativeStatusOwners[ancestor] = surface
+                    val nativeTop = surface.nativePadding.getOrPut(ancestor) { ancestor.paddingTop }
                     if (ancestor.paddingTop != 0) ancestor.setPadding(ancestor.paddingLeft, 0, ancestor.paddingRight, ancestor.paddingBottom)
+                    watchNativeStatusOwner(surface, ancestor, nativeTop)
                     if (ancestor is ViewGroup) {
                         surface.nativeClips.putIfAbsent(ancestor, ancestor.clipChildren to ancestor.clipToPadding)
                         if (ancestor.clipChildren) ancestor.clipChildren = false
@@ -460,14 +452,14 @@ internal object WeChatStatusGradientSurface {
             try {
                 surface.nativePadding.forEach { (view, top) ->
                     nativeStatusOwners.remove(view)
+                    nativeObservedPadding.remove(view)
+                    nativeStatusWatchers.remove(view)
                     if (!closing) view.setPadding(view.paddingLeft, top, view.paddingRight, view.paddingBottom)
                 }
                 if (!closing) {
                     surface.nativeClips.forEach { (view, flags) ->
                         view.clipChildren = flags.first; view.clipToPadding = flags.second
                     }
-                    // A status color write can add a system color view to
-                    // DecorView. The closing window must finish its own teardown.
                     window.statusBarColor = surface.originalColor
                     window.isStatusBarContrastEnforced = surface.originalContrast
                     if (decor != null && surface.extendsIntoStatus) decor.systemUiVisibility = (decor.systemUiVisibility and layoutFlags.inv()) or

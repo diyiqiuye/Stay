@@ -11,11 +11,9 @@ import android.graphics.RuntimeShader
 import android.graphics.Shader
 import kotlin.math.ceil
 
-/** Geometry-only distance mask. Never records app content or animates its bitmap. */
 internal class ContinuousEdgeFalloff {
     private data class Key(val w: Float, val h: Float, val geometry: Int, val reach: Float)
     private var maskKey: Key? = null
-    // Main panel and detached action may alternate on the same shader.
     private val masks = android.util.LruCache<Key, BitmapShader>(4)
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -53,9 +51,6 @@ internal class ContinuousEdgeFalloff {
             "uniform shader edgeDistanceMask;\nlayout(color) uniform half4 edgeTint;\n" + bloom.replace(
                 "float2 n = delta / max(length(delta), 0.001);",
                 """
-                // Measure direction in capsule-relative coordinates instead
-                // of pixels: otherwise most of the turn on a wide bar happens
-                // within one bar-height of the midpoint.
                 float2 lightDelta = delta / max(halfView, float2(1.0));
                 lightDelta.x *= 1.35;
                 float2 n = lightDelta / max(length(lightDelta), 0.001);
@@ -65,13 +60,8 @@ internal class ContinuousEdgeFalloff {
                 """
                 float brightness = clamp(lightEnergy * highlightAlpha / 0.75, 0.0, 1.0);
                 float normalizedDistance = 1.0 - float(edgeDistanceMask.eval(fragCoord).a);
-                // A gentle concave response across the full intensity range
-                // avoids the steep middle slope of a narrow smoothstep.
                 float widthResponse = brightness * (1.18 - 0.18 * brightness);
                 float width = mix(0.11, 1.0, widthResponse);
-                // Shift the crest slightly inside the glass. The outer shoulder
-                // ends at the real clip edge; only the inner shoulder widens
-                // with light intensity.
                 float crest = mix(0.045, 0.085, brightness);
                 float outerShoulder = mix(0.30, 1.0, smoothstep(0.0, crest, normalizedDistance));
                 float innerShoulder = 1.0 - smoothstep(crest, min(1.0, crest + width), normalizedDistance);

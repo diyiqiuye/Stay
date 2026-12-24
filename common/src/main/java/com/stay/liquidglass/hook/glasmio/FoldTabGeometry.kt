@@ -2,7 +2,6 @@ package com.stay.liquidglass.hook.glasmio
 
 import kotlin.math.roundToInt
 
-/** Same rounding for accessible hit slots and the moving artwork, including overlapping tabs. */
 internal class FoldTabGeometry(val width: Int, val height: Int, val tabWidth: Int, val count: Int) {
     private val item = tabWidth.coerceAtMost(width.coerceAtLeast(1))
     private val step = if (count > 1) (width - item).toFloat() / (count - 1) else 0f

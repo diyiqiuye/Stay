@@ -16,14 +16,6 @@ import com.stay.dex.Symbols
 import java.lang.reflect.AccessibleObject
 import java.lang.reflect.Member
 
-/**
- * Port of WeKit's RoundAvatars for WeChat 8.0.81 (3240).
- *
- * Radius argument positions verified against the decompiled host:
- * - com.tencent.mm.pluginsdk.ui.u.b(ImageView, String, float, boolean): index 2
- * - tv1.e.<init>(LifecycleScope, String, float, ...): index 2
- * - tv1.e.c(tv1.e, LifecycleScope, String, float, ...): index 3
- */
 object RoundAvatarHook {
 
     private const val TAG = "RoundAvatar"

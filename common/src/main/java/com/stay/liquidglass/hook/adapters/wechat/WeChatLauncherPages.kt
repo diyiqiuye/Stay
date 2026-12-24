@@ -3,7 +3,6 @@ package com.stay.liquidglass.hook.adapters.wechat
 import android.view.View
 import android.view.ViewGroup
 
-/** Identify LauncherUI's page owner by its native siblings, never APK resource numbers. */
 internal object WeChatLauncherPages {
     private const val PAGER = "com.tencent.mm.ui.base.CustomViewPager"
     const val TAB = "com.tencent.mm.ui.LauncherUIBottomTabView"
@@ -22,8 +21,6 @@ internal object WeChatLauncherPages {
         val getter = pager.getMethod("getCurrentItem")
         check(getter.returnType == Int::class.javaPrimitiveType)
         currentItem = getter
-        // WxViewPager owns this private transition writer. Public-only lookup
-        // on CustomViewPager misses it even though getCurrentItem is public.
         val setter = generateSequence<Class<*>>(pager) { it.superclass }.mapNotNull { type ->
             runCatching { type.getDeclaredMethod("setScrollState", Int::class.javaPrimitiveType) }.getOrNull()
         }.firstOrNull() ?: error("Missing native pager scroll-state writer")

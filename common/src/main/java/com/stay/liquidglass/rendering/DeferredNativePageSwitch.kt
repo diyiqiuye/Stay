@@ -6,7 +6,6 @@ import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import com.stay.liquidglass.hook.adapters.AdapterOwnedOverlay
 
-/** Reusable motion/commit barrier. Keeps the actual current page, no screenshot. */
 internal class DeferredNativePageSwitch(private val host: View, private val animating: () -> Boolean) {
     var waiting = false; private set
     private var generation = 0
@@ -25,8 +24,6 @@ internal class DeferredNativePageSwitch(private val host: View, private val anim
         parent.addView(blocker, parent.indexOfChild(host), FrameLayout.LayoutParams(-1, -1))
         shield = blocker; waiting = true; aborted = onAborted
         val token = generation
-        // A lost frame callback or an endless gesture must not strand a shield
-        // or dispatch an old page request after the user has left this window.
         host.postDelayed({ if (token == generation && waiting) cancel() }, 2000L)
         fun settled() {
             if (token != generation) return

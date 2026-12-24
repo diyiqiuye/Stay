@@ -10,11 +10,6 @@ import com.stay.core.Log2
 import com.stay.core.Prefs
 import java.io.File
 
-/**
- * Port of WeKit's DisableHostHotUpdates.
- * Hooks ShareTinkerInternals.isTinkerEnabled* to always return false while
- * enabled, disables Tinker patch services and clears the tinker patch dir.
- */
 object DisableHostHotUpdatesHook {
 
     private const val TAG = "DisableHotUpdate"

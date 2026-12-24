@@ -4,7 +4,6 @@ import java.util.List;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
-/** Relations, rather than resource numbers or private controller symbols. */
 public final class WeChatMomentsBindingContract {
     public record Binding<T>(T frost, T source, T feed, T header, T toolbar) {}
 

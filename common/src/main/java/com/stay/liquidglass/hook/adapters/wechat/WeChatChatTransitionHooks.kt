@@ -8,45 +8,12 @@ import com.stay.liquidglass.compat.XposedBridge
 import com.stay.liquidglass.compat.XposedHelpers
 import com.stay.liquidglass.compat.callbacks.XC_LoadPackage
 
-/** Preserved, currently dormant chat-exit hooks. Do not install without a separate regression pass. */
 internal object WeChatChatTransitionHooks {
     @Volatile private var weChatSwallowNextBackKeyUp = false
     private const val WECHAT_TARGET_PACKAGE = "com.tencent.mm"
     private const val WECHAT_CHATTING_CONTAINER_CLASS = "com.tencent.mm.ui.tools.TestTimeForChatting"
-    /**
-     * Chat-page transition signals for WeChat's embedded chat screen.
-     * Verified on device: the chat page is the androidx fragment
-     * ChattingUIFragment inside LauncherUI (container = the visible
-     * TestTimeForChatting), beside the MainUI list fragment.
-     *
-     * Back from the chat page is sequenced — the lift is cancelled while
-     * the chat window is still on screen, and only after that settled is
-     * the real back re-dispatched — through three interception points:
-     * - Activity.onBackPressed: legacy / gesture back dispatch.
-     * - The androidx OnBackPressedDispatcher path via
-     *   HookCoordinator/GlassInstaller.notifyBackPressed (predictive back).
-     * - Activity.dispatchKeyEvent for KEYCODE_BACK: WeChat's chat toolbar
-     *   arrow and other injected back key events can bypass
-     *   onBackPressed entirely.
-     *
-     * Exit detection is layered, because WeChat has several exit paths:
-     * - The real back gesture (OnBackInvokedDispatcher / animated exit)
-     *   pauses ChattingUIFragment at the exit commit — performPause carries
-     *   the signal (an Activity-pause mark discriminates backgrounding, and
-     *   isRemoving must NOT be used: WeChat never marks the chat fragment
-     *   removing, verified on device).
-     * - The arrow / injected keyevent paths exit silently (fragment stays
-     *   RESUMED, container simply flips to GONE) — TestTimeForChatting
-     *   .setVisibility(GONE) carries the signal there.
-     * Its performResume clears the exit arm; the androidx Fragment class is
-     * only loadable after the host app bootstraps, so its hooks are retried
-     * on every WeChat activity resume.
-     */
     fun install(lpparam: XC_LoadPackage.LoadPackageParam) {
         installWeChatNativeCloseHooks(lpparam)
-        // App-level pause marker: backgrounding (or another window covering
-        // LauncherUI, e.g. a profile page) pauses the Activity itself, which
-        // then dispatches the fragment pause. That is not a chat exit.
         XposedBridge.hookAllMethods(Activity::class.java, "onPause", object : XC_MethodHook() {
             override fun afterHookedMethod(param: MethodHookParam) {
                 val activity = param.thisObject as? Activity ?: return
@@ -59,9 +26,6 @@ internal object WeChatChatTransitionHooks {
                 val activity = param.thisObject as? Activity ?: return
                 if (activity.packageName != WECHAT_TARGET_PACKAGE) return
                 if (WeChatChatTransitionState.shouldSequenceWeChatChatBack(activity)) {
-                    // Consume this back: cancel the chat lift first (the chat
-                    // window stays on screen), and re-dispatch the real back
-                    // once the dropped fitting has settled.
                     param.setResult(null)
                     WeChatChatTransitionState.sequenceWeChatChatBack(activity) {
                         activity.onBackPressed()
@@ -71,10 +35,6 @@ internal object WeChatChatTransitionHooks {
                 WeChatChatTransitionState.notifyWeChatChatExiting(activity)
             }
         })
-        // WeChat's chat toolbar arrow (and other injected back key events)
-        // can bypass Activity.onBackPressed entirely. Intercept the
-        // synthesized KEYCODE_BACK at the dispatch entry so the same
-        // lift-first sequencing applies before WeChat starts its exit.
         XposedBridge.hookAllMethods(Activity::class.java, "dispatchKeyEvent", object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
                 val event = param.args.firstOrNull() as? KeyEvent ?: return
@@ -92,9 +52,6 @@ internal object WeChatChatTransitionHooks {
                         activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
                     }
                 } else if (event.action == KeyEvent.ACTION_UP && weChatSwallowNextBackKeyUp) {
-                    // The UP of the DOWN we consumed above arrives during the
-                    // sequencing delay; swallow it so WeChat never sees half a
-                    // back press.
                     weChatSwallowNextBackKeyUp = false
                     param.setResult(true)
                 }
@@ -107,14 +64,14 @@ internal object WeChatChatTransitionHooks {
                 maybeHookWeChatFragmentLifecycle(activity)
             }
         })
-        // TestTimeForChatting does not override setVisibility, so the hook sits
-        // on the base View method and filters by the exact class name.
-        XposedBridge.hookAllMethods(View::class.java, "setVisibility", object : XC_MethodHook() {
+        val chattingContainer = runCatching {
+            Class.forName(WECHAT_CHATTING_CONTAINER_CLASS, false, lpparam.classLoader)
+        }.getOrNull()
+        if (chattingContainer != null) XposedBridge.hookAllMethods(chattingContainer, "setVisibility", object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
                 val visibility = param.args.firstOrNull() as? Int ?: return
                 if (visibility != View.GONE && visibility != View.INVISIBLE) return
                 val view = param.thisObject as? View ?: return
-                if (view.javaClass.name != WECHAT_CHATTING_CONTAINER_CLASS) return
                 var context = view.context
                 while (context is android.content.ContextWrapper && context !is Activity) {
                     context = context.baseContext
@@ -131,9 +88,6 @@ internal object WeChatChatTransitionHooks {
     private var weChatFragmentLifecycleHooked = false
 
     private fun installWeChatNativeCloseHooks(lpparam: XC_LoadPackage.LoadPackageParam) {
-        // Verified against the local APK: NewChattingTabUI.f(boolean) invokes
-        // onExitBegin/onExitEnd BEFORE startAnimation. Delay the whole method,
-        // not startAnimation alone (by then the list has already resumed).
         val entries = listOf(
             "com.tencent.mm.ui.LauncherUI" to "closeChatting",
             "com.tencent.mm.ui.conversation.BaseConversationUI" to "closeChatting",
@@ -154,8 +108,6 @@ internal object WeChatChatTransitionHooks {
                     val args = param.args.clone()
                     param.setResult(if (method.returnType == Void.TYPE) null else true)
                     WeChatChatTransitionState.sequenceWeChatChatBack(activity) {
-                        // The sequence's redispatch guard bypasses this hook;
-                        // keep WeChat's exact method and original needAnim flag.
                         method.isAccessible = true
                         method.invoke(owner, *args)
                     }
@@ -184,11 +136,6 @@ internal object WeChatChatTransitionHooks {
                             XposedHelpers.callMethod(fragment, "getActivity") as? Activity
                         }.getOrNull() ?: return
                         if (isPause) {
-                            // WeChat's own back handling pauses the chat fragment
-                            // WITHOUT marking it removing (verified on device),
-                            // so isRemoving cannot be the exit discriminator.
-                            // An app-level pause (fresh mark below) instead means
-                            // backgrounding or a covered window — keep the lift.
                             if (WeChatChatTransitionState.wasWeChatHostPausedRecently(host)) {
                                 logWeChatFragmentEvent("performPause skipped (host paused)")
                                 return

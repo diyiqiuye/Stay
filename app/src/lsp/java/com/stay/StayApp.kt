@@ -16,8 +16,6 @@ class StayApp : Application(), XposedServiceHelper.OnServiceListener {
     override fun onCreate() {
         super.onCreate()
         Coui.initialize(defaultStyle = CouiMaterial3Style())
-        // A marker from a previous process/boot must not claim activation while
-        // LSPosed has not bound this module's service in the current process.
         clearActivationMarker()
         runCatching { XposedServiceHelper.registerListener(this) }
     }

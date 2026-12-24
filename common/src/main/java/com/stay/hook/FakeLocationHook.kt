@@ -3,6 +3,8 @@ package com.stay.hook
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.AdapterView
@@ -18,14 +20,10 @@ import java.lang.reflect.Method
 import java.util.Collections
 import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
 
-/**
- * Port of WeKit's FakeLocation adapted to WeChat 8.0.81 (3240).
- *
- * Location callbacks are matched by DexKit symbols from [com.stay.dex.Resolver].
- * On the first callback we hook getLatitude/getLongitude on the runtime
- * TencentLocation implementation and return the configured coordinates.
- */
 object FakeLocationHook {
 
     private const val TAG = "FakeLocation"
@@ -44,15 +42,116 @@ object FakeLocationHook {
     @Volatile
     private var installed = false
 
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val random = java.util.Random()
+
+    @Volatile
+    private var driftLat: Double = Double.NaN
+
+    @Volatile
+    private var driftLng: Double = Double.NaN
+
+    private var driftAnchorLat: Double = Double.NaN
+    private var driftAnchorLng: Double = Double.NaN
+
+    private val driftRunnable = object : Runnable {
+        override fun run() {
+            if (!Prefs.fakeLocationEnabled() || !Prefs.fakeLocationRandomEnabled()) {
+                driftLat = Double.NaN
+                driftLng = Double.NaN
+                return
+            }
+            val baseLat = Prefs.fakeLocationLat().toDouble()
+            val baseLng = Prefs.fakeLocationLng().toDouble()
+            if (driftAnchorLat.isNaN() || driftAnchorLat != baseLat || driftAnchorLng != baseLng) {
+                driftAnchorLat = baseLat
+                driftAnchorLng = baseLng
+            }
+            pickDriftPoint()
+            mainHandler.postDelayed(this, Prefs.fakeLocationRandomIntervalSec() * 1000L)
+        }
+    }
+
     fun install(loader: ClassLoader) {
         if (!installed) {
             synchronized(this) {
                 if (!installed) {
                     installed = true
                     installHooks(loader)
+                    Prefs.addConfigListener(Runnable {
+                        mainHandler.post { syncRandomDrift() }
+                    })
+                    syncRandomDrift()
                 }
             }
         }
+    }
+
+    private fun syncRandomDrift() {
+        mainHandler.removeCallbacks(driftRunnable)
+        if (!Prefs.fakeLocationEnabled() || !Prefs.fakeLocationRandomEnabled()) {
+            driftLat = Double.NaN
+            driftLng = Double.NaN
+            driftAnchorLat = Double.NaN
+            driftAnchorLng = Double.NaN
+            return
+        }
+        val baseLat = Prefs.fakeLocationLat().toDouble()
+        val baseLng = Prefs.fakeLocationLng().toDouble()
+        if (driftAnchorLat.isNaN() || driftAnchorLat != baseLat || driftAnchorLng != baseLng ||
+            driftLat.isNaN() || driftLng.isNaN()
+        ) {
+            driftAnchorLat = baseLat
+            driftAnchorLng = baseLng
+            pickDriftPoint()
+        }
+        mainHandler.postDelayed(driftRunnable, Prefs.fakeLocationRandomIntervalSec() * 1000L)
+    }
+
+    private fun pickDriftPoint() {
+        val anchorLat = driftAnchorLat
+        val anchorLng = driftAnchorLng
+        if (anchorLat.isNaN() || anchorLng.isNaN()) return
+        val radius = Prefs.fakeLocationRandomRadiusM().toDouble()
+        val prevLat = driftLat
+        val prevLng = driftLng
+        var lat = anchorLat
+        var lng = anchorLng
+        for (attempt in 0 until 8) {
+            val bearing = random.nextDouble() * Math.PI * 2.0
+            val distance = radius * sqrt(random.nextDouble())
+            val dLat = distance * cos(bearing) / 111320.0
+            val dLng = distance * sin(bearing) /
+                (111320.0 * cos(Math.toRadians(anchorLat)).coerceAtLeast(0.01))
+            lat = (anchorLat + dLat).coerceIn(-90.0, 90.0)
+            lng = (anchorLng + dLng).coerceIn(-180.0, 180.0)
+            if (!prevLat.isNaN() && !prevLng.isNaN()) {
+                val moved = haversineMeters(prevLat, prevLng, lat, lng)
+                if (moved >= maxOf(1.0, radius * 0.02)) break
+            } else {
+                break
+            }
+        }
+        driftLat = lat
+        driftLng = lng
+    }
+
+    private fun haversineMeters(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLng = Math.toRadians(lng2 - lng1)
+        val a = sin(dLat / 2) * sin(dLat / 2) +
+            cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sin(dLng / 2) * sin(dLng / 2)
+        return 2 * 6371000.0 * kotlin.math.asin(sqrt(a.coerceIn(0.0, 1.0)))
+    }
+
+    private fun currentLatitude(): Double {
+        val drift = driftLat
+        return if (Prefs.fakeLocationRandomEnabled() && !drift.isNaN()) drift else Prefs.fakeLocationLat().toDouble()
+    }
+
+    private fun currentLongitude(): Double {
+        val drift = driftLng
+        return if (Prefs.fakeLocationRandomEnabled() && !drift.isNaN()) drift else Prefs.fakeLocationLng().toDouble()
     }
 
     private fun installHooks(loader: ClassLoader) {
@@ -120,11 +219,7 @@ object FakeLocationHook {
                 object : HookCallback() {
                     override fun beforeHookedMethod(param: HookParam) {
                         if (!Prefs.fakeLocationEnabled()) return
-                        param.result = if (latitude) {
-                            Prefs.fakeLocationLat().toDouble()
-                        } else {
-                            Prefs.fakeLocationLng().toDouble()
-                        }
+                        param.result = if (latitude) currentLatitude() else currentLongitude()
                     }
                 },
             )

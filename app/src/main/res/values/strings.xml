@@ -26,6 +26,27 @@
     <string name="feature_biz_message_list">订阅号消息列表</string>
     <string name="feature_voice_forward">语音转发</string>
     <string name="feature_auto_raw_image">自动勾选原图</string>
+    <string name="feature_auto_view_original">自动查看原图</string>
+    <string name="feature_home_quick_panel">主页快捷面板</string>
+    <string name="fake_location_random_title">随机移动</string>
+    <string name="fake_location_random_enabled">自动随机移动</string>
+    <string name="fake_location_random_enabled_summary">每隔设定秒数在设定半径内随机切换不同坐标</string>
+    <string name="fake_location_random_radius">移动范围（米，10–2000）</string>
+    <string name="fake_location_random_interval">切换间隔（秒，5–600）</string>
+    <string name="home_quick_panel_summary">点击底栏右侧圆钮打开快捷浮岛面板</string>
+    <string name="home_quick_panel_section_cards">卡片</string>
+    <string name="home_quick_panel_card_time">时间日期卡</string>
+    <string name="home_quick_panel_card_time_summary">显示日期、星期与农历</string>
+    <string name="home_quick_panel_card_wallet">钱包余额卡</string>
+    <string name="home_quick_panel_card_wallet_summary">默认隐藏余额，点击临时显示，关闭面板恢复隐藏</string>
+    <string name="home_quick_panel_card_hitokoto">一言卡</string>
+    <string name="home_quick_panel_card_hitokoto_summary">点击卡片换一句，显示来源与作者</string>
+    <string name="home_quick_panel_section_actions">快捷动作</string>
+    <string name="home_quick_panel_act_mark_read">一键清空未读</string>
+    <string name="home_quick_panel_act_scan">扫一扫</string>
+    <string name="home_quick_panel_act_pay">收付款</string>
+    <string name="home_quick_panel_act_add_friend">加好友</string>
+    <string name="home_quick_panel_act_moments">朋友圈</string>
     <string name="feature_force_notify_unlimited">提醒无限制</string>
     <string name="dialog_done">完成</string>
 
@@ -157,6 +178,14 @@
     <string name="message_time_cancel">取消</string>
     <string name="message_time_invalid_number">数字格式不正确</string>
 
+    <string name="feature_swipe_ops">消息滑动快捷手势</string>
+    <string name="swipe_ops_row_summary">点击展开详细设置</string>
+    <string name="swipe_ops_usage">左滑引用消息；右滑保存表情/保存图片/复读</string>
+    <string name="swipe_ops_repeat">右滑复读</string>
+    <string name="swipe_ops_sticker">右滑保存表情</string>
+    <string name="swipe_ops_image">右滑保存图片</string>
+    <string name="swipe_ops_close">关闭</string>
+
     <string name="glass_section_basic">基础</string>
     <string name="glass_section_appearance">外观</string>
     <string name="glass_section_size">尺寸</string>
@@ -196,8 +225,6 @@
     <string name="glass_bottom_bar_margin_summary">50%–200% · 默认 100%（数值越大离底部越远）</string>
     <string name="glass_wechat_rebuild_menu">重构微信加号菜单</string>
     <string name="glass_wechat_rebuild_menu_summary">聊天页加号菜单改为液态玻璃列表</string>
-    <string name="glass_wechat_detached_fold">折叠置顶独立按钮</string>
-    <string name="glass_wechat_detached_fold_summary">折叠置顶聊天时使用独立液态玻璃按钮</string>
 
     <string name="feature_fake_location">虚拟定位</string>
     <string name="feature_fake_location_desc">修改微信获取的经纬度位置</string>
@@ -235,4 +262,42 @@
     <string name="feature_remove_official_account_ads">公众号去广告</string>
     <string name="feature_remove_article_ads">去除文章广告</string>
     <string name="feature_disable_host_hot_updates">禁用微信热更新</string>
+    <string name="feature_conversation_aggregation">对话归拢</string>
+    <string name="conversation_aggregation_summary">将多个对话放入首页归拢文件夹并显示汇总未读</string>
+    <string name="feature_conversation_add_to_folder">添加至归拢文件夹</string>
+    <string name="conversation_add_to_folder_summary">首页长按对话时显示“加入文件夹”菜单</string>
+    <string name="feature_grouping_summary">显示分组未读、计入公众号未读</string>
+
+    <string name="conversation_folders_title">文件夹管理</string>
+    <string name="conversation_folders_new">新建文件夹</string>
+    <string name="conversation_folders_reload">重载索引</string>
+    <string name="conversation_folders_empty">暂无文件夹，点击“新建文件夹”创建</string>
+    <string name="conversation_folders_name">文件夹名称</string>
+    <string name="conversation_folders_type">类型</string>
+    <string name="conversation_folders_members">选择成员（已选 %1$d）</string>
+    <string name="conversation_folders_sql_select">SQL 取列（默认 r.username）</string>
+    <string name="conversation_folders_sql_where">SQL WHERE 条件（如 r.username LIKE \'%@chatroom\'）</string>
+    <string name="conversation_folders_sql_help">可用表别名：r=rcontact，i=img_flag，c=rconversation\n示例：r.username LIKE \'%@chatroom\' 或 c.unReadCount &gt; 0</string>
+    <string name="conversation_folders_save">保存</string>
+    <string name="conversation_folders_delete">删除</string>
+    <string name="conversation_folders_delete_title">删除文件夹</string>
+    <string name="conversation_folders_delete_confirm">确定删除「%1$s」？</string>
+    <string name="conversation_folders_edit_title">编辑文件夹</string>
+    <string name="conversation_folders_create_title">新建文件夹</string>
+    <string name="conversation_folders_name_required">请填写文件夹名称</string>
+    <string name="conversation_folders_saved">已保存</string>
+    <string name="conversation_folders_deleted">已删除</string>
+    <string name="conversation_folders_loading">正在读取微信会话…</string>
+    <string name="conversation_folders_load_empty">未获取到微信会话，请先打开微信并启用 Stay 模块</string>
+    <string name="conversation_folders_picker_title">选择对话（已选 %1$d）</string>
+    <string name="conversation_folders_confirm">确定</string>
+    <string name="conversation_folders_type_manual">手动选择</string>
+    <string name="conversation_folders_type_groups">所有群聊</string>
+    <string name="conversation_folders_type_officials">所有公众号</string>
+    <string name="conversation_folders_type_sql">自定义 SQL</string>
+    <string name="conversation_folders_type_count">%1$s · %2$d 个对话</string>
+    <string name="conversation_add_to_folder_open_config">添加后打开文件夹配置对话框</string>
+    <string name="conversation_add_to_folder_open_config_summary">加入文件夹后显示成员数量与移出入口</string>
+    <string name="glass_message_menu_title">长按弹窗</string>
+    <string name="glass_message_menu_summary">首页会话长按菜单与聊天消息长按弹窗默认使用液态玻璃效果。</string>
 </resources>

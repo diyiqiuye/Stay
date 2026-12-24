@@ -1,6 +1,5 @@
 package com.stay.liquidglass.config
 
-/** Material only: this never owns native view binding, layout or navigation. */
 internal enum class GlassMaterialMode {
     LIQUID, FROSTED, SOLID, CLEAR;
 
@@ -15,7 +14,6 @@ internal enum class GlassMaterialMode {
         fun usesIndependentSettings(packageName: String): Boolean =
             packageName == "com.miui.home" || packageName == "com.android.systemui"
 
-        /** Do not change adapter-owned calibration while in liquid mode. */
         fun forHost(raw: GlassConfig, adapted: GlassConfig, packageName: String): GlassConfig {
             val policy = if (usesIndependentSettings(packageName)) adapted.materialMode else raw.materialMode
             val solid = policy == SOLID || (policy == LIQUID && adapted.solidBarEnabled)
@@ -50,7 +48,6 @@ internal enum class GlassMaterialMode {
 internal val GlassConfig.materialMode: GlassMaterialMode
     get() = GlassMaterialMode.resolve(solidBarEnabled, liquidGlassEnabled, blurRadius)
 
-/** App-specific modes for the two system surfaces do not inherit the manager's switches. */
 internal fun GlassConfig.materialDefaultsFor(packageName: String): GlassConfig {
     if (!GlassMaterialMode.usesIndependentSettings(packageName)) return this
     val independent = GlassConfig()
@@ -62,7 +59,6 @@ internal fun GlassConfig.materialDefaultsFor(packageName: String): GlassConfig {
     )
 }
 
-/** The registry resolves package aliases to the same navigation adapter key. */
 internal fun supportsBottomEdgeBlur(adapterKey: String?): Boolean = when (adapterKey) {
     null, "douyin", "tiktok", "hongguo" -> false
     else -> true

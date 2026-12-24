@@ -22,7 +22,6 @@ import androidx.compose.ui.geometry.Rect as MotionRect
 import io.github.neoruaa.glasmio.glass.LiquidMenuMorphMotion
 import kotlin.math.roundToInt
 
-/** One conversation, one transient overlay. No popup focus or input connection changes. */
 internal class WeChatAttachmentList {
     private var pressed: View? = null
     private val hit = Rect()
@@ -91,7 +90,6 @@ internal class WeChatAttachmentList {
         }
     }
 
-    // Match the Glasmio menu selection capsule and its 0.30 s fade spring.
     private class MenuRow(context: android.content.Context, dark: Boolean) : LinearLayout(context) {
         private val tint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = if (dark) Color.WHITE else 0xff767680.toInt()
@@ -200,8 +198,6 @@ internal class WeChatAttachmentList {
         return true
     }
 
-    // WeChat assets have different transparent borders. Measure just the
-    // detached icon at first layout, then keep the original high-resolution art.
     private class ArtworkBounds(private val size: Int, private val extent: Int) : View.OnLayoutChangeListener {
         private val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         private val canvas = Canvas(bitmap)
@@ -212,7 +208,6 @@ internal class WeChatAttachmentList {
             if (r - l != size || b - t != size) return
             v.removeOnLayoutChangeListener(this)
             val icon = v as ImageView
-            // Network artwork may arrive after layout or use a hardware bitmap.
             val inset = (size - extent) / 2
             if (icon.drawable == null) {
                 icon.setPadding(inset, inset, inset, inset)
@@ -282,14 +277,11 @@ internal class WeChatAttachmentList {
             val count = adapter.count
             if (count !in 1..64 || rows.childCount + count > 64) return false
             for (index in 0 until count) {
-                // Bind detached native cells so the original holder/tag and page-local index survive.
                 val cell = adapter.getView(index, null, grid) as? ViewGroup ?: return false
                 val frame = cell.getChildAt(0) as? ViewGroup ?: return false
                 val column = frame.getChildAt(0) as? LinearLayout ?: return false
                 val images = column.getChildAt(0) as? ViewGroup ?: return false
                 val label = (column.getChildAt(1) as? TextView)?.text?.takeIf { it.isNotBlank() } ?: return false
-                // getView makes the background-only plate visible underneath
-                // both the local icon and the asynchronously loaded alternative.
                 val icon = (0 until images.childCount).asSequence().map(images::getChildAt)
                     .filterIsInstance<ImageView>().filter { it.visibility == View.VISIBLE }
                     .filterNot { it === images.getChildAt(0) && it.drawable == null && it.background != null }
@@ -299,8 +291,6 @@ internal class WeChatAttachmentList {
                     minimumHeight = dp(48)
                     setPadding(dp(18), dp(5), dp(16), dp(5))
                 }
-                // The cell was inflated with null convertView and belongs only to this
-                // menu. Keep its live image view for asynchronously populated artwork.
                 if (cell.parent != null || cell.tag == null) return false
                 images.removeView(icon)
                 row.addView(icon.apply {
@@ -357,8 +347,6 @@ internal class WeChatAttachmentList {
             isFocusable = false
             setOnClickListener { transition?.exit() }
         }
-        // HWUI bounds the temporary alpha layer even with clipChildren disabled.
-        // Include the exterior shadow in that layer throughout the morph.
         val halo = dp(36)
         val card = FrameLayout(context).apply {
             clipChildren = false
@@ -369,8 +357,6 @@ internal class WeChatAttachmentList {
         val glass = WeChatConversationGlassPanel(context, scene, config, h / density, percent,
             nativeSurfaceColor = color, fixedBlurDp = WeChatMenuMaterial.BLUR_DP, darkHighlightColor = WeChatMenuMaterial.DARK_HIGHLIGHT)
         card.addView(glass, -1, -1)
-        // The scroll canvas moves with the content. Clip its stationary parent
-        // in the same coordinate space as the glass, leaving the shadow outside.
         val viewport = object : FrameLayout(context) {
             override fun dispatchDraw(canvas: Canvas) {
                 val save = canvas.save()

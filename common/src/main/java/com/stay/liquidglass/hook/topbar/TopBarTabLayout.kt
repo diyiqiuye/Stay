@@ -5,12 +5,10 @@ import android.graphics.Typeface
 import kotlin.math.roundToInt
 import kotlin.math.ceil
 
-/** Immutable slot proportions. Drawing, hit tests and lens geometry share these edges. */
 internal class TopBarTabLayout private constructor(private val edges: FloatArray,
     val desiredWidth: Float, val preferredWidths: List<Float>, private val contentWidth: Float) {
     val size get() = edges.size - 1
     fun wrapWidth(available: Int): Int = minOf(ceil(desiredWidth).toInt(), available.coerceAtLeast(1))
-    // Don't shrink text just because the optional breathing room cannot fit.
     fun fitScale(width: Int): Float = (width / contentWidth).coerceIn(.01f, 1f)
     fun fraction(left: Float): Float {
         val position = (left * size).coerceIn(0f, size.toFloat())
@@ -55,7 +53,6 @@ internal class TopBarTabLayout private constructor(private val edges: FloatArray
         internal fun titleSlotWidth(textWidth: Float, density: Float): Float =
             maxOf(36f * density, textWidth + 16f * density)
 
-        /** Null titles are icon/action slots, not text measured as empty space. */
         fun measure(paint: Paint, titles: List<String?>, density: Float, textPx: Float): TopBarTabLayout {
             paint.textSize = textPx
             val widths = FloatArray(titles.size) { i ->

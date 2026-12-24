@@ -12,7 +12,6 @@ import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Java-style callback matching the upstream compat contract, backed by Stay's Hooks. */
 abstract class XC_MethodHook {
     open fun beforeHookedMethod(param: MethodHookParam) {}
     open fun afterHookedMethod(param: MethodHookParam) {}
@@ -20,31 +19,51 @@ abstract class XC_MethodHook {
     class MethodHookParam {
         @JvmField var thisObject: Any? = null
         @JvmField var args: Array<Any?> = emptyArray()
-        @JvmField var result: Any? = null
-        @JvmField var throwable: Throwable? = null
+        private var value: Any? = null
+        private var error: Throwable? = null
         @JvmField var returnEarly: Boolean = false
 
-        fun getResult(): Any? = result
+        @get:JvmName("resultValue")
+        @set:JvmName("resultValueSet")
+        var result: Any?
+            get() = value
+            set(v) {
+                value = v
+                error = null
+                returnEarly = true
+            }
+
+        @get:JvmName("throwableValue")
+        @set:JvmName("throwableValueSet")
+        var throwable: Throwable?
+            get() = error
+            set(v) {
+                error = v
+                value = null
+                returnEarly = true
+            }
+
+        fun getResult(): Any? = value
 
         fun setResult(value: Any?) {
-            result = value
-            throwable = null
+            this.value = value
+            error = null
             returnEarly = true
         }
 
-        fun getThrowable(): Throwable? = throwable
+        fun getThrowable(): Throwable? = error
 
-        fun hasThrowable(): Boolean = throwable != null
+        fun hasThrowable(): Boolean = error != null
 
         fun setThrowable(value: Throwable?) {
-            throwable = value
-            result = null
+            error = value
+            this.value = null
             returnEarly = true
         }
 
         fun outcome(value: Any?, error: Throwable?) {
-            result = value
-            throwable = error
+            this.value = value
+            this.error = error
         }
     }
 
@@ -97,12 +116,16 @@ object XposedBridge {
 
     private fun hookOne(method: Executable, hook: XC_MethodHook): XC_MethodHook.Unhook {
         val active = AtomicBoolean(true)
+        val params = java.util.Collections.synchronizedMap(
+            java.util.WeakHashMap<HookParam, XC_MethodHook.MethodHookParam>(),
+        )
         val callback = object : HookCallback() {
             override fun beforeHookedMethod(param: HookParam) {
                 if (!active.get()) return
                 val compat = XC_MethodHook.MethodHookParam()
                 compat.thisObject = param.thisObject
                 compat.args = param.args
+                params[param] = compat
                 try {
                     hook.beforeHookedMethod(compat)
                 } catch (t: Throwable) {
@@ -122,10 +145,12 @@ object XposedBridge {
 
             override fun afterHookedMethod(param: HookParam) {
                 if (!active.get()) return
-                val compat = XC_MethodHook.MethodHookParam()
+                val compat = params.remove(param) ?: XC_MethodHook.MethodHookParam().also {
+                    it.thisObject = param.thisObject
+                    it.args = param.args
+                }
                 compat.thisObject = param.thisObject
                 compat.args = param.args
-                compat.result = param.result
                 compat.outcome(param.result, null)
                 try {
                     hook.afterHookedMethod(compat)
@@ -162,7 +187,6 @@ object XposedBridge {
 
     @JvmStatic
     fun initialize(framework: Any?) {
-        // Stay manages its framework backend through Hooks.
     }
 }
 
@@ -242,7 +266,6 @@ object XposedHelpers {
                     if (p.isPrimitive) { ok = false; break }
                     score += 10
                 } else if (box(p).isInstance(arg)) {
-                    // exact or widening; keep simple scoring by assignability depth
                     if (box(p) != arg.javaClass) score += 1
                 } else {
                     ok = false; break

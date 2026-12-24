@@ -94,13 +94,9 @@ internal class WeChatConversationGlassPanel(
         override fun liveBackdropTransform(parent: View, host: View, out: Matrix): Boolean {
             out.reset()
             if (parent.rootView !== host.rootView) {
-                // A PopupWindow has its own origin. Its animation moves the
-                // complete surface after the chat scene has been sampled.
                 parent.getLocationOnScreen(sourcePosition)
                 host.getLocationOnScreen(hostPosition)
                 host.getLocationInWindow(localPosition)
-                // Subtract the popup origin and the final local placement. The
-                // decor scales the sampled glass and native actions together.
                 out.setTranslate((sourcePosition[0] - hostPosition[0] + localPosition[0] - bounds.left).toFloat(),
                     (sourcePosition[1] - hostPosition[1] + localPosition[1] - bounds.top).toFloat())
                 return true
@@ -171,8 +167,6 @@ internal class WeChatConversationGlassPanel(
             companionDark = dark
             shadow.discardDisplayList()
         }
-        // The existing display list fades with the native menu. Geometry or
-        // theme changes alone need to record the exterior shadow again.
         if (shadow.alpha != opacity) shadow.setAlpha(opacity)
         if (!shadow.hasDisplayList()) invalidate()
     }
@@ -263,9 +257,6 @@ internal class WeChatConversationGlassPanel(
     }
 
     private fun backingColor(scene: View): Int {
-        // The retained message node includes the wallpaper and rows. Its
-        // transparent pixels still need the chat window's backing colour
-        // before blur/refraction, including the padded area around the lens.
         var current: View? = scene
         while (current != null) {
             val color = (current.background?.current as? ColorDrawable)?.color

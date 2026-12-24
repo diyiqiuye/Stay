@@ -7,7 +7,6 @@ import com.stay.liquidglass.config.GlassConfig
 import com.stay.liquidglass.hook.adapters.AppNavigationState
 import com.stay.liquidglass.hook.glasmio.GlasmioPanel
 
-/** Minimal XHS placeholders so shared LiquidTab UI infrastructure compiles in the WeChat-only build. */
 internal object XhsGlassFace {
     var transparency: Float = 0f
     fun commit(face: Any?) {}

@@ -17,7 +17,6 @@ import javax.crypto.spec.GCMParameterSpec
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 
-/** Four replaceable private-cache slots. No images/assets are shipped with the module. */
 internal class WeChatPageSnapshotStore(private val directory: File,
     private val status: (WeChatPreviewDiagnostics.Stage)->Unit = {}) {
     private class Rejected(val stage: WeChatPreviewDiagnostics.Stage) : Exception()
@@ -66,7 +65,7 @@ internal class WeChatPageSnapshotStore(private val directory: File,
         }
         fun authenticate(input: CipherInputStream) {
             val tail=ByteArray(8192)
-            while(input.read(tail)!=-1) { /* Verify the final GCM tag, even after a bounds-only decode. */ }
+            while(input.read(tail)!=-1) {   }
         }
         DataInputStream(entry.inputStream().buffered()).use { input ->
             decrypted(input).use { png ->
@@ -105,8 +104,6 @@ internal class WeChatPageSnapshotStore(private val directory: File,
                 out.writeInt(MAGIC); out.writeUTF(key); out.writeLong(time)
                 out.writeInt(bitmap.width); out.writeInt(bitmap.height)
                 check(cipher.iv.size==12);out.writeInt(cipher.iv.size);out.write(cipher.iv)
-                // Cipher.close() must write its GCM tag without prematurely
-                // closing the caller-owned header/file stream on Android.
                 CipherOutputStream(LeaveOpenOutputStream(out),cipher).use { encrypted ->
                     check(software.compress(Bitmap.CompressFormat.PNG, 100, encrypted))
                 }
@@ -121,7 +118,6 @@ internal class WeChatPageSnapshotStore(private val directory: File,
         } finally { software?.recycle(); pending.delete() }
     }
     fun clear() {
-        // Exact module-owned slots only; no recursive deletion or native data access.
         for (index in 0..3) { file(index).delete(); File(directory, "$index.pending").delete() }
     }
 }

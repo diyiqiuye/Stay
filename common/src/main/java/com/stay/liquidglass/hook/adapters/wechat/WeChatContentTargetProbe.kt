@@ -6,7 +6,6 @@ import android.view.ViewGroup
 import android.os.SystemClock
 import com.stay.liquidglass.compat.XposedBridge
 
-/** Per-host target finder for WeChat native navigation colour repairs. */
 internal class WeChatContentTargetProbe {
     fun resolveTarget(host: View, root: ViewGroup, foldBar: View?, foldProxy: View?, veil: WeChatVeilController): View? {
 
@@ -58,9 +57,7 @@ internal class WeChatContentTargetProbe {
 
             if (!child.getGlobalVisibleRect(rect)) continue
 
-            // The root view spans its window at the origin, so the on-screen
 
-            // area is the intersection with the root bounds.
 
             if (!rect.intersect(0, 0, root.width, root.height)) continue
 

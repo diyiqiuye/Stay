@@ -20,7 +20,6 @@ import com.stay.liquidglass.hook.setBottomBarSquircle
 import java.util.WeakHashMap
 import kotlin.math.abs
 
-/** Fit the native attachment grid and its page indicator inside one floating card. */
 internal class WeChatChatAttachmentCard(private val host: ViewGroup, private val menu: ViewGroup) {
     private var body: LinearLayout? = null
     private var nativeParams: LinearLayout.LayoutParams? = null
@@ -83,12 +82,9 @@ internal class WeChatChatAttachmentCard(private val host: ViewGroup, private val
         val nativeTop = menu.top + shell.top + shell.paddingTop + original.topMargin
         val top = maxOf(nativeTop, inputBottom + gap - hostBounds.top)
         val topInset = top - nativeTop
-        // AppPanel gives this body an explicit height based on the current IME
-        // size. Keep that outer reservation and take both gaps out of the body.
         host.getLocationOnScreen(hostLocation)
         val nativeBottom = nativeTop + original.height - gap
         val screenEdge = screenBottom - gap - hostLocation[1] + footerShift
-        // Correct physical-pixel rounding without resizing during native IME motion.
         val screenCorrection = (screenEdge - nativeBottom).takeIf { abs(it) <= 2 } ?: 0
         val availableHeight = nativeBottom - top
         if (availableHeight <= 0) {
@@ -137,8 +133,6 @@ internal class WeChatChatAttachmentCard(private val host: ViewGroup, private val
             content.layoutParams = fitted
         }
         if (fit == null || resize || !laidOut(height)) {
-            // Before the native pager has measured the final body, a tall or
-            // full-width intermediate card would be visible during its fade.
             shadowOpacity = 0f
             selectClip(emptyClip)
             if (!resize) host.postInvalidateOnAnimation()
@@ -268,8 +262,6 @@ internal class WeChatChatAttachmentCard(private val host: ViewGroup, private val
         val removeFromTop = tileBounds.top - inset
         if (inset <= 0 || removeFromTop <= 0 || removeFromTop > grid.paddingTop) return null
         val rows = (grid.childCount + grid.numColumns - 1) / grid.numColumns
-        // AppPanel allocates its spare grid height across rows + 1 gaps. Keep
-        // its adaptive row spacing while reducing the spare height.
         val gridHeight = grid.height - removeFromTop * (rows + 1)
         if (gridHeight <= 0) return null
         val dots = content.getChildAt(1)
@@ -311,8 +303,6 @@ internal class WeChatChatAttachmentCard(private val host: ViewGroup, private val
         }
     }
 
-    // The native flipper builds its grid adapters on first measure. Measure
-    // only the hidden pager, never show the bottom panel or resize the IME.
     fun listPager(): ViewGroup? {
         val content = findBody() ?: return null
         val pager = content.getChildAt(0) as? ViewGroup ?: return null

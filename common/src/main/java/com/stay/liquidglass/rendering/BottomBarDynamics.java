@@ -1,12 +1,9 @@
 package com.stay.liquidglass.rendering;
-/** Dimensionless velocity deformation shared by injected and manager bars. */
 public final class BottomBarDynamics {
     private BottomBarDynamics() {}
     public static float indicatorOutset(float restingHeight, float verticalScale) {
         return Math.max(0f, restingHeight * .5f * (verticalScale - 1f));
     }
-    /** Reduced finger distance from the navigation centre with a smooth,
-     * symmetric physical-pixel limit. Gesture ownership gates this to dragging. */
     public static float dragVerticalOffset(float deltaY, float density, float limitDp) {
         return dragVerticalOffset(deltaY, density, limitDp, 0f);
     }

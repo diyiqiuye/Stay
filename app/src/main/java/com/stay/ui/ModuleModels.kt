@@ -56,7 +56,9 @@ internal fun primaryFeatures(): List<FeatureSpec> = listOf(
 
 internal fun chatFeatures(): List<FeatureSpec> = listOf(
     FeatureSpec(Prefs.MESSAGE_TIME_ENABLED, R.string.feature_message_time, MiuixIcons.Stopwatch, false),
+    FeatureSpec(Prefs.SWIPE_OPS_ENABLED, R.string.feature_swipe_ops, MiuixIcons.Send, false),
     FeatureSpec(Prefs.AUTO_RAW_IMAGE, R.string.feature_auto_raw_image, MiuixIcons.Photos, false),
+    FeatureSpec(Prefs.AUTO_VIEW_ORIGINAL, R.string.feature_auto_view_original, MiuixIcons.Photos, false),
     FeatureSpec(Prefs.FORCE_NOTIFY_UNLIMITED, R.string.feature_force_notify_unlimited, MiuixIcons.Notes, false),
     FeatureSpec(Prefs.DISABLE_PAT, R.string.feature_disable_pat, MiuixIcons.Blocklist, false),
 )
@@ -88,6 +90,7 @@ internal fun featureGroups(): List<FeatureGroup> = listOf(
             FeatureSpec(Prefs.LIQUID_GLASS_ENABLED, R.string.feature_liquid_glass, MiuixIcons.HorizontalSplit, false),
             FeatureSpec(Prefs.CENTER_PROFILE_CARD_ENABLED, R.string.feature_center_profile_card, MiuixIcons.Contacts, false),
             FeatureSpec(Prefs.HIDE_ME_TAB_ENABLED, R.string.feature_hide_me_tab, MiuixIcons.Blocklist, false),
+            FeatureSpec(Prefs.HOME_QUICK_PANEL_ENABLED, R.string.feature_home_quick_panel, MiuixIcons.GridView, false),
         ),
     ),
     FeatureGroup(
@@ -95,11 +98,10 @@ internal fun featureGroups(): List<FeatureGroup> = listOf(
         MiuixIcons.Sort,
         listOf(
             FeatureSpec(Prefs.GROUPING_ENABLED, R.string.feature_grouping, MiuixIcons.Sort, false),
-            FeatureSpec(Prefs.GROUP_SHOW_UNREAD, R.string.feature_group_unread, MiuixIcons.GridView, false),
             FeatureSpec(
-                Prefs.GROUP_INCLUDE_OFFICIAL_UNREAD,
-                R.string.feature_group_official,
-                MiuixIcons.Community,
+                Prefs.CONVERSATION_AGGREGATION_ENABLED,
+                R.string.feature_conversation_aggregation,
+                MiuixIcons.Notes,
                 false,
             ),
         ),

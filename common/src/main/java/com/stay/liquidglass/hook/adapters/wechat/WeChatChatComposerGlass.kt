@@ -1,5 +1,6 @@
 package com.stay.liquidglass.hook.adapters.wechat
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.res.ColorStateList
 import android.graphics.Canvas
@@ -18,6 +19,7 @@ import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageButton
@@ -35,7 +37,6 @@ import java.util.WeakHashMap
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Skin the native composer and let WeChat continue to own text input, panels and IME motion. */
 internal object WeChatChatComposerGlass {
     private const val PACKAGE = "com.tencent.mm"
     private const val FOOTER = "com.tencent.mm.pluginsdk.ui.chat.ChatFooter"
@@ -58,11 +59,53 @@ internal object WeChatChatComposerGlass {
     }
 
     private val masked = WeakHashMap<View, NativeBackground>()
+    private val maskWatchers = WeakHashMap<View, MaskWatcher>()
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    private class MaskWatcher(private val view: View) :
+        android.view.ViewTreeObserver.OnPreDrawListener, View.OnAttachStateChangeListener {
+        private var observer: android.view.ViewTreeObserver? = null
+
+        fun bind() {
+            val next = view.viewTreeObserver
+            if (observer === next) return
+            observer?.takeIf { it.isAlive }?.removeOnPreDrawListener(this)
+            observer = next
+            next.addOnPreDrawListener(this)
+        }
+
+        override fun onPreDraw(): Boolean {
+            WeChatChatComposerGlass.enforceMask(view)
+            return true
+        }
+
+        override fun onViewAttachedToWindow(v: View) {
+            bind()
+            WeChatChatComposerGlass.enforceMask(v)
+        }
+
+        override fun onViewDetachedFromWindow(v: View) {
+            observer?.takeIf { it.isAlive }?.removeOnPreDrawListener(this)
+            observer = null
+        }
+
+        fun detach() {
+            observer?.takeIf { it.isAlive }?.removeOnPreDrawListener(this)
+            observer = null
+            view.removeOnAttachStateChangeListener(this)
+        }
+    }
+
+    private fun enforceMask(view: View) {
+        val state = masked[view] ?: return
+        val background = view.background
+        if (background is UnpaintedBackground) return
+        state.drawable = background
+        view.background = background?.let(::UnpaintedBackground)
+    }
 
     private class NativeBackground(var drawable: Drawable?)
 
-    // Keep layout padding and intrinsic dimensions from the original drawable.
     private class UnpaintedBackground(drawable: Drawable) : DrawableWrapper(drawable) {
         override fun draw(canvas: Canvas) = Unit
         @Suppress("DEPRECATION")
@@ -74,6 +117,10 @@ internal object WeChatChatComposerGlass {
         val background = view.background
         masked[view] = NativeBackground(background)
         if (background != null) view.background = UnpaintedBackground(background)
+        val watcher = maskWatchers.getOrPut(view) {
+            MaskWatcher(view).also { view.addOnAttachStateChangeListener(it) }
+        }
+        watcher.bind()
     }
 
     fun refreshBackgroundMask(view: View) {
@@ -88,6 +135,7 @@ internal object WeChatChatComposerGlass {
 
     fun restoreBackground(view: View) {
         val native = masked.remove(view) ?: return
+        maskWatchers.remove(view)?.detach()
         if (view.background is UnpaintedBackground) view.background = native.drawable
     }
 
@@ -123,15 +171,6 @@ internal object WeChatChatComposerGlass {
                 }
             })
         } else android.util.Log.w("LiquidTabWeChat", "Chat footer touch contract unavailable")
-        WeChatUiHooks.hookAllMethods(View::class.java, "setBackgroundDrawable", object : XC_MethodHook() {
-            override fun beforeHookedMethod(param: MethodHookParam) {
-                val state = masked[param.thisObject] ?: return
-                val drawable = param.args[0] as? Drawable
-                if (drawable is UnpaintedBackground) return
-                state.drawable = drawable
-                param.args[0] = drawable?.let(::UnpaintedBackground)
-            }
-        })
         WeChatUiHooks.hookAllConstructors(type, object : XC_MethodHook() {
             override fun afterHookedMethod(param: MethodHookParam) {
                 val footer = param.thisObject as? FrameLayout ?: return
@@ -204,19 +243,14 @@ internal object WeChatChatComposerGlass {
             observer?.takeIf { it.isAlive }?.removeOnPreDrawListener(this)
             observer = null
             activity = null
-            // release() removes glass children and restores window chrome.
-            // Run it after Android finishes detaching the native hierarchy.
             mainHandler.post { if (!footer.isAttachedToWindow) release() }
         }
 
         override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
-            // The parent just laid the footer out at its native position.
             movedBy = 0
         }
 
         override fun onPreDraw(): Boolean {
-            // A closing activity can still draw an exit frame. Keep its glass
-            // in place and let the posted detach cleanup release the binding.
             if (activity?.let { it.isFinishing || it.isDestroyed } == true) return true
             val now = SystemClock.uptimeMillis()
             if (now >= nextConfig) {
@@ -287,12 +321,7 @@ internal object WeChatChatComposerGlass {
             footer.offsetDescendantRectToMyCoords(active.center, centerBounds)
             val height = rowBounds.height()
             val y = centerBounds.centerY() - height / 2
-            // ChatFooter gives the voice button and editor the same native
-            // minimum. Use it plus the row's outer spacing even when opening
-            // a chat whose saved draft is already taller than one line.
             val singleLineInput = (active.voice as? TextView)?.minHeight?.takeIf { it > 0 }
-            // Never learn the single-line inset from a paste traversal. Row and
-            // editor can be measured at different stages of the native resize.
             if ((active.editor as? TextView)?.lineCount == 1 && active.editor.isShown &&
                 singleLineInput != null && centerBounds.height() <= singleLineInput && height > 0) {
                 active.compactHeight = height
@@ -312,8 +341,6 @@ internal object WeChatChatComposerGlass {
             val ime = WindowInsets.Type.ime()
             val imeVisible = insets != null && (insets.isVisible(ime) || insets.getInsets(ime).bottom > 0)
             val systemButtons = insets?.getInsetsIgnoringVisibility(WindowInsets.Type.tappableElement())?.bottom ?: 0
-            // The classic spacing preference only changes the control gap.
-            // Actual system buttons and the IME own their respective areas.
             val gestureEdgeEnabled = systemButtons == 0
             val attachmentAtGestureEdge = visibleAttachment != null && !imeVisible && gestureEdgeEnabled
             active.feed?.setGestureEdge(gestureEdgeEnabled)
@@ -326,14 +353,9 @@ internal object WeChatChatComposerGlass {
                         footer, y + height, width, (root.width - width) / 2,
                         bottom, movedBy, cornerRadius, settings.cornerSmoothing,
                     )
-                    // AppPanel is still visible while it fades out. WeChat can
-                    // already be moving the footer down during those frames.
                     minOf(shift, room)
                 } else {
-                    // Don't chase an offscreen native layout during a window transition.
                     val restingShift = if (resting && abs(room) <= height) room else 0
-                    // The native quote sits below the glass row. Reserve its space as
-                    // the footer approaches the bottom, even while the IME is closing.
                     if (quoteHeight > 0) minOf(restingShift, room - quoteHeight) else restingShift
                 }
             } else 0
@@ -363,14 +385,11 @@ internal object WeChatChatComposerGlass {
             val nativeSceneTop = active.feed?.nativeTop() ?: active.scene.top
             val topExtension = active.header?.update(settings, width, nativeSceneTop) ?: 0
             val extension = if (scroll != null && active.scene.parent === scroll) {
-                // ChattingScrollLayout translates the footer for panels and the IME.
-                // Compare drawn edges in its coordinate space before measuring the scene.
                 val viewportBottom = nativeSceneTop + active.scene.translationY + active.scene.measuredHeight
                 val glassBottom = footer.y + y + height
                 val cardBottom = if (menuGlass) {
                     footer.y + visibleAttachment.shadowBounds.bottom
                 } else glassBottom
-                // A moving panel must not extend the sampling area past the chat window.
                 val scrollBottom = scroll.height.toFloat()
                 val sampleBottom = if (resting || attachmentAtGestureEdge) scrollBottom
                     else minOf(cardBottom, scrollBottom)
@@ -387,7 +406,6 @@ internal object WeChatChatComposerGlass {
         }
 
         private fun usesRestingPosition(root: View, height: Int): Boolean {
-            // The native footer already animates with the IME and app panels.
             if ((panelType.invoke(footer) as? Int ?: 0) != 0) return false
             if (Build.VERSION.SDK_INT >= 30) return root.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) != true
             root.getLocationOnScreen(rootLocation)
@@ -416,8 +434,6 @@ internal object WeChatChatComposerGlass {
                 windowHeight = root.height
                 windowTop = rootLocation[1]
                 windowInsets = insets
-                // Window metrics include the navigation area even on devices
-                // whose native decor layout already stops above that area.
                 val metrics = footer.context.getSystemService(WindowManager::class.java)?.currentWindowMetrics
                 windowBottom = metrics?.bounds?.bottom?.coerceAtLeast(rootBottom) ?: rootBottom
             }
@@ -503,8 +519,6 @@ internal object WeChatChatComposerGlass {
                 } ?: return null
             val center = branch(editorView, row) ?: return null
             if (descendant(bottomPanel, row)) return null
-            // Only the verified backgrounds on the composer and its hosts.
-            // The emoji/add panels and the action artwork remain native.
             val surfaces = LinkedHashSet<View>()
             surfaces += generateSequence(editorView) { it.parent as? View }.takeWhile { it !== footer }
             surfaces += voiceView
@@ -591,8 +605,6 @@ internal object WeChatChatComposerGlass {
         companion object {
             fun bind(row: LinearLayout, center: View): ComposerControls {
                 val centerIndex = row.indexOfChild(center)
-                // The expand affordance is the only clickable square holding a
-                // single accessible image beside the voice-toggle branch.
                 val expand = (0 until centerIndex).asSequence().mapNotNull { row.getChildAt(it) as? RelativeLayout }
                     .flatMap { side -> (0 until side.childCount).asSequence().map(side::getChildAt) }
                     .filterIsInstance<FrameLayout>().filter { frame ->
@@ -601,8 +613,6 @@ internal object WeChatChatComposerGlass {
                         frame.childCount == 1 && frame.hasOnClickListeners() && !icon.contentDescription.isNullOrEmpty() &&
                             params.width > 0 && params.width == params.height && params.getRule(RelativeLayout.ALIGN_PARENT_TOP) != 0
                     }.toList().singleOrNull()
-                // WeChat switches between the attachment icon and the text
-                // Send button in the same native container.
                 val send = (centerIndex + 1 until row.childCount).asSequence().map(row::getChildAt)
                     .filterIsInstance<LinearLayout>()
                     .flatMap { side -> (0 until side.childCount).asSequence().map(side::getChildAt) }
@@ -613,8 +623,6 @@ internal object WeChatChatComposerGlass {
                         children.filterIsInstance<Button>()
                             .singleOrNull { it.hasOnClickListeners() && !it.text.isNullOrEmpty() }
                     }.toList().singleOrNull()
-                // Move the entire emoji slot so its child is never clipped by
-                // the slot bounds and its touch target travels with the glyph.
                 val smile = (centerIndex + 1 until row.childCount).asSequence().map(row::getChildAt)
                     .filterIsInstance<RelativeLayout>().singleOrNull { slot ->
                         (0 until slot.childCount).map(slot::getChildAt)
@@ -710,8 +718,6 @@ internal object WeChatChatComposerGlass {
             tail?.update(restingFooter, glassTop)
             drawEdge.update(extension, reachBottom)
             messageRange?.update(drawEdge.messages, topExtension)
-            // Native IME scrolling reads the recycler's raw height as well as
-            // child coordinates. Let already laid-out rows draw past the edge.
             val overflow = topExtension > 0 || drawEdge.messages > 0 || drawEdge.wallpaper > 0
             if (drawingOutside != overflow) {
                 drawingOutside = overflow
@@ -761,7 +767,6 @@ internal object WeChatChatComposerGlass {
         }
     }
 
-    /** Account for the floating composer's overlap only within the final stretch of messages. */
     private class TailClearance(
         private val viewport: ViewGroup,
         private val getCount: Method,
@@ -769,29 +774,68 @@ internal object WeChatChatComposerGlass {
         private val getPosition: Method,
     ) {
         private val location = IntArray(2)
-        private var lift = 0
-        private var lastTranslation = 0f
+        private var lift = 0f
+        private var baseTranslation = 0f
+        private var appliedTranslation = 0f
+        private var targetLift = 0
+        private var animator: ValueAnimator? = null
 
         fun update(footer: View?, glassTop: Int) {
             val current = viewport.translationY
-            // A native writer may have replaced our transform since the previous draw.
-            val ownedLift = if (current == lastTranslation) lift else 0
+            if (abs(current - appliedTranslation) > 0.01f) {
+                animator?.cancel()
+                animator = null
+                baseTranslation = current
+                lift = 0f
+                targetLift = 0
+                appliedTranslation = current
+            }
             val last = viewport.getChildAt(viewport.childCount - 1)
             val nextLift = if (footer == null || last == null) 0 else {
                 footer.getLocationInWindow(location)
                 val glassY = location[1] + glassTop
                 viewport.getLocationInWindow(location)
-                val overlap = location[1] + ownedLift + viewport.height - glassY
-                if (overlap <= 0 || !isTail(last)) 0 else {
-                    // Native bottom padding is the gap WeChat normally leaves below a bubble.
+                val overlap = location[1] + lift + viewport.height - glassY
+                if (overlap <= 0f || !isTail(last)) 0 else {
                     val fromEnd = last.bottom - (viewport.height - viewport.paddingBottom)
-                    (overlap - abs(fromEnd)).coerceAtLeast(0)
+                    (overlap - abs(fromEnd)).coerceAtLeast(0f).roundToInt()
                 }
             }
-            val target = current + (ownedLift - nextLift)
-            if (current != target) viewport.translationY = target
-            lift = nextLift
-            lastTranslation = target
+            if (nextLift == targetLift) return
+            targetLift = nextLift
+            val desired = baseTranslation - nextLift
+            val running = animator?.isRunning == true
+            val shouldAnimate = running || (lift == 0f && nextLift > 0) || (lift > 0f && nextLift == 0)
+            if (!shouldAnimate) {
+                animator?.cancel()
+                animator = null
+                lift = nextLift.toFloat()
+                appliedTranslation = desired
+                if (current != desired) viewport.translationY = desired
+                return
+            }
+            animator?.cancel()
+            val start = current
+            if (abs(desired - start) < 1f) {
+                lift = nextLift.toFloat()
+                appliedTranslation = desired
+                viewport.translationY = desired
+                animator = null
+                return
+            }
+            val density = viewport.resources.displayMetrics.density.coerceAtLeast(1f)
+            val duration = (140 + abs(desired - start) / density * 2f).toLong().coerceIn(140L, 240L)
+            animator = ValueAnimator.ofFloat(start, desired).apply {
+                this.duration = duration
+                interpolator = DecelerateInterpolator(1.6f)
+                addUpdateListener { animation ->
+                    val value = animation.animatedValue as Float
+                    lift = (baseTranslation - value).coerceAtLeast(0f)
+                    appliedTranslation = value
+                    viewport.translationY = value
+                }
+                start()
+            }
         }
 
         private fun isTail(child: View): Boolean {

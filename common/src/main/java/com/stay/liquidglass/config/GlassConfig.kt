@@ -3,7 +3,6 @@ package com.stay.liquidglass.config
 import android.graphics.Color
 import android.os.Bundle
 
-/** The material values travel together, including during transient previews. */
 data class GlasmioFace(
     val transparency: Float = GlassConfig.DEFAULT_GLASMIO_TRANSPARENCY,
     val diffusionFill: Float = GlassConfig.DEFAULT_GLASMIO_STRENGTH,
@@ -12,16 +11,13 @@ data class GlasmioFace(
     val blurRadius: Float = 0f,
 )
 
-/** Locally persisted appearance and behavior settings for the glass navigation bar. */
 data class GlassConfig(
     val enabled: Boolean = true,
     val themeMode: Int = THEME_SYSTEM,
     val tabWidth: Float = 76f,
     val bottomPadding: Float = 12f,
     val blurRadius: Float = 0f,
-    /** SystemUI window blur ceiling, relative to its native maximum; other targets never consume it. */
     val systemUiBlurFraction: Float = 1f,
-    /** SystemUI refraction only; 1 preserves the previous material, independent of native blur. */
     val systemUiGlassStrength: Float = 1f,
     val systemUiShadeGlassStrength: Float = systemUiGlassStrength,
     val systemUiShadeRefractionRange: Float = 1f,
@@ -48,15 +44,12 @@ data class GlassConfig(
     val lockMaterial: LockScreenMaterial = LockScreenMaterial.GLASMIO,
     val lockEnabled: Boolean = true,
     val lockBlurPx: Int = 0,
-    /** SystemUI card blur only, in dp. Legacy configurations inherit their effective bar blur. */
     val systemUiExtraBlurRadius: Float = blurRadius,
-    /** Desktop long-press scene blur only, in logical dp; independent of bar optics. */
     val homeShortcutBlurRadius: Float = 10.132158f,
     val homeShortcutGlassBlurRadius: Float = 1.8f,
     val homeMenuTintOpacity: Float = 49.614464f,
     val homeMenuDimAmount: Float = 49.975254f,
     val homeLiquidGlassEnabled: Boolean = true,
-    // Compatibility field for older peers. The desktop lens is always the classic one.
     val homeGlasmioEnabled: Boolean = false,
     val homeGlasmioDiffusion: Float = 0f,
     val homeDockEnabled: Boolean = true,
@@ -67,15 +60,11 @@ data class GlassConfig(
     val sidebarLegacyHighlightPercent: Float = 100f,
     val homeGlassTintOpacity: Float = 10.35244f,
     val homeGlassBlurRadius: Float = 0f,
-    /** Dock outer margins only: 0 touches the screen edge, 100 preserves the native maximum. */
     val homeDockMarginPercent: Float = 50.51414f,
-    /** Native Dock height; changes layout and input together. */
     val homeDockHeightPercent: Float = 115.953224f,
     val homeDockRadiusPercent: Float = 150.17126f,
     val homeLargeFolderRadiusPercent: Float = 125.55059f,
-    /** Folder, Dock and menu refraction; 100 preserves the previous material, 300 triples its displacement. */
     val homeGlassRefractionPercent: Float = 352.14737f,
-    /** Corner radius as a percentage of the current bar/indicator height. */
     val cornerRadiusPercent: Float = 50f,
     val cornerSmoothing: Float = -1f,
     val barHeight: Float = 56f,
@@ -87,7 +76,6 @@ data class GlassConfig(
     val glasmioBlurRadius: Float = DEFAULT_GLASMIO_BLUR_RADIUS,
     val lightAlpha: Float = 0.80f,
     val darkAlpha: Float = 0.80f,
-    /** Multiplier for the outer bar bloom stroke in dark mode only. */
     val darkBarHighlightStrength: Float = 0.60010695f,
     val highlightTransparency: Float = 0.45689443f,
     val iconScale: Float = 1.0f,
@@ -97,7 +85,6 @@ data class GlassConfig(
     val entryOrder: String = "",
     val detachedPublish: Boolean = false,
     val meituanDetachedXiaotuan: Boolean = true,
-    /** Domestic Bilibili home-only low-power edge treatments. */
     val bilibiliInDetachedSearch: Boolean = false,
     val bilibiliDetachedSearch: Boolean = false,
     val bilibiliInVideoAmbient: Boolean = false,
@@ -115,7 +102,6 @@ data class GlassConfig(
     val xhsDetachedSearch: Boolean = false,
     val weiboHomeTopBar: Boolean = true,
     val managerLanguage: ManagerLanguage = ManagerLanguage.CHINESE,
-    /** Translate only adapter-painted bottom labels; native clicks/accessibility remain untouched. */
     val managerEnglishNavigationLabels: Boolean = false,
     val tiktokPinnedTabs: String = com.stay.liquidglass.config.TikTokTopChannels.DEFAULT_PINS,
     val douyinPinnedTabs: String = DouyinTopChannels.DEFAULT_PINS,
@@ -127,32 +113,26 @@ data class GlassConfig(
     val backdropCapture: Boolean = true,
     val nativeBlur: Boolean = false,
     val selectedAccent: Boolean = false,
-    /** Spotify-only song-colored mini-player progress surface. */
     val spotifyProgressFill: Boolean = true,
     val spotifyBarOpacity: Float = 1f,
     val shortVideoBarOpacity: Float = 1f,
     val shortVideoBarCustom: Boolean = false,
-    val wechatDetachedFoldButton: Boolean = false,
     val wechatRebuildMenu: Boolean = false,
     val appleMusicClassicAccent: Boolean = false,
-    /** X-only：信息流滚动时是否自动隐藏底栏（帖子详情页始终隐藏）。 */
     val xAutoHideBar: Boolean = false,
     val miHealthSimplifyMine: Boolean = true,
     val miHealthIosIcons: Boolean = true,
     val spotifyThreeTabFullWidth: Boolean = true,
     val spotifyPremiumAvailable: Boolean = true,
     val spotifyCreateCommand: Boolean = false,
-    /** Global optical-effect gate. Navigation, blur and touch routing stay active. */
     val liquidGlassEnabled: Boolean = true,
     val glassmioEnabled: Boolean = false,
-    /** Global gate for page-bottom progressive blur veils. */
     val bottomGradientBlurEnabled: Boolean = false,
     val solidBarEnabled: Boolean = false,
     val outlineEnabled: Boolean = true,
     val postureEffectsEnabled: Boolean = false,
     val indicatorInteractionLightEnabled: Boolean = true,
     val simplifyTabSwitch: Boolean = true,
-    /** Shared liquid motion: low values rebound, high values resist flow. */
     val liquidViscosity: Float = 25f,
     val refractionStrength: Float = 100.937164f,
     val flowHorizontalStrength: Float = 100f,
@@ -162,9 +142,7 @@ data class GlassConfig(
     val bottomBarMarginPercent: Float = 100f,
     val bottomBarIconOnly: Boolean = true,
     val topGradientBlurEnabled: Boolean = false,
-    /** Live device dark state, stamped by the module-side provider. */
     val systemDark: Boolean = false,
-    /** Percentage of the full-page blur requested by the native assistant. */
     val assistantDesktopScalePercent: Int = 100,
     val assistantBackdropBlurPercent: Int = 100,
     val assistantWidgetTintPercent: Int = 24,
@@ -181,13 +159,11 @@ data class GlassConfig(
         get() = if (glassmioEnabled && liquidGlassEnabled && !solidBarEnabled) glasmioFace else null
 
 
-    // Legacy preferences and incoming snapshots cannot disable continuous corners.
     val systemUiShadeContinuousCorners: Boolean get() = true
 
     val localizeNavigationLabels: Boolean
         get() = managerEnglishNavigationLabels || managerLanguage != ManagerLanguage.CHINESE
 
-    /** One physical tint alpha in both themes; RGB may still follow the theme. */
     fun surfaceTintColor(dark: Boolean): Int {
         val a = ((if (lightAlpha.isFinite()) lightAlpha else 0.40f).coerceIn(0f, 0.8f) * 255f).toInt()
         return if (dark) Color.argb(a, 33, 31, 38) else Color.argb(a, 255, 255, 255)
@@ -206,9 +182,6 @@ data class GlassConfig(
     fun isTiebaPublishVisible(): Boolean =
         showPostButton && (hiddenMask and (1 shl 2)) == 0
 
-    // Keep the persisted alpha multiplier compatible with existing installs.
-    // A stock alpha of 1 used to mean no adjustment. Keep following the
-    // Glasmio default until the user picks a value, including explicit 0%.
     val spotifyTransparency: Float get() {
         if (shortVideoBarCustom) return 100f - 100f * shortVideoBarOpacity
         val base = if (glassmioEnabled) glasmioTransparency else if (solidBarEnabled) 0f else 100f * (1f - lightAlpha.coerceIn(0f, .8f))
@@ -229,7 +202,6 @@ data class GlassConfig(
     val usesLockShortcutGlass: Boolean get() = lockShortcut.glass && usesLockGlass
 
     fun normalized(packageName: String = ""): GlassConfig = copy(
-        // Resolve only after the renderer is selected. Keep the stored legacy preference intact.
         outlineEnabled = outlineEnabled || (packageName.isNotEmpty() && activeGlasmioFace != null &&
             !GlassMaterialMode.usesIndependentSettings(packageName)),
         assistantDesktopScalePercent = assistantDesktopScalePercent.coerceIn(0, 100),
@@ -312,8 +284,6 @@ data class GlassConfig(
         darkAlpha = if (lightAlpha.isFinite()) lightAlpha.coerceIn(0f, 0.80f) else 0.40f,
         darkBarHighlightStrength = darkBarHighlightStrength.coerceIn(0f, 1.7f),
         highlightTransparency = highlightTransparency.coerceIn(0f, 1f),
-        // Per-app adapters such as QQ need a wider range because their source
-        // navigation row is projected into a much narrower floating panel.
         iconScale = iconScale.coerceIn(0.70f, 1.40f),
         textSize = textSize.coerceIn(9f, 14f),
         customAccentColor = customAccentColor or Color.BLACK,
@@ -359,7 +329,6 @@ data class GlassConfig(
         putBoolean(ConfigContract.KEY_GESTURE_HINT, value.gestureHint)
         putBoolean(ConfigContract.KEY_GESTURE_HINT_AUTO_HIDE, value.gestureHintAutoHide)
         putBoolean(ConfigContract.KEY_GESTURE_HINT_FOLLOW_WINDOW, value.gestureHintFollowWindow)
-        // A running SystemUI may still consume the previous two-sided protocol.
         putBoolean(ConfigContract.KEY_LOCK_LEFT_GLASS, value.lockShortcut.glass)
         putInt(ConfigContract.KEY_LOCK_LEFT_DP, value.lockShortcut.diameterDp)
         putBoolean(ConfigContract.KEY_LOCK_RIGHT_GLASS, value.lockShortcut.glass)
@@ -439,7 +408,6 @@ data class GlassConfig(
         putFloat(ConfigContract.KEY_SHORT_VIDEO_BAR_OPACITY, value.shortVideoBarOpacity)
         putBoolean(ConfigContract.KEY_SHORT_VIDEO_BAR_CUSTOM, value.shortVideoBarCustom)
         putBoolean(ConfigContract.KEY_SPOTIFY_PROGRESS_FILL, value.spotifyProgressFill)
-        putBoolean(ConfigContract.KEY_WECHAT_DETACHED_FOLD_BUTTON, value.wechatDetachedFoldButton)
         putBoolean(ConfigContract.KEY_WECHAT_REBUILD_MENU, value.wechatRebuildMenu)
         putBoolean(ConfigContract.KEY_APPLE_MUSIC_CLASSIC_ACCENT, value.appleMusicClassicAccent)
         putBoolean(ConfigContract.KEY_X_AUTO_HIDE_BAR, value.xAutoHideBar)
@@ -468,7 +436,6 @@ data class GlassConfig(
     }
 
     companion object {
-        // Exposing the test slider must not add simulated devices until the user selects a count.
         const val DEFAULT_FUSION_PREVIEW_COUNT = 0
         const val MAX_SHADE_STRENGTH = 5f
         const val MAX_SHADE_RANGE = 3f
@@ -611,7 +578,7 @@ data class GlassConfig(
                 shortVideoBarOpacity = bundle.getFloat(ConfigContract.KEY_SHORT_VIDEO_BAR_OPACITY, 1f),
                 shortVideoBarCustom = bundle.getBoolean(ConfigContract.KEY_SHORT_VIDEO_BAR_CUSTOM, false),
                 spotifyProgressFill = bundle.getBoolean(ConfigContract.KEY_SPOTIFY_PROGRESS_FILL, true),
-                wechatDetachedFoldButton = bundle.getBoolean(ConfigContract.KEY_WECHAT_DETACHED_FOLD_BUTTON, false),
+
                 wechatRebuildMenu = bundle.getBoolean(ConfigContract.KEY_WECHAT_REBUILD_MENU, false),
                 appleMusicClassicAccent = bundle.getBoolean(ConfigContract.KEY_APPLE_MUSIC_CLASSIC_ACCENT),
                 xAutoHideBar = bundle.getBoolean(ConfigContract.KEY_X_AUTO_HIDE_BAR, false),

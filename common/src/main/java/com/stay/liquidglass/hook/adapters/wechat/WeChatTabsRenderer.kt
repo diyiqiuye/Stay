@@ -144,13 +144,9 @@ internal class WeChatTabsRenderer {
 
         val tabCount = tabs.size
 
-        // slotTransform already centers source content within the pill.
 
-        // We draw in source coordinate space. The pill height in source
 
-        // coordinates is height / slotTransform.scale. Use that to
 
-        // vertically center icon + spacing + text within the pill.
 
         val firstIcon = tabs.firstOrNull { it.icon != null }?.icon
 
@@ -167,17 +163,13 @@ internal class WeChatTabsRenderer {
 
         } ?: (12f * density)
 
-        // Position the visible glyphs, not the font's extra ascent/descent
-        // space. Native icon bitmaps already contain transparent edge padding.
         val gap = 0f
 
         val totalH = iconSize + gap + labelH
 
-        // pillHeight in source coords = height / slotTransform.scale
 
         val pillH = source.height.toFloat()
 
-        // Move the icon/label group together; badges keep their row anchor.
         val baseY = if (iconOnly) ((hostHeight ?: pillH) - iconSize) * 0.5f else (pillH - totalH) * 0.5f - 2f * density
 
         val iconCenterY = baseY + iconSize * 0.5f
@@ -204,13 +196,11 @@ internal class WeChatTabsRenderer {
 
         for ((idx, tc) in tabs.withIndex()) {
 
-            // Center each tab horizontally within its slot
 
             val centerX = (idx + 0.5f) * tabWidth
 
 
 
-            // Draw icon centered at (centerX, iconCenterY)
 
             val icon = tc.icon
 
@@ -226,19 +216,11 @@ internal class WeChatTabsRenderer {
 
                 canvas.save()
 
-                // Match the scaled height used by the centred icon/label layout.
-                // Badge coordinates remain independently anchored to the row.
                 canvas.translate(tx, ty)
                 val glyphScale = iconPixels?.div(maxOf(iW, iH)) ?: iconScale
                 canvas.scale(glyphScale, glyphScale, iW * 0.5f, iH * 0.5f)
 
-                // Direct View.draw uses the local canvas. The parent normally
-                // applies the View's alpha and visibility when drawing a child.
 
-                // Decompiled TabIconView.onDraw blends three native bitmaps
-                // using its single declared int (setFocusAlpha's backing field).
-                // Record the real endpoint artwork, then restore native state
-                // without invoking selection or invalidating WeChat's controller.
                 val focus = if (selectedArtwork != null) {
                     val type = icon.javaClass
                     if (!focusFields.containsKey(type)) {
@@ -260,7 +242,6 @@ internal class WeChatTabsRenderer {
 
 
 
-                // Draw label text centered below icon
 
                 val label = tc.label
 
@@ -299,7 +280,6 @@ internal class WeChatTabsRenderer {
 
 
 
-                // Draw notification badge if unread messages exist
 
                 val cnt = tc.badgeCount
 
@@ -313,8 +293,6 @@ internal class WeChatTabsRenderer {
 
                         val bx = centerX + (iconPixels ?: iW) * 0.5f - 4f * density
 
-                        // Anchor the badge's top to the row, just below the
-                        // selection's 4dp top inset, independently of icon size.
 
                         val by = if (iconPixels != null) maxOf(br, baseY + br * .65f) else br + 6f * density
 

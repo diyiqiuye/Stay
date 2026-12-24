@@ -12,8 +12,6 @@ import com.stay.liquidglass.hook.GlassHostLayout
 import com.stay.liquidglass.hook.adapters.AdapterOwnedOverlay
 import java.lang.ref.WeakReference
 
-/** The adapter supplies its own disjoint page roots. Never draw the window or
- * ask a native view to run its drawing code again from a glass overlay. */
 internal class EdgeBlurBackdrop(private val bottomEdge: Boolean = false) {
     private class Input(view: View) {
         val source = WeakReference(view)
@@ -42,7 +40,6 @@ internal class EdgeBlurBackdrop(private val bottomEdge: Boolean = false) {
         return true
     }
 
-    /** Compose and isolated web pages already supply a safe retained page node. */
     fun syncRetained(owner: View, node: RenderNode?, toScreen: Matrix?): Boolean {
         if (node == null || toScreen == null || !node.hasDisplayList()) return clear()
         owner.getLocationOnScreen(location)
@@ -56,7 +53,6 @@ internal class EdgeBlurBackdrop(private val bottomEdge: Boolean = false) {
         return true
     }
 
-    /** Called by the existing page observer, including for solid and frosted bars. */
     fun sync(owner: View, source: View?, layers: List<View>? = null): Boolean {
         if ((source == null && layers.isNullOrEmpty()) || !owner.isAttachedToWindow) return clear()
         val replacingRetained = retainedScene != null
@@ -73,7 +69,6 @@ internal class EdgeBlurBackdrop(private val bottomEdge: Boolean = false) {
             if (v is GlassHostLayout || v is AdapterOwnedOverlay || v is SurfaceView || (v is WebView && (v !== source || v.layerType != View.LAYER_TYPE_HARDWARE)) ||
                 !v.isShown || v.alpha <= 0f || v.rootView !== owner.rootView) continue
             val parent = v.parent as? View ?: continue
-            // A root containing this overlay would create a cycle in HWUI.
             var ancestor: View? = owner
             while (ancestor != null && ancestor !== v) ancestor = ancestor.parent as? View
             if (ancestor != null) continue
@@ -83,7 +78,6 @@ internal class EdgeBlurBackdrop(private val bottomEdge: Boolean = false) {
                 if (count == inputs.size) inputs.add(input) else inputs[count] = input
                 changed = true
             }
-            // A retained child node already includes its own position and matrix.
             transform.reset()
             parent.transformMatrixToGlobal(transform)
             transform.preTranslate(-parent.scrollX.toFloat(), -parent.scrollY.toFloat())
@@ -104,7 +98,6 @@ internal class EdgeBlurBackdrop(private val bottomEdge: Boolean = false) {
         val retainedPage = retainedScene
         if (bounds.isEmpty || !canvas.isHardwareAccelerated ||
             (retainedPage == null && (inputs.isEmpty() || !SurfaceSafeScene.canReplay()))) return false
-        // Match Glasmio's half-resolution sampling, with a full-size output.
         val w = (bounds.width() + 1) / 2
         val h = (bounds.height() + 1) / 2
         val node = filtered ?: RenderNode("LiquidTabEdgeBlur").also { filtered = it }
@@ -163,13 +156,11 @@ internal class EdgeBlurBackdrop(private val bottomEdge: Boolean = false) {
     }
 }
 
-/** Only blur the part of the visible status bar inside this content root. */
 internal fun statusStripHeight(content: View, windowY: Int): Int {
     val bottom = content.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.statusBars())?.top ?: 0
     return statusStripOverlap(bottom, windowY)
 }
 
-/** Source availability must not switch the selected material during a transition. */
 internal open class TopGradientView(context: Context) : View(context), AdapterOwnedOverlay {
     private val blur = EdgeBlurBackdrop()
     private val area = Rect()

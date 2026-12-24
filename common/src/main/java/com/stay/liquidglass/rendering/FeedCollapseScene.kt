@@ -1,6 +1,5 @@
 package com.stay.liquidglass.rendering
 
-/** Only the exact effective translation participates in a unit-scale wrapper key. */
 internal object FeedCollapseScene {
     fun stageTranslationKey(inputs: ExactRenderInputs, centerX: Float, centerY: Float,
                             sourceX: Float, sourceY: Float) {

@@ -44,7 +44,6 @@ internal object PostureCompose {
     }
 }
 
-/** Only the shadow is masked; glass, text, hit targets and blur stay untouched. */
 internal fun Modifier.postureDropShadow(shape: Shape, shadow: Shadow, uniform: Boolean = false,
     topAlpha: Float = 1f, opacityScale: () -> Float = { 1f }): Modifier =
     drawWithCache {
@@ -64,8 +63,6 @@ internal fun Modifier.postureDropShadow(shape: Shape, shadow: Shadow, uniform: B
                     android.graphics.Color.WHITE), null, android.graphics.Shader.TileMode.CLAMP)
         }
         onDrawBehind {
-            // A uniform shadow is independent of pose. Subscribing it to the
-            // liquid spring forces every idle toggle/slider shadow to redraw.
             if (!uniform) PostureCompose.current
             val canvas = drawContext.canvas.nativeCanvas
             val root = PostureCompose.view.get()

@@ -1,6 +1,5 @@
 package com.stay.liquidglass.hook.adapters.wechat;
 
-/** Local-image identity: screen origin and temporary material colors are not image content. */
 public final class WeChatPreviewIdentity {
     public static String of(String accountDigest, String apk, int width, int height,
                             int leftPadding, int topPadding, int rightPadding, int bottomPadding,

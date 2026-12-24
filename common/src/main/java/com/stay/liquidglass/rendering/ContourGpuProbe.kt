@@ -7,7 +7,6 @@ import android.os.Bundle
 import com.stay.liquidglass.hook.GlassHostLayout
 import com.stay.liquidglass.hook.setBottomBarSquircle
 
-/** GPU compares the old and optimized exact distance/normal at every probe pixel. */
 internal object ContourGpuProbe {
     fun run(): Bundle = runCatching {
         val optimized = GlassHostLayout.ROUNDED_RECT_SDF

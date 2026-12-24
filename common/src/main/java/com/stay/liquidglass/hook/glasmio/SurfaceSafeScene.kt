@@ -10,8 +10,6 @@ import com.stay.liquidglass.compat.XC_MethodHook
 import com.stay.liquidglass.compat.XposedBridge
 import java.util.WeakHashMap
 
-// A SurfaceView's HWUI position listener also runs in a clipped, transformed
-// replay. Leave that node exclusively in the window's native traversal.
 internal object SurfaceSafeScene {
     private val roots = WeakHashMap<View, Unit>()
     private val changes = java.util.concurrent.atomic.AtomicLong()
@@ -38,8 +36,6 @@ internal object SurfaceSafeScene {
     fun canReplay(): Boolean = node != null && observing
     private val observing by lazy {
         runCatching {
-            // Chromium Vulkan functors must not execute again in an offscreen
-            // blur pass. Keep the native window traversal as their only owner.
             XposedBridge.hookMethod(SurfaceView::class.java.getDeclaredMethod("onAttachedToWindow"),
                 object : XC_MethodHook() {
                     override fun afterHookedMethod(param: MethodHookParam) {

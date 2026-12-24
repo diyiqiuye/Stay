@@ -4,7 +4,6 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 
-/** Reuses the live contour without creating a sampling layer or optical shader. */
 internal object FlatGlassSurface {
     fun draw(canvas: Canvas, path: Path, paint: Paint, color: Int, dark: Boolean,
              density: Float, outlined: Boolean, opacity: Int = 255) {

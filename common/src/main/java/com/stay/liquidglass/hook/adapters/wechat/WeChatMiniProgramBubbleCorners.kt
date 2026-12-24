@@ -11,7 +11,6 @@ import android.widget.TextView
 import com.stay.liquidglass.compat.XC_MethodHook
 import java.util.WeakHashMap
 
-/** Bind the native share badge and round the bubble body around its original artwork. */
 internal object WeChatMiniProgramBubbleCorners {
     private const val PACKAGE = "com.tencent.mm"
     private const val ANDROID_NS = "http://schemas.android.com/apk/res/android"
@@ -50,8 +49,6 @@ internal object WeChatMiniProgramBubbleCorners {
                 (0 until labels.childCount).none { labels.getChildAt(it) is TextView } ||
                 !inMessageList(labels)) return
             if (!bindHost(labels)) {
-                // A ViewStub may attach its descendants before the row sets up
-                // the native click target.
                 badge.post {
                     if (badge.isAttachedToWindow && badge.parent === labels && host == null) bindHost(labels)
                 }
@@ -73,7 +70,6 @@ internal object WeChatMiniProgramBubbleCorners {
         }
 
         private fun update(view: View) {
-            // Shared message rows can retain a hidden mini program footer.
             if (!badge.isShown) {
                 restore(view)
             } else if (view.outlineProvider === ViewOutlineProvider.BACKGROUND && !view.clipToOutline) {

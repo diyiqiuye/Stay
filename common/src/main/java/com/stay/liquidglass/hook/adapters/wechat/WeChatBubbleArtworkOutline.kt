@@ -14,7 +14,6 @@ import android.view.ViewOutlineProvider
 import com.stay.liquidglass.hook.HookConfigReader
 import java.util.WeakHashMap
 
-/** Round the painted body while preserving the original nine-patch tail. */
 internal class WeChatBubbleArtworkOutline(
     private val radiusDp: Float,
     private val requireTail: Boolean = false,
@@ -65,8 +64,6 @@ internal class WeChatBubbleArtworkOutline(
             val r = right.tail
             val tail = if (l == null) r else if (r == null) l else null
             if (tail == null || tail.depth.toFloat() !in density..(12f * density)) return null
-            // A single short projection with straight edges above and below
-            // is a message tail. Long or bilateral shapes include other UI.
             if (tail.top <= 0 || tail.bottomInset <= 0 ||
                 height - tail.top - tail.bottomInset > height / 2) return null
             return if (l != null) Gravity.LEFT else Gravity.RIGHT
@@ -95,8 +92,6 @@ internal class WeChatBubbleArtworkOutline(
         }
 
         private fun sample(drawable: Drawable, width: Int, height: Int): PatchContour? {
-            // Read the small density-adjusted artwork once per drawable state.
-            // The metadata outline alone includes the tail in the body width.
             val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             val pixels = IntArray(width * height)
             try {
@@ -131,5 +126,67 @@ internal class WeChatBubbleArtworkOutline(
             val tail = if (start >= 0) Tail(start, rows.lastIndex - end, edge - rows.min()) else null
             return Edge(edge, tail)
         }
+    }
+}
+
+
+internal object WeChatBubbleTailSampler {
+    private data class Key(
+        val state: android.graphics.drawable.Drawable.ConstantState,
+        val width: Int,
+        val height: Int,
+        val tailPx: Int,
+        val leftTail: Boolean,
+    )
+
+    private data class Span(val top: Int, val bottom: Int)
+
+    private val cache = object : LinkedHashMap<Key, Span?>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, Span?>?): Boolean = size > 48
+    }
+
+    fun verticalSpan(view: View, patch: NinePatchDrawable, tailPx: Int, leftTail: Boolean): IntRange? {
+        if (tailPx <= 0 || view.height <= 0) return null
+        val state = patch.constantState ?: return null
+        val sampleWidth = patch.intrinsicWidth.coerceIn(1, 512)
+        val height = view.height.coerceIn(1, 2048)
+        val key = Key(state, sampleWidth, height, tailPx.coerceAtMost(sampleWidth), leftTail)
+        synchronized(cache) { if (cache.containsKey(key)) return cache[key]?.let { it.top..it.bottom } }
+        val span = runCatching {
+            val drawable = state.newDrawable(view.resources)
+            val bitmap = Bitmap.createBitmap(sampleWidth, height, Bitmap.Config.ARGB_8888)
+            val pixels = IntArray(sampleWidth * height)
+            try {
+                drawable.setBounds(0, 0, sampleWidth, height)
+                drawable.draw(Canvas(bitmap))
+                bitmap.getPixels(pixels, 0, sampleWidth, 0, 0, sampleWidth, height)
+            } finally {
+                bitmap.recycle()
+            }
+            var maxAlpha = 0
+            for (pixel in pixels) maxAlpha = maxOf(maxAlpha, pixel ushr 24)
+            if (maxAlpha == 0) return@runCatching null
+            val threshold = (maxAlpha + 1) / 2
+            val bodyEdge = if (leftTail) key.tailPx else sampleWidth - key.tailPx
+            val from = if (leftTail) 0 else (bodyEdge + 1).coerceIn(0, sampleWidth)
+            val to = if (leftTail) (bodyEdge - 1).coerceIn(-1, sampleWidth - 1) else sampleWidth - 1
+            if (to < from) return@runCatching null
+            var top = -1
+            var bottom = -1
+            for (y in 0 until height) {
+                var hit = false
+                val row = y * sampleWidth
+                for (x in from..to) {
+                    if ((pixels[row + x] ushr 24) >= threshold) { hit = true; break }
+                }
+                if (hit) {
+                    if (top < 0) top = y
+                    bottom = y
+                }
+            }
+            if (top < 0) null else Span(top, bottom)
+        }.getOrNull()
+        synchronized(cache) { cache[key] = span }
+        return span?.let { it.top..it.bottom }
     }
 }

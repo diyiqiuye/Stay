@@ -10,9 +10,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
-// One scheduler for the controls sharing an Android UI context. Each view still
-// owns its saved state, gesture state and composition. Do not install any owner
-// on the application's decor, or keep an Activity alive through the registry.
 internal class GlasmioWindow {
     private val scope = CoroutineScope(AndroidUiDispatcher.Main)
     val recomposer = Recomposer(scope.coroutineContext)
@@ -57,8 +54,6 @@ internal class GlasmioContext(base: Context) : ContextWrapper(base) {
     }.recoverCatching {
         base.createPackageContext("com.stay.liquidglass", 0).resources
     }.getOrNull()?.also { cached = java.lang.ref.WeakReference(it) } ?: base.resources
-    // The library reads packed symbols from applicationContext.assets.
-    // Never retain the Activity through this process-wide resource context.
     private val assetContext = object : ContextWrapper(base.applicationContext) {
         override fun getAssets() = moduleResources.assets
         override fun getResources() = moduleResources

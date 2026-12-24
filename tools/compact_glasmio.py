@@ -6,8 +6,6 @@ import re
 import sys
 from pathlib import Path
 
-# Built-in controls and SfSymbol literals, excluding the generated full catalog.
-# Add any dynamically constructed app symbols here as well.
 CONTROLS = set("""
 angle arrow.backward arrow.clockwise arrow.counterclockwise arrow.down arrow.down.circle
 arrow.down.circle.fill arrow.forward arrow.left arrow.right arrow.up arrow.up.arrow.down
@@ -59,7 +57,6 @@ def pack(src, dest, *sources):
             if path.suffix in (".java", ".kt"):
                 literals = re.findall(r'"([a-z0-9._]+)"', path.read_text("utf8"))
                 used.update(name for name in literals if name in names)
-    # Include locale, RTL and filled forms, even when selected by the library.
     roots = {names[name] for name in used}
     keep = roots.copy()
     for root in roots:

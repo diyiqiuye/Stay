@@ -5,13 +5,11 @@ import android.graphics.RuntimeShader
 import com.stay.liquidglass.hook.GlassHostLayout
 import kotlin.math.abs
 
-/** Host-local shoulders and tip. Negative depth points above the body. */
 internal data class PanelPointer(val left: Float, val tip: Float, val right: Float, val depth: Float) {
     fun appendTo(outline: Path, pointer: Path, edgeY: Float) {
         if (depth == 0f || tip <= left || tip >= right) return
         val tipY = edgeY + depth
         val insideY = edgeY + if (depth < 0f) 1f else -1f
-        // Equally spaced x controls make each cubic a smoothstep height profile.
         pointer.rewind()
         pointer.moveTo(left, edgeY)
         val rise = (tip - left) / 3f
@@ -25,8 +23,6 @@ internal data class PanelPointer(val left: Float, val tip: Float, val right: Flo
     }
 
     fun bind(shader: RuntimeShader, width: Int, height: Int, padding: Float) {
-        // The ordinary button occupies the body only. Backdrop sampling still
-        // uses the complete popup, including the protrusion and its padding.
         shader.setFloatUniform("size", width.toFloat(), height - abs(depth))
         shader.setFloatUniform("offset", -padding, -padding + minOf(depth, 0f))
         shader.setFloatUniform("pointerGeometry", left, tip, right, depth)
@@ -57,8 +53,6 @@ internal data class PanelPointer(val left: Float, val tip: Float, val right: Flo
                         float slope = abs(g.w) * 6.0 * t * (1.0 - t) / span;
                         float band = max(min(refractionHeight, halfSize.y), 1.0);
                         float weight = smoothstep(-band, 0.0, edgeDistance);
-                        // Limit lateral convergence of rays at the tiny tip.
-                        // The body uses the original button lens, including its depth curve.
                         float narrow = min(g.y - g.x, g.z - g.y);
                         float gain = narrow * narrow /
                             max(narrow * narrow + 6.0 * abs(g.w * refractionAmount), 1.0);

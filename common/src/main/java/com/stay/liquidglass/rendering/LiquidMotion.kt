@@ -4,7 +4,6 @@ import android.view.View
 import java.util.WeakHashMap
 import kotlin.math.*
 
-/** Optical motion only. One root state, existing sensor, no content capture. */
 internal object LiquidMotion {
     internal class State {
         val pose = FloatArray(3)
@@ -59,7 +58,6 @@ internal object LiquidMotion {
                 peakSpeed = 0f; travel = 0f; inputVelocity.fill(0f)
             }
 
-            // Stable small integration steps at every display refresh rate.
             val frequency = 22f - 18f * v
             val damping = 0.24f + 1.76f * v * v
             var remaining = min(elapsed / 1000f, 0.05f)
@@ -80,8 +78,6 @@ internal object LiquidMotion {
             val unsettled = abs(x - pose[0]) + abs(y - pose[1]) > 0.0005f ||
                 abs(velocity[0]) + abs(velocity[1]) > 0.003f
             if (!unsettled) { pose[0] = x; pose[1] = y; velocity.fill(0f) }
-            // Keep recoil visible even after the base thickness gain saturates.
-            // It changes optical sampling, never the View or source artwork.
             val lowViscosityBoost = (1f - v / 0.15f).coerceIn(0f, 1f).pow(2)
             val reboundWeight = (1f - v) * (1f - v) * (1f + 0.25f * lowViscosityBoost)
             reboundX = (pose[0] - x) * reboundWeight
@@ -113,7 +109,7 @@ internal object LiquidMotion {
         val old = axisStrengths[root]
         if (old == null || old[0] != x || old[1] != y) {
             axisStrengths[root] = floatArrayOf(x, y)
-            states.remove(root) // no stale recoil on a direction just disabled
+            states.remove(root)
         }
     }
     private val disabled = State()
@@ -146,7 +142,6 @@ internal object LiquidMotion {
         return state
     }
 
-    /** Pure dynamics checks run by the existing shell-only debug verifier. */
     fun verify() {
         for (viscosity in listOf(0f, 25f, 100f)) {
             val state = State()
@@ -174,7 +169,7 @@ internal object LiquidMotion {
         stalled.advance(1000, 0f, 0f, -1f, 0f)
         stalled.advance(1008, 0.15f, 0f, -1f, 0f)
         stalled.advance(1208, 0.15f, 0f, -1f, 0f)
-        check(abs(stalled.pose[0] - 0.15f) > 0.001f) // a short stall must not snap
+        check(abs(stalled.pose[0] - 0.15f) > 0.001f)
     }
 
     const val RIPPLE_FIELD = """
@@ -183,14 +178,10 @@ uniform float2 flowRebound;
 uniform float flowMotionEnabled;
 float flowingMotionCurve(float x) {
     float t = clamp(x, 0.0, 1.0);
-    // Same endpoints as the circle lens, finite slope at the outer edge.
-    // Restrict this regularization to the motion trial.
     return (1.0 - sqrt(max(1.0 - 0.96 * t * t, 0.04))) / 0.8;
 }
 float2 flowingReboundOffset(float2 p, float2 halfSize) {
     if (flowMotionEnabled < 0.5) return float2(0.0);
-    // Uniform rest state: the original positive scale factors multiply zero.
-    // Keep its signed-zero direction without evaluating the spatial envelope.
     if (flowRebound.x == 0.0 && flowRebound.y == 0.0) return flowingDownhill(flowRebound);
     float h = min(halfSize.x, halfSize.y);
     float edge = 0.35 + 0.65 * smoothstep(0.25, 0.9, max(abs(p.x), abs(p.y)));
@@ -208,12 +199,8 @@ float flowingRipple(float2 p) {
 }
 float flowingRippleGain(float gain, float2 p) {
     if (flowMotionEnabled < 0.5) return gain;
-    // Use the ripple function's existing cutoff, not a new motion threshold.
-    // Preserve the original clamp even for a caller outside the usual rim range.
     if (flowRipple.x <= 0.0001 && flowRebound.x == 0.0 && flowRebound.y == 0.0)
         return clamp(gain, 0.15, 4.5);
-    // The uphill film retains a stable band instead of pulsating into a
-    // subpixel optical edge. Ripple remains visible on the thicker liquid.
     float influence = smoothstep(0.55, 1.25, gain);
     float strain = dot(clamp(p, float2(-1.0), float2(1.0)), flowingDownhill(flowRebound));
     float rebound = 0.38 * strain / (0.04 + abs(strain));

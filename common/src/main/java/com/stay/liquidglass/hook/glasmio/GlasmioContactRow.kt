@@ -20,12 +20,6 @@ import io.github.neoruaa.glasmio.glass.render.Backdrop
 import io.github.neoruaa.glasmio.glass.render.rememberGlassMaterialContext
 import kotlin.math.roundToInt
 
-/**
- * Search and player docks move inside a stable host. A single native Glasmio
- * capsule gives the outline, refraction and shadow the live physical bounds
- * without measuring a new interactive button on every scroll frame. The host
- * owns the gesture and paints the glyphs separately.
- */
 @Composable
 internal fun DockGlass(scene: Backdrop, bounds: State<android.graphics.RectF?>) {
     val material = rememberGlassMaterialContext()
@@ -52,20 +46,17 @@ internal fun DockGlass(scene: Backdrop, bounds: State<android.graphics.RectF?>) 
     Box(Modifier.fillMaxSize().then(surface))
 }
 
-/** Keep the material and backdrop mounted. Only the draw-phase shape changes. */
 internal class GlasmioContactRow : Shape by CircleShape {
     private var current by mutableStateOf<Shape>(CircleShape)
     private var width = 0
     private var height = 0
     private var density = 0f
     private var split: Shape? = null
-    // Per composer, geometry only. Never retain a captured frame or a view.
     private val contours = object : LinkedHashMap<Int, Shape>(64, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Shape>) = size > 64
     }
     private var lastKey = -1
 
-    // Keep the same draw provider across a one-frame jump from a capsule to a tall editor.
     fun fixed(shape: Shape) {
         lastKey = -1
         current = shape
@@ -128,13 +119,9 @@ internal class GlasmioContactRow : Shape by CircleShape {
             val right = capsule(width - height, width)
             val smoothness = 6f * density
             val regions = listOf(left, middle, right)
-            // Outside the smooth union's influence the boundary is exactly
-            // three capsules. Keep the same three-region optical shader.
             if (inset - height >= smoothness) {
                 return NavigationGlassUnionShape(SplitOutline(regions, height), regions, smoothness, height)
             }
-            // 0.1.6 accelerates only two-element paths. Reflect the pair about
-            // the center of the symmetric editor. The GPU still uses all three.
             val pair = NavigationNativeUnion.create(left, middle, smoothness, false) ?: return CircleShape
             return NavigationGlassUnionShape(MirroredOutline(pair, width, regions, smoothness),
                 regions, smoothness, height)
@@ -161,7 +148,6 @@ internal class GlasmioContactRow : Shape by CircleShape {
             first.transform(android.graphics.Matrix().apply { setScale(-1f, 1f, width / 2f, 0f) }, reflected)
             val joined = android.graphics.Path()
             if (!joined.op(first, reflected, android.graphics.Path.Op.UNION)) {
-                // Opposite winding can cut a hole through the overlapping editor.
                 val full = NavigationNativeUnion.create(regions, smoothness)
                 if (full != null) return@lazy Outline.Generic(full.path)
                 joined.set(first)

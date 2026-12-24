@@ -16,11 +16,6 @@ import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 import java.lang.reflect.Proxy
 
-/**
- * Response tampering for WeChat article ads (cgiId 21909) and official
- * account feed ads (bizmsgresortv2 / getrecommendfeedsv2 / ...).
- * Ported from WeKit's RemoveArticleAds + RemoveOfficialAccountAds.
- */
 object NetworkAdHooks {
 
     private const val TAG = "NetworkAds"

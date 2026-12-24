@@ -56,7 +56,6 @@ object ConfigContract {
     const val KEY_HOME_NATIVE_WIDGET_BLUR = "home_native_widget_blur"
     const val KEY_HOME_LIQUID_GLASS_ENABLED = "home_liquid_glass_enabled"
     const val KEY_HOME_GLASMIO_ENABLED = "home_glasmio_enabled"
-    // The retired full material used home_glasmio_diffusion with a 50% default.
     const val KEY_HOME_GLASMIO_DIFFUSION = "home_fog_fill_strength"
     const val KEY_HOME_SHORTCUT_GLASS_BLUR_RADIUS = "home_shortcut_glass_blur_radius"
     const val KEY_HOME_SHORTCUT_BLUR_RADIUS = "home_shortcut_blur_radius"
@@ -149,7 +148,7 @@ object ConfigContract {
     const val KEY_SHORT_VIDEO_BAR_OPACITY = "short_video_bar_opacity"
     const val KEY_SHORT_VIDEO_BAR_CUSTOM = "short_video_bar_custom"
     const val KEY_SPOTIFY_PROGRESS_FILL = "spotify_progress_fill"
-    const val KEY_WECHAT_DETACHED_FOLD_BUTTON = "wechat_fold_plan_b" // Preserve the saved switch on upgrade.
+
     const val KEY_WECHAT_REBUILD_MENU = "wechat_rebuild_menu"
     const val KEY_APPLE_MUSIC_CLASSIC_ACCENT = "apple_music_classic_accent"
     const val KEY_MI_HEALTH_SIMPLIFY_MINE = "mi_health_simplify_mine"

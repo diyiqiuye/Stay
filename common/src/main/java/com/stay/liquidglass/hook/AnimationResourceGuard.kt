@@ -6,7 +6,6 @@ import android.view.Choreographer
 import android.view.View
 import java.util.WeakHashMap
 
-/** Bounded module-work admission window. Never queues native actions or optical frames. */
 internal object AnimationResourceGuard {
     private val hosts = WeakHashMap<GlassHostLayout, Long>()
     private val pending = LinkedHashMap<View, () -> Unit>()
@@ -27,7 +26,6 @@ internal object AnimationResourceGuard {
                 host.rootView === view.rootView && host.adapterNavigationAnimationRunning
         }
     }
-    /** Same key keeps only latest module work; caller executes normally on false. */
     fun defer(view: View, work: () -> Unit): Boolean {
         if (!protecting(view) || (!pending.containsKey(view) && pending.size >= 64)) return false
         pending[view] = work

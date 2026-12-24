@@ -11,7 +11,6 @@ import android.os.SystemClock
 import android.view.View
 import com.stay.liquidglass.hook.SpringFloat
 
-/** Expansion and touch-local illumination for a standalone glass surface. */
 internal class GlassButtonPressFeedback(private val surface: View) {
     private val edgeBounds = RectF()
     private val matrix = Matrix()

@@ -2,8 +2,6 @@ package com.stay.liquidglass.rendering
 
 import com.stay.liquidglass.hook.SpringFloat
 
-/** Canonical injected-bar spring bank, shared with the manager. Adapter/page
- * routing stays outside; retargeting never restarts an in-flight spring. */
 internal class BottomBarMotionSprings(
     initialPosition: Float,
     private val slotCount: () -> Int,

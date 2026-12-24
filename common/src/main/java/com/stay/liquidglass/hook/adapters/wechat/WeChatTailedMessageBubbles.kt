@@ -8,7 +8,6 @@ import com.stay.liquidglass.compat.XC_MethodHook
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 
-/** Recognize tailed artwork in a native chat row independently of its message type. */
 internal object WeChatTailedMessageBubbles {
     private const val MESSAGE_LIST = "com.tencent.mm.ui.chatting.view.MMChattingListView"
     private const val RECYCLER = "com.tencent.mm.pluginsdk.ui.tools.ScrollControlRecyclerView"
@@ -104,8 +103,6 @@ internal object WeChatTailedMessageBubbles {
         if (rows.containsKey(row)) return
         val binding = Row(radiusDp)
         rows[row] = binding
-        // RecyclerView may attach a cached row before measuring its content.
-        // Its next layout resolves the final avatar and bubble bounds.
         row.addOnLayoutChangeListener(binding)
         row.addOnAttachStateChangeListener(binding)
         if (row.width > 0 && !row.isLayoutRequested) binding.update(row)
@@ -179,7 +176,6 @@ internal object WeChatTailedMessageBubbles {
                         if (artwork != null) return null
                         artwork = node
                         side = tail
-                        // An outer painted bubble owns all of its content.
                         continue
                     }
                 }

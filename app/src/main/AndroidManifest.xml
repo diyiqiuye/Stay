@@ -32,6 +32,14 @@
             </intent-filter>
         </activity>
 
+        <receiver
+            android:name=".ConversationFoldersReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.stay.action.UPDATE_CONVERSATION_FOLDERS" />
+            </intent-filter>
+        </receiver>
+
         <activity-alias
             android:name=".LauncherAlias"
             android:enabled="true"
