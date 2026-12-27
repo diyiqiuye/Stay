@@ -1,12 +1,14 @@
 package com.stay.liquidglass.hook.adapters.wechat
 
 import android.animation.ValueAnimator
+import android.content.Intent
 import android.graphics.Rect
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
+import android.widget.Toast
 import com.stay.liquidglass.hook.GlassHostLayout
 import com.stay.core.Prefs
 import com.stay.liquidglass.hook.adapters.AdapterBarLayout
@@ -124,7 +126,7 @@ internal class WeChatFoldController {
             restoreAllWeChatFoldBarTranslations()
             weChatFoldBarTarget = null
             val proxy = obtainProxy(host) ?: return
-            val scene = WeChatFoldPresentation.nativeFeed(root) ?: root
+            val scene = WeChatFoldPresentation.nativeFeed(root) ?: findConversationFeed(root)
             proxy.setPlanB(true)
             proxy.configure(host, null, scene)
             proxy.clickTarget = null
@@ -133,6 +135,12 @@ internal class WeChatFoldController {
             proxy.onPanelToggle = {
                 HomeQuickPanel.toggle(proxy, root, host.config)
             }
+            val longPressFold: (() -> Unit)? = if (Prefs.homeQuickPanelLongPressFold()) {
+                { toggleFoldedChats(root) }
+            } else {
+                null
+            }
+            proxy.onLongClick = longPressFold
             proxy.showAnimated()
             proxy.isEnabled = true
             return
@@ -349,6 +357,7 @@ internal class WeChatFoldController {
 
         val proxy = obtainProxy(glass) ?: return
         proxy.onPanelToggle = null
+        proxy.onLongClick = null
         proxy.clickTarget = WeChatFoldTouchProxy.findClickTarget(bar)
         if (proxy.clickTarget == null) { hideWeChatFoldTouchProxy(); return }
         proxy.configure(glass, bar, WeChatFoldPresentation.nativeFeed(root))
@@ -400,6 +409,74 @@ internal class WeChatFoldController {
         }
         if (!host.barVisibilityTarget || host.alpha <= 0f) proxy.stopInteraction()
         positionButton(host, proxy)
+    }
+
+    private fun toggleFoldedChats(root: View) {
+        val feed = WeChatFoldPresentation.nativeFeed(root) ?: findConversationFeed(root)
+        if (feed == null) {
+            XposedBridge.log("[OfflineGlass][WeChatFoldBar] open folded chats: feed not found")
+            toast(feed?.context, "折叠聊天不可用")
+            return
+        }
+        val context = feed.context
+        val opened = runCatching {
+            val intent = Intent()
+                .setClassName(context.packageName, "com.tencent.mm.ui.conversation.ConvBoxServiceConversationUI")
+                .putExtra("Contact_User", "conversationboxservice")
+            if (context !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            true
+        }.onFailure {
+            XposedBridge.log("[OfflineGlass][WeChatFoldBar] open folded chats failed: ${it.message}")
+        }.getOrDefault(false)
+        if (!opened) toast(context, "打开折叠聊天失败")
+    }
+
+    private fun toast(context: android.content.Context?, message: String) {
+        val appContext = context?.applicationContext ?: return
+        runCatching { Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show() }
+    }
+
+    private fun findConversationFeed(view: View): View? {
+        val name = view.javaClass.name
+        if (name == "com.tencent.mm.ui.conversation.ConversationListView" ||
+            name == "com.tencent.mm.ui.conversation.recycler.ConversationRecyclerView"
+        ) return view
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) {
+                findConversationFeed(view.getChildAt(index))?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private fun findFolderHelper(feed: View): Any? {
+        var type: Class<*>? = feed.javaClass
+        var depth = 0
+        while (type != null && type != Any::class.java && depth < 12) {
+            for (field in type.declaredFields) {
+                if (java.lang.reflect.Modifier.isStatic(field.modifiers)) continue
+                val fieldType = field.type
+                if (fieldType.isPrimitive || fieldType.name.startsWith("android.") ||
+                    fieldType.name.startsWith("java.")
+                ) continue
+                val value = runCatching {
+                    field.isAccessible = true
+                    field.get(feed)
+                }.getOrNull() ?: continue
+                if (isFolderHelper(value.javaClass)) return value
+            }
+            type = type.superclass
+            depth++
+        }
+        return null
+    }
+
+    private fun isFolderHelper(type: Class<*>): Boolean {
+        val methods = runCatching { type.methods }.getOrDefault(emptyArray())
+        val hasToggle = methods.any { it.name == "v" && it.parameterTypes.isEmpty() && it.returnType == Void.TYPE }
+        val hasCount = methods.any { it.name == "w" && it.parameterTypes.isEmpty() && it.returnType == Int::class.javaPrimitiveType }
+        return hasToggle && hasCount
     }
 
     private fun positionButton(host: com.stay.liquidglass.hook.GlassHostLayout, proxy: WeChatFoldTouchProxy) {

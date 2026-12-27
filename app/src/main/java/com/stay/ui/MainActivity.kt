@@ -70,6 +70,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -90,6 +91,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.stay.R
 import com.stay.core.Core
+import com.stay.core.DownloadRedirectConfig
 import com.stay.core.Prefs
 import com.stay.core.UpdateCenter
 import com.stay.core.UpdateCheckResult
@@ -99,7 +101,9 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.UUID
+import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
@@ -180,8 +184,8 @@ class MainActivity : ComponentActivity() {
                         },
                     )
                 }
-                UiStyle.COUI -> CouiAppTheme {
-                    CouiModuleHome(
+                UiStyle.GLASMIO -> GlasmioAppTheme {
+                    GlasmioModuleHome(
                         moduleStatus = status.value,
                         uiStyle = uiStyle,
                         openFakeLocation = openFakeLocationRequest.value,
@@ -210,6 +214,9 @@ class MainActivity : ComponentActivity() {
         status.value = readStatus()
         StayApp.setActivationListener {
             runOnUiThread { status.value = readStatus() }
+        }
+        if (LogExport.isCapturing) {
+            LogExport.finishCaptureAsync(this) { }
         }
     }
 
@@ -393,6 +400,8 @@ class MainActivity : ComponentActivity() {
         scrollBehavior: ScrollBehavior,
         onOpenUpdateSettings: () -> Unit,
     ) {
+        val context = LocalContext.current
+        var checking by remember { mutableStateOf(false) }
         PageList(padding, scrollBehavior) {
             item {
                 AnimatedVisibility(
@@ -401,9 +410,7 @@ class MainActivity : ComponentActivity() {
                     exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.9f, animationSpec = tween(160)),
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                     ) {
                         Box(
                             modifier = Modifier
@@ -422,89 +429,143 @@ class MainActivity : ComponentActivity() {
                 }
             }
             item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                ) {
-                    BasicComponent(
-                        title = stringResource(
-                            if (status.active) R.string.status_active else R.string.status_inactive
-                        ),
-                        summary = stringResource(
-                            if (status.active) R.string.status_active_summary
-                            else R.string.status_inactive_summary
-                        ),
-                        startAction = {
+                Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier.size(44.dp).clip(CircleShape)
+                                .background(if (status.active) Color(0xFF34C759).copy(alpha = 0.16f) else Color(0xFFFF3B30).copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             Icon(
                                 imageVector = if (status.active) MiuixIcons.Ok else MiuixIcons.Close,
                                 contentDescription = null,
-                                tint = if (status.active) {
-                                    MiuixTheme.colorScheme.primary
-                                } else {
-                                    MiuixTheme.colorScheme.error
-                                },
+                                tint = if (status.active) Color(0xFF34C759) else Color(0xFFFF3B30),
                             )
-                        },
-                    )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(if (status.active) R.string.status_active else R.string.status_inactive),
+                                style = MiuixTheme.textStyles.title2,
+                                color = MiuixTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = stringResource(if (status.active) R.string.home_status_running else R.string.home_status_inactive),
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                            )
+                        }
+                    }
                 }
             }
-
-            item { Spacer(Modifier.height(12.dp)) }
+            item { SmallTitle(text = stringResource(R.string.home_section_actions)) }
             item {
-                Image(
-                    painter = painterResource(R.drawable.home_anime),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp)
-                        .aspectRatio(16f / 9f),
-                )
-            }
-            item { Spacer(Modifier.height(12.dp)) }
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        MiuixHomeActionTile(
+                            title = stringResource(R.string.home_action_join_group),
+                            icon = MiuixIcons.Contacts,
+                            modifier = Modifier.weight(1f),
+                            onClick = { UrlOpener.open(context, "https://t.me/QiuYestay") },
+                        )
+                        MiuixHomeActionTile(
+                            title = stringResource(R.string.home_action_restart_wechat),
+                            icon = MiuixIcons.Reset,
+                            modifier = Modifier.weight(1f),
+                            onClick = { restartWeChat() },
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        MiuixHomeActionTile(
+                            title = stringResource(R.string.home_action_repository),
+                            icon = MiuixIcons.GridView,
+                            modifier = Modifier.weight(1f),
+                            onClick = { UrlOpener.open(context, "https://github.com/diyiqiuye/Stay") },
+                        )
+                        MiuixHomeActionTile(
+                            title = if (checking) "检查中…" else stringResource(R.string.home_action_check_update),
+                            icon = MiuixIcons.Info,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                if (!checking) {
+                                    checking = true
+                                    UpdateCenter.checkManual(context) { result ->
+                                        checking = false
+                                        val msg = when (result) {
+                                            UpdateCheckResult.UPDATE_FOUND -> "发现新版本 ${UpdateCenter.latestRelease?.tag.orEmpty()}"
+                                            UpdateCheckResult.UP_TO_DATE -> "已是最新版本"
+                                            UpdateCheckResult.FAILED -> "检查失败"
+                                        }
+                                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+            item { SmallTitle(text = stringResource(R.string.home_section_device)) }
+            item {
+                Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                     BasicComponent(
-                        title = stringResource(R.string.label_wechat_version),
-                        summary = status.wechatVersion,
+                        title = "手机型号",
+                        summary = "${Build.MANUFACTURER} ${Build.MODEL}",
                         startAction = {
-                            Icon(
-                                imageVector = MiuixIcons.Messages,
-                                contentDescription = null,
-                                tint = MiuixTheme.colorScheme.primary,
-                            )
+                            Icon(imageVector = MiuixIcons.Info, contentDescription = null, tint = MiuixTheme.colorScheme.primary)
                         },
                     )
                     HorizontalDivider(Modifier.padding(start = 16.dp))
                     BasicComponent(
-                        title = stringResource(R.string.label_activation_time),
-                        summary = status.activatedAt ?: stringResource(R.string.value_unknown),
+                        title = "系统指纹",
+                        summary = Build.FINGERPRINT,
                         startAction = {
-                            Icon(
-                                imageVector = MiuixIcons.Stopwatch,
-                                contentDescription = null,
-                                tint = MiuixTheme.colorScheme.primary,
-                            )
+                            Icon(imageVector = MiuixIcons.Stopwatch, contentDescription = null, tint = MiuixTheme.colorScheme.primary)
                         },
                     )
                     HorizontalDivider(Modifier.padding(start = 16.dp))
-                    BasicComponent(
-                        title = stringResource(R.string.label_module_version),
-                        summary = status.moduleVersion,
+                    SuperArrow(
+                        title = stringResource(R.string.home_action_support_dev),
+                        summary = stringResource(R.string.home_support_dev_summary),
                         startAction = {
-                            Icon(
-                                imageVector = MiuixIcons.Info,
-                                contentDescription = null,
-                                tint = MiuixTheme.colorScheme.primary,
-                            )
+                            Icon(imageVector = MiuixIcons.Notes, contentDescription = null, tint = MiuixTheme.colorScheme.primary)
                         },
+                        onClick = { UrlOpener.open(context, "https://afdian.com/a/QiuYeStay") },
                     )
                 }
+            }
+        }
+    }
+
+    @Composable
+    private fun MiuixHomeActionTile(
+        title: String,
+        icon: ImageVector,
+        modifier: Modifier = Modifier,
+        onClick: () -> Unit,
+    ) {
+        Card(
+            modifier = modifier,
+            onClick = onClick,
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp, horizontal = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(imageVector = icon, contentDescription = null, tint = MiuixTheme.colorScheme.primary)
+                Text(
+                    text = title,
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    textAlign = TextAlign.Center,
+                )
             }
         }
     }
@@ -541,9 +602,9 @@ class MainActivity : ComponentActivity() {
 
         var showGroupDialog by remember { mutableStateOf(false) }
         var activeGroup by remember { mutableStateOf<FeatureGroup?>(null) }
-        var showAvatarDialog by remember { mutableStateOf(false) }
-        var returnToGroupAfterAvatar by remember { mutableStateOf(false) }
         var returnToGroupAfterFakeLocation by remember { mutableStateOf(false) }
+        var showModifyFriendsCountDialog by remember { mutableStateOf(false) }
+        var showHideContactsDialog by remember { mutableStateOf(false) }
         var showBeautifyDialog by remember { mutableStateOf(false) }
         var showCenterProfileDialog by remember { mutableStateOf(false) }
         var showHideMeDialog by remember { mutableStateOf(false) }
@@ -553,6 +614,8 @@ class MainActivity : ComponentActivity() {
         var showHomeQuickPanelDialog by remember { mutableStateOf(false) }
         var showGroupingDialog by remember { mutableStateOf(false) }
         var showConversationFoldersDialog by remember { mutableStateOf(false) }
+        var showNoticeDialog by remember { mutableStateOf(false) }
+        var returnToGroupAfterNotice by remember { mutableStateOf(false) }
 
         LaunchedEffect(openFakeLocation) {
             if (openFakeLocation) {
@@ -561,66 +624,95 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        var featureQuery by remember { mutableStateOf("") }
+        val categories = remember { featureCategories() }
+        val searchResults = remember(featureQuery, context) {
+            if (featureQuery.isBlank()) emptyList() else searchFeatureSpecs(featureQuery, context)
+        }
         PageList(padding, scrollBehavior) {
-            item { SmallTitle(text = stringResource(R.string.section_primary)) }
             item {
-                Card(
+                TextField(
+                    value = featureQuery,
+                    onValueChange = { featureQuery = it },
+                    label = stringResource(R.string.feature_search_hint),
+                    useLabelAsPlaceholder = true,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                ) {
-                    primary.forEachIndexed { index, spec ->
-                        FeatureSwitch(
-                            titleRes = spec.titleRes,
-                            icon = spec.icon,
-                            checked = states[spec.key] ?: spec.default,
-                        ) { setFeature(spec, it) }
-                        if (index != primary.lastIndex) {
-                            HorizontalDivider(Modifier.padding(start = 16.dp))
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                )
+            }
+            if (featureQuery.isNotBlank()) {
+                item { SmallTitle(text = stringResource(R.string.feature_search_hint)) }
+                if (searchResults.isEmpty()) {
+                    item {
+                        Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                            BasicComponent(title = stringResource(R.string.feature_search_empty))
+                        }
+                    }
+                } else {
+                    item {
+                        Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                            searchResults.forEachIndexed { index, (spec, category) ->
+                                val checked = states[spec.key] ?: spec.default
+                                BasicComponent(
+                                    title = stringResource(spec.titleRes),
+                                    summary = stringResource(featureDescriptionRes(spec)) + " · " + stringResource(category.titleRes),
+                                    startAction = {
+                                        Icon(
+                                            imageVector = spec.icon,
+                                            contentDescription = null,
+                                            tint = MiuixTheme.colorScheme.primary,
+                                        )
+                                    },
+                                    endActions = {
+                                        Switch(
+                                            checked = checked,
+                                            onCheckedChange = { setFeature(spec, it) },
+                                        )
+                                    },
+                                    onClick = { setFeature(spec, !checked) },
+                                )
+                                if (index != searchResults.lastIndex) HorizontalDivider(Modifier.padding(start = 16.dp))
+                            }
                         }
                     }
                 }
-            }
-
-            item { SmallTitle(text = stringResource(R.string.section_more_settings)) }
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                ) {
-                    SuperArrow(
-                        title = stringResource(R.string.section_chat),
-                        startAction = {
-                            Icon(
-                                imageVector = MiuixIcons.Messages,
-                                contentDescription = null,
-                                tint = MiuixTheme.colorScheme.primary,
+            } else {
+                item { SmallTitle(text = stringResource(R.string.section_more_settings)) }
+                item {
+                    Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                        categories.forEachIndexed { index, category ->
+                            SuperArrow(
+                                title = stringResource(category.titleRes),
+                                startAction = {
+                                    Icon(
+                                        imageVector = category.icon,
+                                        contentDescription = null,
+                                        tint = MiuixTheme.colorScheme.primary,
+                                    )
+                                },
+                                onClick = {
+                                    when (category.id) {
+                                        CATEGORY_CHAT -> onOpenChat()
+                                        CATEGORY_BEAUTIFY -> showBeautifyDialog = true
+                                        else -> {
+                                            val groupSpec = when (category.id) {
+                                                CATEGORY_RECALL -> FeatureGroup(category.titleRes, category.icon, category.features)
+                                                CATEGORY_CONTACTS -> groups.firstOrNull { it.titleRes == R.string.section_contacts }
+                                                CATEGORY_MOMENTS -> groups.firstOrNull { it.titleRes == R.string.section_moments }
+                                                CATEGORY_OTHER -> groups.firstOrNull { it.titleRes == R.string.section_other }
+                                                else -> null
+                                            }
+                                            if (groupSpec != null) {
+                                                activeGroup = groupSpec
+                                                showGroupDialog = true
+                                            }
+                                        }
+                                    }
+                                },
                             )
-                        },
-                        onClick = onOpenChat,
-                    )
-                    HorizontalDivider(Modifier.padding(start = 16.dp))
-                    groups.forEach { group ->
-                        SuperArrow(
-                            title = stringResource(group.titleRes),
-                            startAction = {
-                                Icon(
-                                    imageVector = group.icon,
-                                    contentDescription = null,
-                                    tint = MiuixTheme.colorScheme.primary,
-                                )
-                            },
-                            onClick = {
-                                if (group.titleRes == R.string.section_beautify) {
-                                    showBeautifyDialog = true
-                                } else {
-                                    activeGroup = group
-                                    showGroupDialog = true
-                                }
-                            },
-                        )
-                        HorizontalDivider(Modifier.padding(start = 16.dp))
+                            if (index != categories.lastIndex) HorizontalDivider(Modifier.padding(start = 16.dp))
+                        }
                     }
                 }
             }
@@ -632,61 +724,156 @@ class MainActivity : ComponentActivity() {
             title = group?.let { stringResource(it.titleRes) } ?: "",
             onDismissRequest = { showGroupDialog = false },
             onDismissFinished = {
-                if (!showGroupDialog && !showAvatarDialog && !showFakeLocationDialog) activeGroup = null
+                if (!showGroupDialog && !showFakeLocationDialog && !showNoticeDialog) activeGroup = null
             },
         ) {
             if (group != null) {
                 Column {
-                    if (group.titleRes == R.string.section_grouping) {
+                    if (group.titleRes == R.string.section_contacts) {
                         group.features.forEachIndexed { index, spec ->
                             val checked = states[spec.key] ?: spec.default
-                            val summaryRes = if (spec.key == Prefs.CONVERSATION_AGGREGATION_ENABLED) {
-                                R.string.conversation_aggregation_summary
+                            val isGroupingRow = spec.key == Prefs.GROUPING_ENABLED ||
+                                spec.key == Prefs.CONVERSATION_AGGREGATION_ENABLED
+                            val isModifyCountRow = spec.key == Prefs.MODIFY_FRIENDS_COUNT_ENABLED
+                            if (isGroupingRow || isModifyCountRow) {
+                                val summaryRes = when (spec.key) {
+                                    Prefs.CONVERSATION_AGGREGATION_ENABLED -> R.string.conversation_aggregation_summary
+                                    Prefs.GROUPING_ENABLED -> R.string.feature_grouping_summary
+                                    else -> null
+                                }
+                                BasicComponent(
+                                    title = stringResource(spec.titleRes),
+                                    summary = summaryRes?.let { stringResource(it) },
+                                    startAction = {
+                                        Icon(
+                                            imageVector = spec.icon,
+                                            contentDescription = null,
+                                            tint = MiuixTheme.colorScheme.primary,
+                                        )
+                                    },
+                                    endActions = {
+                                        Switch(
+                                            checked = checked,
+                                            onCheckedChange = { setFeature(spec, it) },
+                                        )
+                                    },
+                                    onClick = {
+                                        showGroupDialog = false
+                                        when (spec.key) {
+                                            Prefs.CONVERSATION_AGGREGATION_ENABLED -> showConversationFoldersDialog = true
+                                            Prefs.GROUPING_ENABLED -> showGroupingDialog = true
+                                            Prefs.MODIFY_FRIENDS_COUNT_ENABLED -> showModifyFriendsCountDialog = true
+                                        }
+                                    },
+                                )
                             } else {
-                                R.string.feature_grouping_summary
+                                FeatureSwitch(
+                                    titleRes = spec.titleRes,
+                                    icon = spec.icon,
+                                    checked = checked,
+                                ) { setFeature(spec, it) }
                             }
-                            BasicComponent(
-                                title = stringResource(spec.titleRes),
-                                summary = stringResource(summaryRes),
-                                startAction = {
-                                    Icon(
-                                        imageVector = spec.icon,
-                                        contentDescription = null,
-                                        tint = MiuixTheme.colorScheme.primary,
-                                    )
-                                },
-                                endActions = {
-                                    Switch(
-                                        checked = checked,
-                                        onCheckedChange = { setFeature(spec, it) },
-                                    )
-                                },
-                                onClick = {
-                                    showGroupDialog = false
-                                    if (spec.key == Prefs.CONVERSATION_AGGREGATION_ENABLED) {
-                                        showConversationFoldersDialog = true
-                                    } else {
-                                        showGroupingDialog = true
-                                    }
-                                },
-                            )
                             if (index != group.features.lastIndex) {
                                 HorizontalDivider(Modifier.padding(start = 16.dp))
                             }
                         }
                     } else {
                         group.features.forEachIndexed { index, spec ->
-                            FeatureSwitch(
-                                titleRes = spec.titleRes,
-                                icon = spec.icon,
-                                checked = states[spec.key] ?: spec.default,
-                            ) { setFeature(spec, it) }
+                            val checked = states[spec.key] ?: spec.default
+                            if (spec.key == Prefs.NOTICE_ENABLED) {
+                                BasicComponent(
+                                    title = stringResource(spec.titleRes),
+                                    summary = stringResource(R.string.notice_row_summary),
+                                    startAction = {
+                                        Icon(
+                                            imageVector = spec.icon,
+                                            contentDescription = null,
+                                            tint = MiuixTheme.colorScheme.primary,
+                                        )
+                                    },
+                                    endActions = {
+                                        Switch(
+                                            checked = checked,
+                                            onCheckedChange = { setFeature(spec, it) },
+                                        )
+                                    },
+                                    onClick = {
+                                        returnToGroupAfterNotice = true
+                                        showGroupDialog = false
+                                        showNoticeDialog = true
+                                    },
+                                )
+                            } else if (spec.key == Prefs.HIDE_CONTACTS_MANAGE) {
+                                val count = prefs.getStringSet(Prefs.HIDDEN_CONTACTS, emptySet())?.size ?: 0
+                                BasicComponent(
+                                    title = stringResource(spec.titleRes),
+                                    summary = stringResource(R.string.hide_contacts_saved_count, count),
+                                    startAction = {
+                                        Icon(
+                                            imageVector = spec.icon,
+                                            contentDescription = null,
+                                            tint = MiuixTheme.colorScheme.primary,
+                                        )
+                                    },
+                                    onClick = {
+                                        showGroupDialog = false
+                                        showHideContactsDialog = true
+                                    },
+                                )
+                            } else {
+                                val summaryRes = hideContactsSummaryRes(spec.key)
+                                if (summaryRes != null) {
+                                    BasicComponent(
+                                        title = stringResource(spec.titleRes),
+                                        summary = stringResource(summaryRes),
+                                        startAction = {
+                                            Icon(
+                                                imageVector = spec.icon,
+                                                contentDescription = null,
+                                                tint = MiuixTheme.colorScheme.primary,
+                                            )
+                                        },
+                                        endActions = {
+                                            Switch(
+                                                checked = checked,
+                                                onCheckedChange = { setFeature(spec, it) },
+                                            )
+                                        },
+                                        onClick = { setFeature(spec, !checked) },
+                                    )
+                                } else {
+                                    FeatureSwitch(
+                                        titleRes = spec.titleRes,
+                                        icon = spec.icon,
+                                        checked = checked,
+                                    ) { setFeature(spec, it) }
+                                }
+                            }
                             if (index != group.features.lastIndex) {
                                 HorizontalDivider(Modifier.padding(start = 16.dp))
                             }
                         }
                     }
                     if (group.titleRes == R.string.section_other) {
+                        HorizontalDivider(Modifier.padding(start = 16.dp))
+                        SuperArrow(
+                            title = stringResource(R.string.feature_hide_contacts),
+                            summary = stringResource(R.string.feature_hide_contacts_entry_summary),
+                            startAction = {
+                                Icon(
+                                    imageVector = MiuixIcons.Blocklist,
+                                    contentDescription = null,
+                                    tint = MiuixTheme.colorScheme.primary,
+                                )
+                            },
+                            onClick = {
+                                activeGroup = FeatureGroup(
+                                    R.string.section_secret_friends,
+                                    MiuixIcons.Blocklist,
+                                    secretFriendsFeatures(),
+                                )
+                            },
+                        )
                         HorizontalDivider(Modifier.padding(start = 16.dp))
                         SuperArrow(
                             title = stringResource(R.string.feature_fake_location),
@@ -704,22 +891,6 @@ class MainActivity : ComponentActivity() {
                                 showFakeLocationDialog = true
                             },
                         )
-                        HorizontalDivider(Modifier.padding(start = 16.dp))
-                        SuperArrow(
-                            title = stringResource(R.string.avatar_title),
-                            startAction = {
-                                Icon(
-                                    imageVector = MiuixIcons.Contacts,
-                                    contentDescription = null,
-                                    tint = MiuixTheme.colorScheme.primary,
-                                )
-                            },
-                            onClick = {
-                                returnToGroupAfterAvatar = true
-                                showGroupDialog = false
-                                showAvatarDialog = true
-                            },
-                        )
                     }
                     Spacer(Modifier.height(8.dp))
                     TextButton(
@@ -731,15 +902,14 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        AvatarManagerDialog(
-            show = showAvatarDialog,
-            onDismiss = {
-                showAvatarDialog = false
-                if (returnToGroupAfterAvatar) {
-                    returnToGroupAfterAvatar = false
-                    showGroupDialog = true
-                }
-            },
+        ModifyFriendsCountDialog(
+            show = showModifyFriendsCountDialog,
+            onDismiss = { showModifyFriendsCountDialog = false },
+        )
+
+        HideContactsDialog(
+            show = showHideContactsDialog,
+            onDismiss = { showHideContactsDialog = false },
         )
 
         BeautifyDialog(
@@ -810,6 +980,17 @@ class MainActivity : ComponentActivity() {
             },
         )
 
+        NoticeDialog(
+            show = showNoticeDialog,
+            onDismiss = {
+                showNoticeDialog = false
+                if (returnToGroupAfterNotice) {
+                    returnToGroupAfterNotice = false
+                    showGroupDialog = true
+                }
+            },
+        )
+
         RoundAvatarDialog(
             show = showRoundAvatarDialog,
             onDismiss = {
@@ -827,6 +1008,69 @@ class MainActivity : ComponentActivity() {
             show = showConversationFoldersDialog,
             onDismiss = { showConversationFoldersDialog = false },
         )
+    }
+
+    @Composable
+    private fun NoticeDialog(
+        show: Boolean,
+        onDismiss: () -> Unit,
+    ) {
+        val context = LocalContext.current
+        val prefs = remember(context) { modulePreferences(context) }
+        var label by remember(show) {
+            mutableStateOf(prefs.getString(Prefs.NOTICE_LABEL, "").orEmpty())
+        }
+        SuperDialog(
+            show = show,
+            title = stringResource(R.string.feature_notice),
+            onDismissRequest = onDismiss,
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                TextField(
+                    value = label,
+                    onValueChange = { label = it },
+                    label = stringResource(R.string.notice_custom_label),
+                    useLabelAsPlaceholder = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+                Text(
+                    text = stringResource(R.string.notice_custom_label_hint, Prefs.DEFAULT_LABEL),
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                ) {
+                    TextButton(
+                        text = stringResource(R.string.notice_restore_default),
+                        onClick = { label = "" },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    TextButton(
+                        text = stringResource(R.string.message_time_cancel),
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        text = stringResource(R.string.message_time_save),
+                        onClick = {
+                            prefs.edit()
+                                .putString(Prefs.NOTICE_LABEL, label.trim())
+                                .apply()
+                            onDismiss()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
     }
 
     @Composable
@@ -979,11 +1223,17 @@ class MainActivity : ComponentActivity() {
                 SuperSwitch(
                     checked = settings.randomEnabled,
                     onCheckedChange = {
-                        settings = settings.copy(randomEnabled = it)
+                        settings = settings.copy(
+                            enabled = if (it && !settings.enabled) true else settings.enabled,
+                            randomEnabled = it,
+                        )
+                        if (it && !loadFakeLocationSettings(prefs).enabled) {
+                            saveFakeLocationEnabled(prefs, true)
+                        }
                         saveFakeLocationRandom(
                             prefs, it,
                             radiusText.trim().toIntOrNull()?.coerceIn(10, 2000) ?: settings.randomRadiusM,
-                            intervalText.trim().toIntOrNull()?.coerceIn(5, 600) ?: settings.randomIntervalSec,
+                            intervalText.trim().toIntOrNull()?.coerceIn(1, 3600) ?: settings.randomIntervalSec,
                         )
                     },
                     title = stringResource(R.string.fake_location_random_enabled),
@@ -1008,7 +1258,7 @@ class MainActivity : ComponentActivity() {
                     onValueChange = {
                         intervalText = it
                         val v = it.trim().toIntOrNull()
-                        if (v != null && v in 5..600) {
+                        if (v != null && v in 1..3600) {
                             settings = settings.copy(randomIntervalSec = v)
                             saveFakeLocationRandom(prefs, settings.randomEnabled, settings.randomRadiusM, v)
                         }
@@ -1044,7 +1294,17 @@ class MainActivity : ComponentActivity() {
                 Spacer(Modifier.height(4.dp))
                 TextButton(
                     text = stringResource(R.string.dialog_done),
-                    onClick = onDismiss,
+                    onClick = {
+                        val radius = radiusText.trim().toIntOrNull()?.coerceIn(10, 2000)
+                            ?: settings.randomRadiusM
+                        val interval = intervalText.trim().toIntOrNull()?.coerceIn(1, 3600)
+                            ?: settings.randomIntervalSec
+                        saveFakeLocationSettings(
+                            prefs,
+                            settings.copy(randomRadiusM = radius, randomIntervalSec = interval),
+                        )
+                        onDismiss()
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -1540,6 +1800,13 @@ class MainActivity : ComponentActivity() {
                     checked = settings.actMoments,
                     onCheckedChange = { settings = settings.copy(actMoments = it) },
                     title = stringResource(R.string.home_quick_panel_act_moments),
+                )
+                GlassSectionTitle(R.string.home_quick_panel_section_gestures)
+                SuperSwitch(
+                    checked = settings.longPressFold,
+                    onCheckedChange = { settings = settings.copy(longPressFold = it) },
+                    title = stringResource(R.string.home_quick_panel_long_press_fold),
+                    summary = stringResource(R.string.home_quick_panel_long_press_fold_summary),
                 )
                 Row(
                     modifier = Modifier
@@ -2045,6 +2312,197 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun hideContactsSummaryRes(key: String): Int? = when (key) {
+        Prefs.HIDE_CONTACTS_ENABLED -> R.string.hide_contacts_master_summary
+        Prefs.HIDE_CONTACTS_SURFACE_CONVERSATIONS -> R.string.hide_contacts_surface_conversations_summary
+        Prefs.HIDE_CONTACTS_SURFACE_CONTACTS -> R.string.hide_contacts_surface_contacts_summary
+        Prefs.HIDE_CONTACTS_SURFACE_GROUP_MEMBERS -> R.string.hide_contacts_surface_group_members_summary
+        Prefs.HIDE_CONTACTS_SURFACE_FAVORITES -> R.string.hide_contacts_surface_favorites_summary
+        Prefs.HIDE_CONTACTS_SURFACE_SEARCH -> R.string.hide_contacts_surface_search_summary
+        Prefs.HIDE_CONTACTS_SURFACE_MOMENTS -> R.string.hide_contacts_surface_moments_summary
+        Prefs.HIDE_CONTACTS_SURFACE_MOMENTS_INLINE -> R.string.hide_contacts_surface_moments_inline_summary
+        Prefs.HIDE_CONTACTS_SURFACE_NEW_FRIENDS -> R.string.hide_contacts_surface_new_friends_summary
+        Prefs.HIDE_CONTACTS_SURFACE_UNREAD -> R.string.hide_contacts_surface_unread_summary
+        Prefs.HIDE_CONTACTS_SURFACE_BLOCK_CHAT -> R.string.hide_contacts_surface_block_chat_summary
+        Prefs.HIDE_CONTACTS_SURFACE_BLOCK_PROFILE -> R.string.hide_contacts_surface_block_profile_summary
+        Prefs.HIDE_CONTACTS_TRIPLE_CLICK_TITLE -> R.string.hide_contacts_triple_click_summary
+        else -> null
+    }
+
+    @Composable
+    private fun HideContactsDialog(
+        show: Boolean,
+        onDismiss: () -> Unit,
+    ) {
+        val context = LocalContext.current
+        val prefs = remember(context) { modulePreferences(context) }
+        var contacts by remember { mutableStateOf<List<AvatarContact>>(emptyList()) }
+        var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+        var query by remember(show) { mutableStateOf("") }
+        var requestNonce by remember { mutableIntStateOf(0) }
+
+        fun persist(next: Set<String>) {
+            selected = next
+            prefs.edit().putStringSet(Prefs.HIDDEN_CONTACTS, next).apply()
+        }
+
+        DisposableEffect(show, requestNonce) {
+            if (!show) return@DisposableEffect onDispose {}
+            val requestId = UUID.randomUUID().toString()
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(ctx: Context, intent: Intent) {
+                    if (intent.getStringExtra(Core.EXTRA_REQUEST_ID) != requestId) return
+                    val raw = intent.getStringExtra(Core.EXTRA_CONTACTS) ?: return
+                    contacts = runCatching {
+                        val array = JSONArray(raw)
+                        buildList {
+                            for (i in 0 until array.length()) {
+                                val item = array.optJSONObject(i) ?: continue
+                                val username = item.optString("username")
+                                if (username.isBlank()) continue
+                                val display = item.optString("display").ifBlank { username }
+                                add(AvatarContact(username, display))
+                            }
+                        }
+                    }.getOrDefault(emptyList())
+                }
+            }
+            val filter = IntentFilter(Core.ACTION_CONTACTS_RESULT)
+            if (Build.VERSION.SDK_INT >= 33) {
+                context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                context.registerReceiver(receiver, filter)
+            }
+            context.sendBroadcast(
+                Intent(Core.ACTION_REQUEST_CONTACTS)
+                    .setPackage(Core.HOST_PACKAGE)
+                    .putExtra(Core.EXTRA_REQUEST_ID, requestId),
+            )
+            onDispose { runCatching { context.unregisterReceiver(receiver) } }
+        }
+
+        LaunchedEffect(show) {
+            if (show) {
+                selected = prefs.getStringSet(Prefs.HIDDEN_CONTACTS, emptySet())?.toSet() ?: emptySet()
+                query = ""
+                requestNonce++
+            }
+        }
+
+        val filtered = remember(query, contacts, selected) {
+            val matched = if (query.isBlank()) contacts
+            else contacts.filter {
+                it.display.contains(query, ignoreCase = true) || it.username.contains(query, ignoreCase = true)
+            }
+            sortedContactList(matched, selected)
+        }
+
+        SuperDialog(
+            show = show,
+            title = stringResource(R.string.hide_contacts_selector_title),
+            onDismissRequest = onDismiss,
+        ) {
+            Column {
+                TextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = stringResource(R.string.avatar_search),
+                    useLabelAsPlaceholder = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
+                    if (filtered.isEmpty()) {
+                        item(key = "no-contacts") {
+                            BasicComponent(title = stringResource(R.string.avatar_no_contacts))
+                        }
+                    } else {
+                        items(filtered, key = { it.username }) { contact ->
+                            val checked = contact.username in selected
+                            BasicComponent(
+                                title = contact.display,
+                                summary = contact.username,
+                                endActions = {
+                                    Switch(
+                                        checked = checked,
+                                        onCheckedChange = { next ->
+                                            persist(if (next) selected + contact.username else selected - contact.username)
+                                        },
+                                    )
+                                },
+                                onClick = {
+                                    persist(if (checked) selected - contact.username else selected + contact.username)
+                                },
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                TextButton(
+                    text = stringResource(R.string.dialog_done),
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun ModifyFriendsCountDialog(
+        show: Boolean,
+        onDismiss: () -> Unit,
+    ) {
+        val context = LocalContext.current
+        val prefs = remember(context) { modulePreferences(context) }
+        var countText by remember(show) {
+            mutableStateOf(
+                prefs.getInt(Prefs.MODIFY_FRIENDS_COUNT, Prefs.DEFAULT_MODIFY_FRIENDS_COUNT).toString(),
+            )
+        }
+        SuperDialog(
+            show = show,
+            title = stringResource(R.string.feature_modify_friends_count),
+            onDismissRequest = onDismiss,
+        ) {
+            Column {
+                TextField(
+                    value = countText,
+                    onValueChange = { input ->
+                        countText = input.filter { it.isDigit() }.take(7)
+                    },
+                    label = stringResource(R.string.modify_friends_count_hint),
+                    useLabelAsPlaceholder = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                ) {
+                    TextButton(
+                        text = stringResource(R.string.message_time_cancel),
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        text = stringResource(R.string.message_time_save),
+                        onClick = {
+                            val value = countText.toIntOrNull() ?: 0
+                            prefs.edit()
+                                .putInt(Prefs.MODIFY_FRIENDS_COUNT, value.coerceIn(0, 9_999_999))
+                                .apply()
+                            onDismiss()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+
     @Composable
     private fun FeatureSwitch(
         titleRes: Int,
@@ -2076,99 +2534,112 @@ class MainActivity : ComponentActivity() {
     ) {
         val context = LocalContext.current
         var showThemeDialog by remember { mutableStateOf(false) }
-        var showLogDialog by remember { mutableStateOf(false) }
-
+        var showEasterDialog by remember { mutableStateOf(false) }
+        var showAboutStayDialog by remember { mutableStateOf(false) }
+        var taps by remember { mutableIntStateOf(0) }
+        var lastTap by remember { mutableLongStateOf(0L) }
+        val status = uiReadModuleStatus(context)
+        fun onWordmarkTap() {
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now - lastTap > 1200L) taps = 0
+            taps++
+            lastTap = now
+            if (taps >= 3) {
+                taps = 0
+                showEasterDialog = true
+            }
+        }
         PageList(padding, scrollBehavior) {
             item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 28.dp, bottom = 20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    onClick = ::onWordmarkTap,
                 ) {
-                    Image(
-                        painter = painterResource(R.drawable.developer_avatar),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(96.dp)
-                            .clip(CircleShape),
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = stringResource(R.string.developer_name),
-                        style = MiuixTheme.textStyles.title2,
-                        color = MiuixTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = stringResource(R.string.developer_role),
-                        style = MiuixTheme.textStyles.body2,
-                        color = MiuixTheme.colorScheme.onSurface,
-                        modifier = Modifier.graphicsLayer { alpha = 0.6f },
-                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp, horizontal = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = "Stay",
+                            style = MiuixTheme.textStyles.title2,
+                            color = MiuixTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = stringResource(R.string.about_wordmark_slogan),
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                        )
+                        Text(
+                            text = UpdateCenter.currentVersionName(context),
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                        )
+                    }
                 }
             }
-            item { SmallTitle(text = stringResource(R.string.update_settings_title)) }
             item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                ) {
-                    SuperArrow(
-                        title = stringResource(R.string.update_settings_title),
-                        summary = stringResource(R.string.update_settings_summary),
-                        startAction = {
-                            Icon(
-                                imageVector = MiuixIcons.Notes,
-                                contentDescription = null,
-                                tint = MiuixTheme.colorScheme.primary,
-                            )
-                        },
-                        onClick = onOpenUpdateSettings,
-                    )
-                }
-            }
-            item { SmallTitle(text = stringResource(R.string.section_appearance)) }
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                ) {
+                Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                     SuperArrow(
                         title = stringResource(R.string.theme_title),
                         summary = uiStyle.displayName,
                         startAction = {
-                            Icon(
-                                imageVector = MiuixIcons.Tune,
-                                contentDescription = null,
-                                tint = MiuixTheme.colorScheme.primary,
-                            )
+                            Icon(imageVector = MiuixIcons.Tune, contentDescription = null, tint = MiuixTheme.colorScheme.primary)
                         },
                         onClick = { showThemeDialog = true },
                     )
-                }
-            }
-            item { SmallTitle(text = stringResource(R.string.log_title)) }
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                ) {
+                    HorizontalDivider(Modifier.padding(start = 16.dp))
                     SuperArrow(
                         title = stringResource(R.string.log_title),
-                        summary = stringResource(R.string.log_summary),
+                        summary = stringResource(R.string.about_log_desc),
                         startAction = {
-                            Icon(
-                                imageVector = MiuixIcons.Notes,
-                                contentDescription = null,
-                                tint = MiuixTheme.colorScheme.primary,
-                            )
+                            Icon(imageVector = MiuixIcons.Notes, contentDescription = null, tint = MiuixTheme.colorScheme.primary)
                         },
-                        onClick = { showLogDialog = true },
+                        onClick = { LogExport.startCaptureAndOpenWeChat(context) },
                     )
+                    HorizontalDivider(Modifier.padding(start = 16.dp))
+                    SuperArrow(
+                        title = stringResource(R.string.update_settings_title),
+                        summary = stringResource(R.string.about_update_desc),
+                        startAction = {
+                            Icon(imageVector = MiuixIcons.Notes, contentDescription = null, tint = MiuixTheme.colorScheme.primary)
+                        },
+                        onClick = onOpenUpdateSettings,
+                    )
+                    HorizontalDivider(Modifier.padding(start = 16.dp))
+                    SuperArrow(
+                        title = stringResource(R.string.about_stay_title),
+                        summary = stringResource(R.string.about_stay_desc),
+                        startAction = {
+                            Icon(imageVector = MiuixIcons.Info, contentDescription = null, tint = MiuixTheme.colorScheme.primary)
+                        },
+                        onClick = { showAboutStayDialog = true },
+                    )
+                }
+            }
+            item { SmallTitle(text = "致谢") }
+            item {
+                val credits = listOf(
+                    Triple("Stay", "GPL-3.0 · WeChat, Beyond the Ordinary", "https://github.com/diyiqiuye/Stay"),
+                    Triple("Glasmio", "Liquid Glass UI 框架", "https://github.com/NEORUAA/Glasmio"),
+                    Triple("Miuix", "Compose Miuix 组件库", "https://github.com/compose-miuix-ui/miuix"),
+                )
+                androidx.compose.foundation.lazy.LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                ) {
+                    items(credits, key = { it.first }) { (name, desc, url) ->
+                        Card(
+                            modifier = Modifier.width(200.dp),
+                            onClick = { UrlOpener.open(context, url) },
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(text = name, style = MiuixTheme.textStyles.title2, color = MiuixTheme.colorScheme.onSurface)
+                                Text(text = desc, style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.65f), maxLines = 2)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -2188,44 +2659,52 @@ class MainActivity : ComponentActivity() {
                         },
                         endActions = {
                             if (style == uiStyle) {
-                                Icon(
-                                    imageVector = MiuixIcons.Ok,
-                                    contentDescription = null,
-                                    tint = MiuixTheme.colorScheme.primary,
-                                )
+                                Icon(imageVector = MiuixIcons.Ok, contentDescription = null, tint = MiuixTheme.colorScheme.primary)
                             }
                         },
                     )
-                    if (index != UiStyle.entries.lastIndex) {
-                        HorizontalDivider(Modifier.padding(start = 16.dp))
-                    }
+                    if (index != UiStyle.entries.lastIndex) HorizontalDivider(Modifier.padding(start = 16.dp))
                 }
             }
         }
 
         SuperDialog(
-            show = showLogDialog,
-            title = stringResource(R.string.log_title),
-            onDismissRequest = { showLogDialog = false },
+            show = showEasterDialog,
+            title = stringResource(R.string.about_easter_title),
+            onDismissRequest = { showEasterDialog = false },
         ) {
             Column {
-                TextButton(
-                    text = stringResource(R.string.log_export),
-                    onClick = {
-                        showLogDialog = false
-                        Thread {
-                            val path = LogExport.export(context)
-                            Handler(Looper.getMainLooper()).post {
-                                Toast.makeText(
-                                    context,
-                                    if (path != null) context.getString(R.string.log_export_done, path) else context.getString(R.string.log_export_failed),
-                                    Toast.LENGTH_LONG,
-                                ).show()
-                            }
-                        }.start()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                listOf(
+                    stringResource(R.string.label_module_version) to status.moduleVersion,
+                    stringResource(R.string.label_wechat_version) to status.wechatVersion,
+                    stringResource(R.string.label_activation_time) to (status.activatedAt ?: stringResource(R.string.value_unknown)),
+                    stringResource(R.string.theme_title) to uiStyle.displayName,
+                    "系统指纹" to Build.FINGERPRINT,
+                    stringResource(R.string.about_easter_note) to "Glasmio 0.1.7",
+                ).forEachIndexed { index, (label, value) ->
+                    BasicComponent(title = label, summary = value)
+                    if (index != 5) HorizontalDivider(Modifier.padding(start = 16.dp))
+                }
+            }
+        }
+
+        SuperDialog(
+            show = showAboutStayDialog,
+            title = stringResource(R.string.about_stay_title),
+            onDismissRequest = { showAboutStayDialog = false },
+        ) {
+            Column {
+                listOf(
+                    stringResource(R.string.about_stay_join_group) to { UrlOpener.open(context, "https://t.me/QiuYestay") },
+                    stringResource(R.string.about_stay_project_title) to { UrlOpener.open(context, "https://github.com/diyiqiuye/Stay") },
+                    stringResource(R.string.about_stay_license) to { UrlOpener.open(context, "https://www.gnu.org/licenses/gpl-3.0.html") },
+                ).forEachIndexed { index, (label, action) ->
+                    BasicComponent(title = label, onClick = {
+                        showAboutStayDialog = false
+                        action()
+                    })
+                    if (index != 3) HorizontalDivider(Modifier.padding(start = 16.dp))
+                }
             }
         }
     }
@@ -2254,7 +2733,7 @@ class MainActivity : ComponentActivity() {
         val prefs = modulePreferences(this)
         val editor = prefs.edit()
         var changed = false
-        val all = primaryFeatures() + chatFeatures() + featureGroups().flatMap { it.features }
+        val all = allFeatureSpecs()
 
         val baselineKey = "shanhai_config_baseline_v1"
         if (!prefs.contains(baselineKey)) {
@@ -2390,6 +2869,9 @@ class MainActivity : ComponentActivity() {
         }
         var showDialog by remember { mutableStateOf(false) }
         var showSwipeDialog by remember { mutableStateOf(false) }
+        var showRedirectDialog by remember { mutableStateOf(false) }
+        var showMessageBlockDialog by remember { mutableStateOf(false) }
+        var showChatLayoutDialog by remember { mutableStateOf(false) }
         fun setFeature(spec: FeatureSpec, checked: Boolean) {
             states[spec.key] = checked
             prefs.edit().putBoolean(spec.key, checked).apply()
@@ -2448,6 +2930,44 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onClick = { showSwipeDialog = true },
                             )
+                        } else if (spec.key == Prefs.REDIRECT_DOWNLOAD_PATH_ENABLED) {
+                            BasicComponent(
+                                title = stringResource(spec.titleRes),
+                                summary = stringResource(R.string.redirect_download_path_summary),
+                                startAction = {
+                                    Icon(
+                                        imageVector = spec.icon,
+                                        contentDescription = null,
+                                        tint = MiuixTheme.colorScheme.primary,
+                                    )
+                                },
+                                endActions = {
+                                    Switch(
+                                        checked = checked,
+                                        onCheckedChange = { setFeature(spec, it) },
+                                    )
+                                },
+                                onClick = { showRedirectDialog = true },
+                            )
+                        } else if (spec.key == Prefs.MESSAGE_BLOCK_ENABLED) {
+                            BasicComponent(
+                                title = stringResource(spec.titleRes),
+                                summary = stringResource(R.string.message_block_summary),
+                                startAction = {
+                                    Icon(
+                                        imageVector = spec.icon,
+                                        contentDescription = null,
+                                        tint = MiuixTheme.colorScheme.primary,
+                                    )
+                                },
+                                endActions = {
+                                    Switch(
+                                        checked = checked,
+                                        onCheckedChange = { setFeature(spec, it) },
+                                    )
+                                },
+                                onClick = { showMessageBlockDialog = true },
+                            )
                         } else {
                             FeatureSwitch(
                                 titleRes = spec.titleRes,
@@ -2460,7 +2980,18 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+            Card(modifier = Modifier.fillMaxWidth()) {
+                SuperArrow(
+                    title = stringResource(R.string.chat_layout_title),
+                    summary = stringResource(R.string.chat_layout_desc),
+                    startAction = {
+                        Icon(imageVector = MiuixIcons.HorizontalSplit, contentDescription = null, tint = MiuixTheme.colorScheme.primary)
+                    },
+                    onClick = { showChatLayoutDialog = true },
+                )
             }
+            Spacer(Modifier.height(8.dp))
+        }
         }
         MessageTimeDialog(
             show = showDialog,
@@ -2470,6 +3001,263 @@ class MainActivity : ComponentActivity() {
             show = showSwipeDialog,
             onDismiss = { showSwipeDialog = false },
         )
+        RedirectDownloadDialog(
+            show = showRedirectDialog,
+            onDismiss = { showRedirectDialog = false },
+        )
+        MessageBlockDialog(
+            show = showMessageBlockDialog,
+            onDismiss = { showMessageBlockDialog = false },
+        )
+        SuperDialog(
+            show = showChatLayoutDialog,
+            title = stringResource(R.string.chat_layout_title),
+            onDismissRequest = { showChatLayoutDialog = false },
+        ) {
+            Column {
+                var topMargin by remember(showChatLayoutDialog) { mutableStateOf(prefs.getFloat(Prefs.CHAT_TOP_BAR_SIDE_MARGIN_DP, 8f)) }
+                var bottomMargin by remember(showChatLayoutDialog) { mutableStateOf(prefs.getFloat(Prefs.CHAT_BOTTOM_BAR_SIDE_MARGIN_DP, 8f)) }
+                BasicComponent(
+                    title = stringResource(R.string.chat_top_bar_side_margin),
+                    summary = stringResource(R.string.chat_layout_desc),
+                    endActions = { Text("${topMargin.roundToInt()} dp", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.primary) },
+                )
+                Slider(value = topMargin, onValueChange = { topMargin = it; prefs.edit().putFloat(Prefs.CHAT_TOP_BAR_SIDE_MARGIN_DP, it).apply() }, valueRange = 0f..24f)
+                Spacer(Modifier.height(12.dp))
+                BasicComponent(
+                    title = stringResource(R.string.chat_bottom_bar_side_margin),
+                    summary = stringResource(R.string.chat_layout_desc),
+                    endActions = { Text("${bottomMargin.roundToInt()} dp", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.primary) },
+                )
+                Slider(value = bottomMargin, onValueChange = { bottomMargin = it; prefs.edit().putFloat(Prefs.CHAT_BOTTOM_BAR_SIDE_MARGIN_DP, it).apply() }, valueRange = 0f..24f)
+                Spacer(Modifier.height(8.dp))
+                TextButton(text = stringResource(R.string.dialog_done), onClick = { showChatLayoutDialog = false }, modifier = Modifier.fillMaxWidth())
+            }
+        }
+    }
+
+    @Composable
+    private fun MessageBlockDialog(
+        show: Boolean,
+        onDismiss: () -> Unit,
+    ) {
+        val context = LocalContext.current
+        val prefs = remember(context) { modulePreferences(context) }
+        var contacts by remember { mutableStateOf<List<AvatarContact>>(emptyList()) }
+        var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+        var query by remember(show) { mutableStateOf("") }
+        var requestNonce by remember { mutableIntStateOf(0) }
+
+        fun persist(next: Set<String>) {
+            selected = next
+            prefs.edit().putStringSet(Prefs.MESSAGE_BLOCK_TALKERS, next).apply()
+        }
+
+        DisposableEffect(show, requestNonce) {
+            if (!show) return@DisposableEffect onDispose {}
+            val requestId = UUID.randomUUID().toString()
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(ctx: Context, intent: Intent) {
+                    if (intent.getStringExtra(Core.EXTRA_REQUEST_ID) != requestId) return
+                    val raw = intent.getStringExtra(Core.EXTRA_CONTACTS) ?: return
+                    contacts = runCatching {
+                        val array = JSONArray(raw)
+                        buildList {
+                            for (i in 0 until array.length()) {
+                                val item = array.optJSONObject(i) ?: continue
+                                val username = item.optString("username")
+                                if (username.isBlank()) continue
+                                val display = item.optString("display").ifBlank { username }
+                                add(AvatarContact(username, display))
+                            }
+                        }
+                    }.getOrDefault(emptyList())
+                }
+            }
+            val filter = IntentFilter(Core.ACTION_CONTACTS_RESULT)
+            if (Build.VERSION.SDK_INT >= 33) {
+                context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                context.registerReceiver(receiver, filter)
+            }
+            context.sendBroadcast(
+                Intent(Core.ACTION_REQUEST_CONTACTS)
+                    .setPackage(Core.HOST_PACKAGE)
+                    .putExtra(Core.EXTRA_REQUEST_ID, requestId)
+                    .putExtra(Core.EXTRA_CONTACTS_INCLUDE_GROUPS, true),
+            )
+            onDispose { runCatching { context.unregisterReceiver(receiver) } }
+        }
+
+        LaunchedEffect(show) {
+            if (show) {
+                selected = prefs.getStringSet(Prefs.MESSAGE_BLOCK_TALKERS, emptySet())?.toSet() ?: emptySet()
+                query = ""
+                requestNonce++
+            }
+        }
+
+        val filtered = remember(query, contacts) {
+            if (query.isBlank()) contacts
+            else contacts.filter {
+                it.display.contains(query, ignoreCase = true) || it.username.contains(query, ignoreCase = true)
+            }
+        }
+
+        SuperDialog(
+            show = show,
+            title = stringResource(R.string.message_block_selector_title),
+            onDismissRequest = onDismiss,
+        ) {
+            Column {
+                TextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = stringResource(R.string.avatar_search),
+                    useLabelAsPlaceholder = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                LazyColumn(modifier = Modifier.heightIn(max = 460.dp)) {
+                    if (filtered.isEmpty()) {
+                        item(key = "no-contacts") {
+                            BasicComponent(title = stringResource(R.string.avatar_no_contacts))
+                        }
+                    } else {
+                        items(filtered, key = { it.username }) { contact ->
+                            val checked = contact.username in selected
+                            BasicComponent(
+                                title = contact.display,
+                                summary = contact.username,
+                                endActions = {
+                                    Switch(
+                                        checked = checked,
+                                        onCheckedChange = { next ->
+                                            persist(if (next) selected + contact.username else selected - contact.username)
+                                        },
+                                    )
+                                },
+                                onClick = {
+                                    persist(if (checked) selected - contact.username else selected + contact.username)
+                                },
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                TextButton(
+                    text = stringResource(R.string.dialog_done),
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun RedirectDownloadDialog(
+        show: Boolean,
+        onDismiss: () -> Unit,
+    ) {
+        val context = LocalContext.current
+        val prefs = remember(context) { modulePreferences(context) }
+        var pathInput by remember(show) {
+            val stored = prefs.getString(Prefs.REDIRECT_DOWNLOAD_PATH_SAVE_DIR, null).orEmpty()
+            mutableStateOf(if (stored.isBlank()) DownloadRedirectConfig.defaultDir() else stored)
+        }
+        val normalized = DownloadRedirectConfig.normalize(pathInput)
+        val dir = File(normalized)
+        val statusRes = when {
+            dir.isDirectory -> R.string.redirect_download_path_exists
+            dir.exists() -> R.string.redirect_download_path_not_directory
+            else -> R.string.redirect_download_path_will_create
+        }
+        SuperDialog(
+            show = show,
+            title = stringResource(R.string.feature_redirect_download_path),
+            onDismissRequest = onDismiss,
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                TextField(
+                    value = pathInput,
+                    onValueChange = { pathInput = it },
+                    label = stringResource(R.string.redirect_download_path_save_directory),
+                    useLabelAsPlaceholder = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+                Text(
+                    text = stringResource(R.string.redirect_download_path_actual, normalized),
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                )
+                Text(
+                    text = stringResource(statusRes),
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                )
+                Text(
+                    text = stringResource(
+                        R.string.redirect_download_path_default_hint,
+                        DownloadRedirectConfig.defaultDir(),
+                    ),
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                ) {
+                    TextButton(
+                        text = stringResource(R.string.redirect_download_path_restore_default),
+                        onClick = {
+                            val def = DownloadRedirectConfig.defaultDir()
+                            pathInput = def
+                            prefs.edit()
+                                .putString(Prefs.REDIRECT_DOWNLOAD_PATH_SAVE_DIR, def)
+                                .apply()
+                            runCatching { File(def).mkdirs() }
+                            Toast.makeText(
+                                context,
+                                R.string.redirect_download_path_restored,
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    TextButton(
+                        text = stringResource(R.string.message_time_cancel),
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        text = stringResource(R.string.message_time_save),
+                        onClick = {
+                            val saveDir = DownloadRedirectConfig.normalize(pathInput)
+                            prefs.edit()
+                                .putString(Prefs.REDIRECT_DOWNLOAD_PATH_SAVE_DIR, saveDir)
+                                .apply()
+                            runCatching { File(saveDir).mkdirs() }
+                            Toast.makeText(
+                                context,
+                                R.string.redirect_download_path_saved,
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                            onDismiss()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
     }
 
     @Composable

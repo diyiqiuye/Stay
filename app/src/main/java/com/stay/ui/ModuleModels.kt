@@ -57,6 +57,11 @@ internal fun primaryFeatures(): List<FeatureSpec> = listOf(
 internal fun chatFeatures(): List<FeatureSpec> = listOf(
     FeatureSpec(Prefs.MESSAGE_TIME_ENABLED, R.string.feature_message_time, MiuixIcons.Stopwatch, false),
     FeatureSpec(Prefs.SWIPE_OPS_ENABLED, R.string.feature_swipe_ops, MiuixIcons.Send, false),
+    FeatureSpec(Prefs.FORWARD_MESSAGES_ENABLED, R.string.feature_forward_messages, MiuixIcons.Send, false),
+    FeatureSpec(Prefs.AUTO_SPEECH_TO_TEXT, R.string.feature_auto_speech_to_text, MiuixIcons.Notes, false),
+    FeatureSpec(Prefs.DISABLE_TYPING_STATUS_UPLOADING, R.string.feature_disable_typing_status_uploading, MiuixIcons.Blocklist, false),
+    FeatureSpec(Prefs.REDIRECT_DOWNLOAD_PATH_ENABLED, R.string.feature_redirect_download_path, MiuixIcons.Notes, false),
+    FeatureSpec(Prefs.MESSAGE_BLOCK_ENABLED, R.string.feature_message_block, MiuixIcons.Blocklist, false),
     FeatureSpec(Prefs.AUTO_RAW_IMAGE, R.string.feature_auto_raw_image, MiuixIcons.Photos, false),
     FeatureSpec(Prefs.AUTO_VIEW_ORIGINAL, R.string.feature_auto_view_original, MiuixIcons.Photos, false),
     FeatureSpec(Prefs.FORCE_NOTIFY_UNLIMITED, R.string.feature_force_notify_unlimited, MiuixIcons.Notes, false),
@@ -64,6 +69,23 @@ internal fun chatFeatures(): List<FeatureSpec> = listOf(
 )
 
 internal fun featureGroups(): List<FeatureGroup> = listOf(
+    FeatureGroup(
+        R.string.section_contacts,
+        MiuixIcons.Contacts,
+        listOf(
+            FeatureSpec(Prefs.GROUPING_ENABLED, R.string.feature_grouping, MiuixIcons.Sort, false),
+            FeatureSpec(
+                Prefs.CONVERSATION_AGGREGATION_ENABLED,
+                R.string.feature_conversation_aggregation,
+                MiuixIcons.Notes,
+                false,
+            ),
+            FeatureSpec(Prefs.WX_ID_IN_CONTACT_DETAILS_ENABLED, R.string.feature_wx_id, MiuixIcons.Contacts, false),
+            FeatureSpec(Prefs.FRIEND_ADDED_TIME_ENABLED, R.string.feature_friend_added_time, MiuixIcons.Stopwatch, false),
+            FeatureSpec(Prefs.CUSTOM_AVATAR_ENABLED, R.string.feature_custom_avatar, MiuixIcons.Contacts, false),
+            FeatureSpec(Prefs.MODIFY_FRIENDS_COUNT_ENABLED, R.string.feature_modify_friends_count, MiuixIcons.Notes, false),
+        ),
+    ),
     FeatureGroup(
         R.string.section_advanced,
         MiuixIcons.Messages,
@@ -94,16 +116,23 @@ internal fun featureGroups(): List<FeatureGroup> = listOf(
         ),
     ),
     FeatureGroup(
-        R.string.section_grouping,
-        MiuixIcons.Sort,
+        R.string.section_secret_friends,
+        MiuixIcons.Blocklist,
         listOf(
-            FeatureSpec(Prefs.GROUPING_ENABLED, R.string.feature_grouping, MiuixIcons.Sort, false),
-            FeatureSpec(
-                Prefs.CONVERSATION_AGGREGATION_ENABLED,
-                R.string.feature_conversation_aggregation,
-                MiuixIcons.Notes,
-                false,
-            ),
+            FeatureSpec(Prefs.HIDE_CONTACTS_ENABLED, R.string.feature_hide_contacts, MiuixIcons.Blocklist, false),
+            FeatureSpec(Prefs.HIDE_CONTACTS_MANAGE, R.string.hide_contacts_manage, MiuixIcons.Contacts, false),
+            FeatureSpec(Prefs.HIDE_CONTACTS_SURFACE_CONVERSATIONS, R.string.hide_contacts_surface_conversations, MiuixIcons.Notes, true),
+            FeatureSpec(Prefs.HIDE_CONTACTS_SURFACE_CONTACTS, R.string.hide_contacts_surface_contacts, MiuixIcons.Contacts, true),
+            FeatureSpec(Prefs.HIDE_CONTACTS_SURFACE_GROUP_MEMBERS, R.string.hide_contacts_surface_group_members, MiuixIcons.Contacts, true),
+            FeatureSpec(Prefs.HIDE_CONTACTS_SURFACE_FAVORITES, R.string.hide_contacts_surface_favorites, MiuixIcons.Photos, true),
+            FeatureSpec(Prefs.HIDE_CONTACTS_SURFACE_SEARCH, R.string.hide_contacts_surface_search, MiuixIcons.Notes, true),
+            FeatureSpec(Prefs.HIDE_CONTACTS_SURFACE_MOMENTS, R.string.hide_contacts_surface_moments, MiuixIcons.Photos, true),
+            FeatureSpec(Prefs.HIDE_CONTACTS_SURFACE_MOMENTS_INLINE, R.string.hide_contacts_surface_moments_inline, MiuixIcons.Photos, true),
+            FeatureSpec(Prefs.HIDE_CONTACTS_SURFACE_NEW_FRIENDS, R.string.hide_contacts_surface_new_friends, MiuixIcons.Contacts, true),
+            FeatureSpec(Prefs.HIDE_CONTACTS_SURFACE_UNREAD, R.string.hide_contacts_surface_unread, MiuixIcons.Notes, true),
+            FeatureSpec(Prefs.HIDE_CONTACTS_SURFACE_BLOCK_CHAT, R.string.hide_contacts_surface_block_chat, MiuixIcons.Blocklist, false),
+            FeatureSpec(Prefs.HIDE_CONTACTS_SURFACE_BLOCK_PROFILE, R.string.hide_contacts_surface_block_profile, MiuixIcons.Blocklist, false),
+            FeatureSpec(Prefs.HIDE_CONTACTS_TRIPLE_CLICK_TITLE, R.string.hide_contacts_triple_click_title, MiuixIcons.Contacts, false),
         ),
     ),
     FeatureGroup(

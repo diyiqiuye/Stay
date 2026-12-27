@@ -7,6 +7,7 @@ import com.itos.coui.material3.CouiMaterial3Style
 import com.itos.coui.theme.Coui
 import com.stay.core.BridgedPreferences
 import com.stay.core.Core
+import com.stay.core.Prefs
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
 import java.io.File
@@ -82,19 +83,32 @@ class StayApp : Application(), XposedServiceHelper.OnServiceListener {
             var remoteChanged = false
             for ((key, value) in remoteAll) {
                 if (!localAll.containsKey(key)) {
-                    putValue(localEditor, key, value)
+                    putValue(localEditor, key, decodeFromRemote(key, value))
                     localChanged = true
                 }
             }
+            // The UI app's local preferences are authoritative: push every value to
+            // LSPosed remote prefs, overwriting stale entries. Set preferences are
+            // encoded as JSON strings because LSPosed's daemon cannot deserialize
+            // custom Serializable Set implementations across the Binder.
             for ((key, value) in localAll) {
-                if (!remoteAll.containsKey(key)) {
-                    putValue(remoteEditor, key, value)
+                val encoded = Prefs.encodeRemoteValue(value)
+                if (remoteAll[key] != encoded) {
+                    putValue(remoteEditor, key, encoded)
                     remoteChanged = true
                 }
             }
             if (localChanged) localEditor.apply()
             if (remoteChanged) remoteEditor.apply()
         }
+
+        private fun decodeFromRemote(key: String, value: Any?): Any? =
+            if (key in setOf(Prefs.HIDDEN_CONTACTS, Prefs.MESSAGE_BLOCK_TALKERS, Prefs.RECALL_RECORDS) && value is String) {
+                runCatching {
+                    val array = org.json.JSONArray(value)
+                    (0 until array.length()).mapNotNull { array.optString(it) }.toSet()
+                }.getOrDefault(value)
+            } else value
 
         private fun putValue(editor: SharedPreferences.Editor, key: String, value: Any?) {
             when (value) {

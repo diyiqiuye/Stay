@@ -130,6 +130,28 @@ object SymbolKeys {
 
     const val WALLET_CACHE_READ = "d_walletCacheRead"
 
+    const val SEC_MSG_INSERT = "d_secMsgInsert"
+    const val SEC_MSG_MERGE = "d_secMsgMerge"
+    const val SEC_MSG_RAW_SFN = "d_secMsgRawSfn"
+    const val SEC_MSG_FULL_CHECK = "d_secMsgFullCheck"
+    const val SEC_MSG_SEND_CLICK = "d_secMsgSendClick"
+    const val SEC_MSG_FOOTER_INIT = "d_secMsgFooterInit"
+
+    const val TYPING_SEND_DO_SCENE = "d_typingSendDoScene"
+    const val TRANSFORM_COMPONENT = "c_transformComponent"
+    const val CHATTING_CONTEXT = "c_chattingContext"
+    const val API_MANAGER_GET_API = "d_apiManagerGetApi"
+    const val MSG_INFO_CLASS = "c_msgInfo"
+    const val MSG_INFO_IS_TRANSFORMED = "d_msgInfoIsTransformed"
+    const val VOICE_LOGIC_CLASS = "c_voiceLogic"
+    const val VOICE_MARK_PLAYED = "d_voiceMarkPlayed"
+    const val REDIRECT_DOWNLOAD_FILE = "d_redirectDownloadFile"
+    const val REDIRECT_INIT_ATTACH = "d_redirectInitAttach"
+    const val REDIRECT_INSERT_ATTACH = "d_redirectInsertAttach"
+    const val REDIRECT_MOVE_FILE = "d_redirectMoveFile"
+    const val REDIRECT_COPY_FILE = "d_redirectCopyFile"
+    const val REDIRECT_ATTACH_INFO = "d_redirectAttachInfo"
+
     val CORE = listOf(XML_PARSER, REVOKE_CTOR, REVOKE_END)
 
     val ALL = CORE + listOf(GET_STORAGE, SQLITE_WRAPPER, CHAT_BIND, CHAT_RECYCLED) +
@@ -155,5 +177,9 @@ object SymbolKeys {
             AUTO_VIEW_IMAGE_ACTION, AUTO_VIEW_VIDEO_ACTION,
             AUTO_VIEW_VIDEO_BOTTOM_UPDATE, AUTO_VIEW_LIVE_BIND,
             WALLET_CACHE_READ,
+            TYPING_SEND_DO_SCENE, TRANSFORM_COMPONENT, CHATTING_CONTEXT, API_MANAGER_GET_API,
+            MSG_INFO_CLASS, MSG_INFO_IS_TRANSFORMED, VOICE_LOGIC_CLASS, VOICE_MARK_PLAYED,
+            REDIRECT_DOWNLOAD_FILE, REDIRECT_INIT_ATTACH, REDIRECT_INSERT_ATTACH,
+            REDIRECT_MOVE_FILE, REDIRECT_COPY_FILE, REDIRECT_ATTACH_INFO,
         )
 }

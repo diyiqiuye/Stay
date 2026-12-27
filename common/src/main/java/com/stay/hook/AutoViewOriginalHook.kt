@@ -1,10 +1,11 @@
 package com.stay.hook
 
+import android.app.Activity
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
 import android.widget.TextView
 import com.stay.core.HookCallback
 import com.stay.core.HookParam
@@ -20,17 +21,27 @@ import java.util.WeakHashMap
 
 object AutoViewOriginalHook {
 
+    // 8.0.81 中文界面下图片按钮点击后会被 c1 改成「原图 1.2MB」，视频按钮是「查看原视频 1.2MB」，
+    // 所以必须同时匹配「原图 / 原视频」，不能只匹配「查看原图 / 查看原视频」。
     private val labels = listOf(
         "查看原图",
+        "原图",
         "查看原视频",
+        "原视频",
         "Full Image",
         "View Full Image",
-        "Original quality",
+        "Full Video",
         "View Full Video",
+        "Original quality",
     )
 
+    private val rejectWords = listOf("过期", "失效", "失败", "已压缩", "expired", "fail")
+
     private val liveBindings = WeakHashMap<Any, Any>()
+    private val lastTrigger = WeakHashMap<Any, Long>()
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    private const val CLICK_THROTTLE_MS = 800L
 
     @Volatile
     private var installed = false
@@ -41,17 +52,17 @@ object AutoViewOriginalHook {
         var count = 0
 
         Symbols.autoViewImageAction?.let {
-            hookAfter(it) { param -> scheduleButtonClick(param.thisObject, 1) }
+            hookAfter(it) { param -> scheduleClick(param.thisObject) }
             count++
         }
         Symbols.autoViewVideoAction?.let {
-            hookAfter(it) { param -> scheduleButtonClick(param.thisObject, 1) }
+            hookAfter(it) { param -> scheduleClick(param.thisObject) }
             count++
         }
         Symbols.autoViewVideoBottomUpdate?.let {
             hookAfter(it) { param ->
                 if (param.args.getOrNull(1) as? Boolean == true) return@hookAfter
-                scheduleButtonClick(param.thisObject, 2)
+                scheduleClick(param.thisObject)
             }
             count++
         }
@@ -92,24 +103,84 @@ object AutoViewOriginalHook {
         }.onFailure { Log2.w("自动查看原图 hook 失败：${it.message}") }
     }
 
-    private fun scheduleButtonClick(owner: Any?, depth: Int) {
+    private fun scheduleClick(owner: Any?) {
         if (owner == null) return
-        if (clickButtons(owner, depth)) return
-        mainHandler.postDelayed({ clickButtons(owner, depth) }, 80L)
+        val now = SystemClock.elapsedRealtime()
+        val last = synchronized(lastTrigger) { lastTrigger[owner] ?: 0L }
+        if (now - last < CLICK_THROTTLE_MS) return
+        synchronized(lastTrigger) { lastTrigger[owner] = now }
+
+        if (clickOriginal(owner)) return
+        mainHandler.postDelayed({
+            if (!Prefs.autoViewOriginal()) return@postDelayed
+            if (clickOriginal(owner)) return@postDelayed
+            mainHandler.postDelayed({
+                if (Prefs.autoViewOriginal()) clickOriginal(owner)
+            }, 120L)
+        }, 60L)
     }
 
-    private fun clickButtons(owner: Any, depth: Int): Boolean {
-        var clicked = false
-        for (view in findViews(owner, Button::class.java, depth)) {
-            val button = view as Button
-            if (button.visibility == View.VISIBLE && button.isEnabled &&
-                button.text.isOriginalLabel()
-            ) {
-                button.performClick()
-                clicked = true
+    private fun clickOriginal(owner: Any): Boolean {
+        val roots = ArrayList<View>()
+        collectFieldViews(owner, roots)
+        (owner as? Activity)?.window?.decorView?.let { roots.add(it) }
+        val seen = Collections.newSetFromMap(IdentityHashMap<View, Boolean>())
+        for (root in roots) {
+            val target = findOriginalTarget(root, seen) ?: continue
+            if (target.performClick()) {
+                Log2.i("自动查看原图：已点击 ${target.javaClass.simpleName}")
+                return true
             }
         }
-        return clicked
+        return false
+    }
+
+    private fun collectFieldViews(owner: Any, out: MutableList<View>) {
+        var c: Class<*>? = owner.javaClass
+        while (c != null && c != Any::class.java) {
+            for (f in c.declaredFields) {
+                if (Modifier.isStatic(f.modifiers) || !View::class.java.isAssignableFrom(f.type)) continue
+                val value = runCatching {
+                    f.isAccessible = true
+                    f.get(owner) as? View
+                }.getOrNull() ?: continue
+                out.add(value)
+            }
+            c = c.superclass
+        }
+    }
+
+    private fun findOriginalTarget(root: View, seen: MutableSet<View>): View? {
+        if (!seen.add(root)) return null
+        if (root.visibility != View.VISIBLE) return null
+        if (root.isEnabled) {
+            val matched = (root is TextView && root.text.isOriginalLabel()) ||
+                (root.isClickable && root !is TextView && root.hasOriginalLabel())
+            if (matched) {
+                val target = clickableTarget(root)
+                if (target != null && target.visibility == View.VISIBLE && target.isEnabled) {
+                    return target
+                }
+            }
+        }
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                val found = findOriginalTarget(root.getChildAt(i), seen)
+                if (found != null) return found
+            }
+        }
+        return null
+    }
+
+    private fun clickableTarget(view: View): View? {
+        var cur: View? = view
+        var depth = 0
+        while (cur != null && depth < 4) {
+            if (cur.isClickable) return cur
+            cur = cur.parent as? View
+            depth++
+        }
+        return null
     }
 
     private fun scheduleLiveClick(owner: Any, context: Any, mediaClass: Class<*>) {
@@ -191,8 +262,12 @@ object AutoViewOriginalHook {
 
     private fun CharSequence?.isOriginalLabel(): Boolean {
         if (this == null) return false
-        val text = toString()
+        val text = toString().trim()
         if (text.isEmpty()) return false
-        return labels.any { text.contains(it, ignoreCase = true) }
+        if (rejectWords.any { text.contains(it, ignoreCase = true) }) return false
+        return labels.any { label ->
+            if (!text.startsWith(label, ignoreCase = true)) return@any false
+            text.length == label.length || !text[label.length].isLetterOrDigit()
+        }
     }
 }

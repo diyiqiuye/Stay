@@ -195,7 +195,11 @@ internal object WeChatFriendProfile {
         private val group = getColor == null
         private var observer: ViewTreeObserver? = null
         private var chrome: Chrome? = null
+        private var deferredDraws = 0
         private var nextProbe = 0L
+        private var earlyHeader: View? = if (group) findHeader(activity.window.decorView) else null
+        private val nativeListPaddingTop = list.paddingTop
+        private var earlyDeferredDraws = 0
         private var cards = false
         private var colorMode = Int.MIN_VALUE
         private var coverActive = false
@@ -224,6 +228,22 @@ internal object WeChatFriendProfile {
             if (!settings.enabled) {
                 release()
                 return true
+            }
+            if (group) {
+                val header = earlyHeader ?: findHeader(activity.window.decorView)?.also { earlyHeader = it }
+                if (header != null) {
+                    var changed = ensureEarlyHeaderInset(header)
+                    val gap = (8f * list.resources.displayMetrics.density).roundToInt()
+                    val desired = maxOf(nativeListPaddingTop, header.bottom + gap)
+                    if (list.paddingTop != desired) {
+                        list.setPadding(list.paddingLeft, desired, list.paddingRight, list.paddingBottom)
+                        changed = true
+                    }
+                    if (changed && earlyDeferredDraws < 4) {
+                        earlyDeferredDraws++
+                        return false
+                    }
+                }
             }
             val adapter = list.adapter ?: return true
             val firstPreference = list.headerViewsCount
@@ -280,6 +300,10 @@ internal object WeChatFriendProfile {
                     placeFirstCard(list, firstPreference, entryTop)) {
                     pendingEntries.remove(activity)
                 }
+            }
+            if (deferredDraws < 2 && (list.isLayoutRequested || bound.layoutPending())) {
+                deferredDraws++
+                return false
             }
             return true
         }
@@ -353,6 +377,26 @@ internal object WeChatFriendProfile {
                 content = owner
             }
             return null
+        }
+
+        private fun findHeader(root: View): View? {
+            if (root.javaClass.name == "androidx.appcompat.widget.ActionBarContainer") return root
+            if (root is ViewGroup) {
+                for (i in 0 until root.childCount) findHeader(root.getChildAt(i))?.let { return it }
+            }
+            return null
+        }
+
+        private fun ensureEarlyHeaderInset(header: View): Boolean {
+            val status = WeChatStatusGradientSurface.statusHeight(header)
+            if (status <= 0) return false
+            val location = IntArray(2)
+            header.getLocationInWindow(location)
+            if (location[1] >= status) return false
+            val lp = header.layoutParams as? ViewGroup.MarginLayoutParams ?: return false
+            lp.topMargin += status - location[1]
+            header.layoutParams = lp
+            return true
         }
 
         private fun release() {
@@ -539,6 +583,7 @@ internal object WeChatFriendProfile {
         private var identityContentPadding: ProfilePadding? = null
         private var contentMargin: Int? = null
         private var overlaySetter: Method? = null
+        private var overlayHeaderMargin: Int? = null
         private var viewportBackground: ProfileViewportBackground? = null
         private var prepared = false
         private var nativeHeaderY = header.translationY
@@ -548,6 +593,9 @@ internal object WeChatFriendProfile {
 
         fun valid() = header.parent === owner && content.parent === owner && under(back.button, header) &&
             (groupTitle == null || under(groupTitle, header))
+
+        fun layoutPending(): Boolean =
+            header.isLayoutRequested || (header.parent as? View)?.isLayoutRequested == true
 
         fun update(
             settings: GlassConfig,
@@ -580,6 +628,7 @@ internal object WeChatFriendProfile {
                 }
             }
             backgroundOwners.forEach(WeChatChatComposerGlass::refreshBackgroundMask)
+            ensureOverlayHeaderInset()
             val listTop = updateListPadding(viewport?.inset ?: 0)
             val cardInset = WeChatPreferenceCards.friendCardInset(list)
             if (identityPosition >= 0) updateIdentityPadding(identityPosition, cardInset)
@@ -655,6 +704,22 @@ internal object WeChatFriendProfile {
                     overlaySetter = setter
                     owner.requestLayout()
                 }
+            }
+        }
+
+        private fun ensureOverlayHeaderInset() {
+            val status = WeChatStatusGradientSurface.statusHeight(header)
+            if (status <= 0) return
+            val location = IntArray(2)
+            header.getLocationInWindow(location)
+            val topInWindow = location[1]
+            if (topInWindow >= status) return
+            val lp = header.layoutParams as? ViewGroup.MarginLayoutParams ?: return
+            if (overlayHeaderMargin == null) overlayHeaderMargin = lp.topMargin
+            val target = lp.topMargin + (status - topInWindow)
+            if (lp.topMargin != target) {
+                lp.topMargin = target
+                header.layoutParams = lp
             }
         }
 
@@ -1037,6 +1102,14 @@ internal object WeChatFriendProfile {
                     content.layoutParams = params
                 }
             }
+            overlayHeaderMargin?.let { original ->
+                val lp = header.layoutParams as? ViewGroup.MarginLayoutParams
+                if (lp != null && lp.topMargin != original) {
+                    lp.topMargin = original
+                    header.layoutParams = lp
+                }
+            }
+            overlayHeaderMargin = null
             overlaySetter?.let { it.invoke(owner, false); owner.requestLayout() }
         }
 

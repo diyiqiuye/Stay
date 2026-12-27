@@ -25,12 +25,13 @@ internal data class FakeLocationSettings(
 
 internal fun loadFakeLocationSettings(prefs: SharedPreferences): FakeLocationSettings =
     FakeLocationSettings(
-        enabled = prefs.getBoolean(Prefs.FAKE_LOCATION_ENABLED, false),
+        enabled = prefs.getBoolean(Prefs.FAKE_LOCATION_ENABLED, false) ||
+            prefs.getBoolean(Prefs.FAKE_LOCATION_RANDOM_ENABLED, false),
         latitude = prefs.getFloat(Prefs.FAKE_LOCATION_LAT, Prefs.DEFAULT_FAKE_LOCATION_LAT),
         longitude = prefs.getFloat(Prefs.FAKE_LOCATION_LNG, Prefs.DEFAULT_FAKE_LOCATION_LNG),
         randomEnabled = prefs.getBoolean(Prefs.FAKE_LOCATION_RANDOM_ENABLED, false),
         randomRadiusM = prefs.getInt(Prefs.FAKE_LOCATION_RANDOM_RADIUS_M, 100).coerceIn(10, 2000),
-        randomIntervalSec = prefs.getInt(Prefs.FAKE_LOCATION_RANDOM_INTERVAL_SEC, 30).coerceIn(5, 600),
+        randomIntervalSec = prefs.getInt(Prefs.FAKE_LOCATION_RANDOM_INTERVAL_SEC, 30).coerceIn(1, 3600),
     )
 
 internal fun saveFakeLocationSettings(prefs: SharedPreferences, settings: FakeLocationSettings) {
@@ -40,7 +41,7 @@ internal fun saveFakeLocationSettings(prefs: SharedPreferences, settings: FakeLo
         .putFloat(Prefs.FAKE_LOCATION_LNG, settings.longitude.coerceIn(-180f, 180f))
         .putBoolean(Prefs.FAKE_LOCATION_RANDOM_ENABLED, settings.randomEnabled)
         .putInt(Prefs.FAKE_LOCATION_RANDOM_RADIUS_M, settings.randomRadiusM.coerceIn(10, 2000))
-        .putInt(Prefs.FAKE_LOCATION_RANDOM_INTERVAL_SEC, settings.randomIntervalSec.coerceIn(5, 600))
+        .putInt(Prefs.FAKE_LOCATION_RANDOM_INTERVAL_SEC, settings.randomIntervalSec.coerceIn(1, 3600))
         .apply()
 }
 
@@ -49,11 +50,12 @@ internal fun saveFakeLocationEnabled(prefs: SharedPreferences, enabled: Boolean)
 }
 
 internal fun saveFakeLocationRandom(prefs: SharedPreferences, enabled: Boolean, radiusM: Int, intervalSec: Int) {
-    prefs.edit()
+    val editor = prefs.edit()
         .putBoolean(Prefs.FAKE_LOCATION_RANDOM_ENABLED, enabled)
         .putInt(Prefs.FAKE_LOCATION_RANDOM_RADIUS_M, radiusM.coerceIn(10, 2000))
-        .putInt(Prefs.FAKE_LOCATION_RANDOM_INTERVAL_SEC, intervalSec.coerceIn(5, 600))
-        .apply()
+        .putInt(Prefs.FAKE_LOCATION_RANDOM_INTERVAL_SEC, intervalSec.coerceIn(1, 3600))
+    if (enabled) editor.putBoolean(Prefs.FAKE_LOCATION_ENABLED, true)
+    editor.apply()
 }
 
 internal fun saveFakeLocationCoordinates(prefs: SharedPreferences, latitude: Float, longitude: Float) {

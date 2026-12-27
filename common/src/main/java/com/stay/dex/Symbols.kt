@@ -89,6 +89,26 @@ object Symbols {
     var autoViewVideoBottomUpdate: Method? = null
     var autoViewLiveBind: Method? = null
     var walletCacheRead: Method? = null
+    var secMsgInsert: Method? = null
+    var secMsgMerge: Method? = null
+    var secMsgRawSfn: Method? = null
+    var secMsgFullCheck: Method? = null
+    var secMsgSendClick: Method? = null
+    var secMsgFooterInit: Method? = null
+    var typingSendDoScene: Method? = null
+    var transformComponentClass: Class<*>? = null
+    var chattingContextClass: Class<*>? = null
+    var apiManagerGetApi: Method? = null
+    var msgInfoClass: Class<*>? = null
+    var msgInfoIsTransformed: Method? = null
+    var voiceLogicClass: Class<*>? = null
+    var voiceMarkPlayed: Method? = null
+    var redirectDownloadFile: Method? = null
+    var redirectInitAttach: Method? = null
+    var redirectInsertAttach: Method? = null
+    var redirectMoveFile: Method? = null
+    var redirectCopyFile: Method? = null
+    var redirectAttachInfo: Method? = null
 
     fun aggregationReady(): Boolean =
         convStorageClass != null && convUpdateUnread != null && convQueryByParent != null &&

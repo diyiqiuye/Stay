@@ -60,10 +60,12 @@ internal fun CouiGroupingDetailSheet(
     val prefs = remember(context) { uiModulePreferences(context) }
     var showUnread by remember { mutableStateOf(false) }
     var includeOfficial by remember { mutableStateOf(false) }
+    var allLabel by remember { mutableStateOf("") }
     LaunchedEffect(visible.value) {
         if (visible.value) {
             showUnread = prefs.getBoolean(Prefs.GROUP_SHOW_UNREAD, false)
             includeOfficial = prefs.getBoolean(Prefs.GROUP_INCLUDE_OFFICIAL_UNREAD, false)
+            allLabel = prefs.getString(Prefs.GROUP_ALL_LABEL, "").orEmpty()
         }
     }
     BottomSheet(
@@ -103,6 +105,16 @@ internal fun CouiGroupingDetailSheet(
                     prefs.edit().putBoolean(Prefs.GROUP_INCLUDE_OFFICIAL_UNREAD, it).apply()
                 },
             )
+            Divider()
+            CouiTextField(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                value = allLabel,
+                onValueChange = {
+                    allLabel = it
+                    prefs.edit().putString(Prefs.GROUP_ALL_LABEL, it).apply()
+                },
+                title = stringResource(R.string.group_all_label_title),
+            )
         }
         Spacer(Modifier.height(16.dp))
     }
@@ -118,6 +130,7 @@ internal fun CouiConversationFoldersSheet(
     val colors = CouiPageDefaults.themeColors()
     var page by remember { mutableStateOf(CouiFolderPage.LIST) }
     var folders by remember { mutableStateOf(emptyList<ConversationFolder>()) }
+    var addToFolder by remember { mutableStateOf(true) }
     var openConfig by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<ConversationFolder?>(null) }
     var name by remember { mutableStateOf("") }
@@ -136,6 +149,7 @@ internal fun CouiConversationFoldersSheet(
     LaunchedEffect(visible.value) {
         if (visible.value) {
             page = CouiFolderPage.LIST
+            addToFolder = prefs.getBoolean(Prefs.CONVERSATION_ADD_TO_FOLDER_ENABLED, true)
             openConfig = prefs.getBoolean(Prefs.CONVERSATION_ADD_TO_FOLDER_OPEN_CONFIG, false)
             refresh()
         }
@@ -251,6 +265,19 @@ internal fun CouiConversationFoldersSheet(
                     ) {
                         item {
                             Group {
+                                CouiSwitchRow(
+                                    title = stringResource(R.string.feature_conversation_add_to_folder),
+                                    summary = stringResource(R.string.conversation_add_to_folder_summary),
+                                    icon = CouiIcons.Filled.GridSliders,
+                                    checked = addToFolder,
+                                    onCheckedChange = {
+                                        addToFolder = it
+                                        prefs.edit()
+                                            .putBoolean(Prefs.CONVERSATION_ADD_TO_FOLDER_ENABLED, it)
+                                            .apply()
+                                    },
+                                )
+                                Divider()
                                 CouiSwitchRow(
                                     title = stringResource(R.string.conversation_add_to_folder_open_config),
                                     summary = stringResource(R.string.conversation_add_to_folder_open_config_summary),

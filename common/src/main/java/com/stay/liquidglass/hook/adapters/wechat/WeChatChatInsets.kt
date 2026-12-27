@@ -106,6 +106,9 @@ internal object WeChatChatInsets {
 
     @Suppress("DEPRECATION")
     private fun navigationBottom(view: View, insets: WindowInsets?): Int {
+        if (WeChatChatDeviceTuning.isPhn110) {
+            return WeChatChatDeviceTuning.fixedNavigationBottom(view, insets)
+        }
         insets ?: return 0
         if (Build.VERSION.SDK_INT >= 30) {
             return maxOf(
@@ -353,7 +356,11 @@ internal object WeChatChatInsets {
                 }.onFailure { edgeColor = null }
             }
             if (!standalone || wrapper.height != root.height) return
-            val nav = insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom
+            val nav = if (WeChatChatDeviceTuning.isPhn110) {
+                WeChatChatDeviceTuning.fixedNavigationBottom(root, insets)
+            } else {
+                insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom
+            }
             val gap = wrapper.height - child.bottom
             val params = child.layoutParams as? ViewGroup.MarginLayoutParams ?: return
             if (nav <= 0 || gap <= 0 || kotlin.math.abs(gap - nav) > 1 || params.bottomMargin == ownedMargin) return

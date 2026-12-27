@@ -4,11 +4,11 @@ import android.content.Context
 
 enum class UiStyle(val storageValue: String, val displayName: String) {
     MIUIX("miuix", "Miuix"),
-    COUI("coui", "COUI");
+    GLASMIO("glasmio", "Glasmio");
 
     companion object {
         fun fromStored(value: String?): UiStyle =
-            entries.firstOrNull { it.storageValue == value } ?: COUI
+            entries.firstOrNull { it.storageValue == value } ?: GLASMIO
     }
 }
 
@@ -21,13 +21,13 @@ object UiStyleStore {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (!prefs.getBoolean(KEY_DEFAULT_COUI, false)) {
             prefs.edit()
-                .putString(KEY_STYLE, UiStyle.COUI.storageValue)
+                .putString(KEY_STYLE, UiStyle.GLASMIO.storageValue)
                 .putBoolean(KEY_DEFAULT_COUI, true)
                 .apply()
-            return@runCatching UiStyle.COUI
+            return@runCatching UiStyle.GLASMIO
         }
         UiStyle.fromStored(prefs.getString(KEY_STYLE, null))
-    }.getOrDefault(UiStyle.COUI)
+    }.getOrDefault(UiStyle.GLASMIO)
 
     fun write(context: Context, style: UiStyle) {
         runCatching {

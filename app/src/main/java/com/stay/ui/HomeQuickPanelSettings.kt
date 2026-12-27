@@ -13,6 +13,7 @@ internal data class HomeQuickPanelSettings(
     val actPay: Boolean = true,
     val actAddFriend: Boolean = true,
     val actMoments: Boolean = true,
+    val longPressFold: Boolean = true,
 )
 
 internal fun loadHomeQuickPanelSettings(prefs: SharedPreferences): HomeQuickPanelSettings =
@@ -26,6 +27,7 @@ internal fun loadHomeQuickPanelSettings(prefs: SharedPreferences): HomeQuickPane
         actPay = prefs.getBoolean(Prefs.HOME_QUICK_PANEL_ACT_PAY, true),
         actAddFriend = prefs.getBoolean(Prefs.HOME_QUICK_PANEL_ACT_ADD_FRIEND, true),
         actMoments = prefs.getBoolean(Prefs.HOME_QUICK_PANEL_ACT_MOMENTS, true),
+        longPressFold = prefs.getBoolean(Prefs.HOME_QUICK_PANEL_LONG_PRESS_FOLD, true),
     )
 
 internal fun saveHomeQuickPanelSettings(prefs: SharedPreferences, value: HomeQuickPanelSettings) {
@@ -39,5 +41,6 @@ internal fun saveHomeQuickPanelSettings(prefs: SharedPreferences, value: HomeQui
         .putBoolean(Prefs.HOME_QUICK_PANEL_ACT_PAY, value.actPay)
         .putBoolean(Prefs.HOME_QUICK_PANEL_ACT_ADD_FRIEND, value.actAddFriend)
         .putBoolean(Prefs.HOME_QUICK_PANEL_ACT_MOMENTS, value.actMoments)
+        .putBoolean(Prefs.HOME_QUICK_PANEL_LONG_PRESS_FOLD, value.longPressFold)
         .apply()
 }

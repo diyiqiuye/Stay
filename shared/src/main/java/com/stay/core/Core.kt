@@ -20,6 +20,12 @@ object Core {
     const val ACTION_CONTACTS_RESULT = "com.stay.action.CONTACTS_RESULT"
     const val EXTRA_REQUEST_ID = "request_id"
     const val EXTRA_CONTACTS = "contacts"
+    const val EXTRA_CONTACTS_INCLUDE_GROUPS = "include_groups"
+
+    const val ACTION_REMOVE_CUSTOM_AVATAR = "com.stay.action.REMOVE_CUSTOM_AVATAR"
+    const val EXTRA_AVATAR_USERNAME = "avatar_username"
+    const val EXTRA_AVATAR_DISPLAY = "avatar_display"
+    const val AVATAR_PICKER_ACTIVITY = "com.stay.ui.AvatarPickerActivity"
 
     const val ACTION_REQUEST_CONVERSATIONS = "com.stay.action.REQUEST_CONVERSATIONS"
     const val ACTION_CONVERSATIONS_RESULT = "com.stay.action.CONVERSATIONS_RESULT"
@@ -28,6 +34,9 @@ object Core {
     const val ACTION_UPDATE_CONVERSATION_FOLDERS = "com.stay.action.UPDATE_CONVERSATION_FOLDERS"
     const val EXTRA_FOLDERS_JSON = "folders_json"
     const val CONVERSATION_FOLDERS_KEY = "conversation_folders"
+
+    const val ACTION_UPDATE_MESSAGE_BLOCK_TALKERS = "com.stay.action.UPDATE_MESSAGE_BLOCK_TALKERS"
+    const val EXTRA_MESSAGE_BLOCK_TALKERS = "message_block_talkers"
 
     const val ACTION_FAKE_LOCATION_RESULT = "com.stay.action.FAKE_LOCATION_RESULT"
     const val EXTRA_FAKE_LOCATION_LAT = "lat"

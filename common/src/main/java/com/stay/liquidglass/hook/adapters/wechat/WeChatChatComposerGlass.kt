@@ -27,6 +27,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RelativeLayout
 import android.widget.TextView
+import com.stay.core.Prefs
 import com.stay.liquidglass.config.GlassConfig
 import com.stay.liquidglass.hook.HookConfigReader
 import com.stay.liquidglass.compat.XC_MethodHook
@@ -294,7 +295,9 @@ internal object WeChatChatComposerGlass {
             val root = footer.rootView
             val density = footer.resources.displayMetrics.density
             if (root.width <= 0 || active.parent.width <= 0) return true
-            val width = glassHostWidthPx(root, 5, settings, density).coerceAtMost(active.parent.width)
+            val bottomSideMargin = (Prefs.chatBottomBarSideMarginDp() * density).roundToInt()
+                .coerceIn(0, active.parent.width / 2)
+            val width = (active.parent.width - bottomSideMargin * 2).coerceAtMost(active.parent.width)
             val margin = (active.parent.width - width) / 2
             val lp = active.row.layoutParams as? LinearLayout.LayoutParams ?: return true
             if (lp.width != width || lp.marginStart != margin || lp.marginEnd != margin) {
@@ -383,7 +386,14 @@ internal object WeChatChatComposerGlass {
             active.controls.align(footer, rowBounds.left, y, rowBounds.right, y + height, cornerRadius)
             val scroll = footer.parent as? View
             val nativeSceneTop = active.feed?.nativeTop() ?: active.scene.top
-            val topExtension = active.header?.update(settings, width, nativeSceneTop) ?: 0
+            val headerWidth = active.parent.width
+            val topSideMargin = (Prefs.chatTopBarSideMarginDp() * density).roundToInt()
+                .coerceIn(0, headerWidth / 2)
+            val topExtension = active.header?.update(
+                settings,
+                (headerWidth - topSideMargin * 2).coerceAtLeast(1),
+                nativeSceneTop,
+            ) ?: 0
             val extension = if (scroll != null && active.scene.parent === scroll) {
                 val viewportBottom = nativeSceneTop + active.scene.translationY + active.scene.measuredHeight
                 val glassBottom = footer.y + y + height
@@ -421,7 +431,15 @@ internal object WeChatChatComposerGlass {
             val systemButtons = if (Build.VERSION.SDK_INT >= 30) {
                 insets?.getInsets(WindowInsets.Type.tappableElement())?.bottom ?: 0
             } else 0
-            val gap = maxOf(referenceGap * if (settings.classicNavigation) 2 else 1, systemButtons)
+            val classicFactor = if (settings.classicNavigation) 2 else 1
+            val gap = if (WeChatChatDeviceTuning.isPhn110) {
+                maxOf(
+                    referenceGap * classicFactor,
+                    WeChatChatDeviceTuning.fixedNavigationBottom(root, insets),
+                )
+            } else {
+                maxOf(referenceGap * classicFactor, systemButtons)
+            }
             val nativeBottom = footerLocation[1] - movedBy + localBottom
             return screenBottom - gap - nativeBottom
         }

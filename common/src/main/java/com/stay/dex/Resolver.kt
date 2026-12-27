@@ -8,11 +8,9 @@ import java.lang.reflect.Modifier
 
 object Resolver {
 
-    const val MODULE_VERSION = "0.20"
-
     fun resolve(cl: ClassLoader) {
         val host = Core.readHostVersion()
-        val tag = "$host|$MODULE_VERSION"
+        val tag = "$host|${SymbolKeys.ALL.hashCode()}"
 
         if (Prefs.getString(Prefs.DEX_CACHE_TAG) == tag) {
             val cached = readCached()
@@ -113,6 +111,26 @@ object Resolver {
         SymbolKeys.AUTO_VIEW_VIDEO_BOTTOM_UPDATE -> Symbols.autoViewVideoBottomUpdate != null
         SymbolKeys.AUTO_VIEW_LIVE_BIND -> Symbols.autoViewLiveBind != null
         SymbolKeys.WALLET_CACHE_READ -> Symbols.walletCacheRead != null
+        SymbolKeys.SEC_MSG_INSERT -> Symbols.secMsgInsert != null
+        SymbolKeys.SEC_MSG_MERGE -> Symbols.secMsgMerge != null
+        SymbolKeys.SEC_MSG_RAW_SFN -> Symbols.secMsgRawSfn != null
+        SymbolKeys.SEC_MSG_FULL_CHECK -> Symbols.secMsgFullCheck != null
+        SymbolKeys.SEC_MSG_SEND_CLICK -> Symbols.secMsgSendClick != null
+        SymbolKeys.SEC_MSG_FOOTER_INIT -> Symbols.secMsgFooterInit != null
+        SymbolKeys.TYPING_SEND_DO_SCENE -> Symbols.typingSendDoScene != null
+        SymbolKeys.TRANSFORM_COMPONENT -> Symbols.transformComponentClass != null
+        SymbolKeys.CHATTING_CONTEXT -> Symbols.chattingContextClass != null
+        SymbolKeys.API_MANAGER_GET_API -> Symbols.apiManagerGetApi != null
+        SymbolKeys.MSG_INFO_CLASS -> Symbols.msgInfoClass != null
+        SymbolKeys.MSG_INFO_IS_TRANSFORMED -> Symbols.msgInfoIsTransformed != null
+        SymbolKeys.VOICE_LOGIC_CLASS -> Symbols.voiceLogicClass != null
+        SymbolKeys.VOICE_MARK_PLAYED -> Symbols.voiceMarkPlayed != null
+        SymbolKeys.REDIRECT_DOWNLOAD_FILE -> Symbols.redirectDownloadFile != null
+        SymbolKeys.REDIRECT_INIT_ATTACH -> Symbols.redirectInitAttach != null
+        SymbolKeys.REDIRECT_INSERT_ATTACH -> Symbols.redirectInsertAttach != null
+        SymbolKeys.REDIRECT_MOVE_FILE -> Symbols.redirectMoveFile != null
+        SymbolKeys.REDIRECT_COPY_FILE -> Symbols.redirectCopyFile != null
+        SymbolKeys.REDIRECT_ATTACH_INFO -> Symbols.redirectAttachInfo != null
         else -> false
     }
 
@@ -195,6 +213,26 @@ object Resolver {
         Symbols.autoViewVideoBottomUpdate = method(SymbolKeys.AUTO_VIEW_VIDEO_BOTTOM_UPDATE)
         Symbols.autoViewLiveBind = method(SymbolKeys.AUTO_VIEW_LIVE_BIND)
         Symbols.walletCacheRead = method(SymbolKeys.WALLET_CACHE_READ)
+        Symbols.secMsgInsert = method(SymbolKeys.SEC_MSG_INSERT)
+        Symbols.secMsgMerge = method(SymbolKeys.SEC_MSG_MERGE)
+        Symbols.secMsgRawSfn = method(SymbolKeys.SEC_MSG_RAW_SFN)
+        Symbols.secMsgFullCheck = method(SymbolKeys.SEC_MSG_FULL_CHECK)
+        Symbols.secMsgSendClick = method(SymbolKeys.SEC_MSG_SEND_CLICK)
+        Symbols.secMsgFooterInit = method(SymbolKeys.SEC_MSG_FOOTER_INIT)
+        Symbols.typingSendDoScene = method(SymbolKeys.TYPING_SEND_DO_SCENE)
+        Symbols.transformComponentClass = cls(SymbolKeys.TRANSFORM_COMPONENT)
+        Symbols.chattingContextClass = cls(SymbolKeys.CHATTING_CONTEXT)
+        Symbols.apiManagerGetApi = method(SymbolKeys.API_MANAGER_GET_API)
+        Symbols.msgInfoClass = cls(SymbolKeys.MSG_INFO_CLASS)
+        Symbols.msgInfoIsTransformed = method(SymbolKeys.MSG_INFO_IS_TRANSFORMED)
+        Symbols.voiceLogicClass = cls(SymbolKeys.VOICE_LOGIC_CLASS)
+        Symbols.voiceMarkPlayed = method(SymbolKeys.VOICE_MARK_PLAYED)
+        Symbols.redirectDownloadFile = method(SymbolKeys.REDIRECT_DOWNLOAD_FILE)
+        Symbols.redirectInitAttach = method(SymbolKeys.REDIRECT_INIT_ATTACH)
+        Symbols.redirectInsertAttach = method(SymbolKeys.REDIRECT_INSERT_ATTACH)
+        Symbols.redirectMoveFile = method(SymbolKeys.REDIRECT_MOVE_FILE)
+        Symbols.redirectCopyFile = method(SymbolKeys.REDIRECT_COPY_FILE)
+        Symbols.redirectAttachInfo = method(SymbolKeys.REDIRECT_ATTACH_INFO)
 
         return Symbols.coreReady()
     }
@@ -203,7 +241,8 @@ object Resolver {
         when (key) {
             SymbolKeys.XML_PARSER, SymbolKeys.SQLITE_WRAPPER,
             SymbolKeys.PLUS_MENU_ITEM_DATA, SymbolKeys.PLUS_MENU_ITEM_WRAPPER,
-            SymbolKeys.CONV_STORAGE -> cl.loadClass(value)
+            SymbolKeys.CONV_STORAGE, SymbolKeys.TRANSFORM_COMPONENT, SymbolKeys.CHATTING_CONTEXT,
+            SymbolKeys.MSG_INFO_CLASS, SymbolKeys.VOICE_LOGIC_CLASS -> cl.loadClass(value)
             else -> {
                 val d = Descriptor(value)
                 if (d.name == "<init>") d.constructor(cl) else d.method(cl)
@@ -1227,6 +1266,234 @@ object Resolver {
                 }
             }
 
+            if (SymbolKeys.TYPING_SEND_DO_SCENE in needed) {
+                runCatching {
+                    val cls = bridge.findClass {
+                        searchPackages("com.tencent.mm.modelsimple")
+                        matcher {
+                            usingEqStrings(
+                                "null cannot be cast to non-null type com.tencent.mm.protocal.MMTypingSend.Req",
+                                "autoAuth",
+                            )
+                        }
+                    }.firstOrNull()
+                    if (cls != null) {
+                        bridge.findMethod {
+                            matcher {
+                                declaredClass = cls.name
+                                name = "doScene"
+                            }
+                        }.firstOrNull()?.let {
+                            out[SymbolKeys.TYPING_SEND_DO_SCENE] =
+                                Descriptor.of(it.className, it.methodName, it.methodSign)
+                        }
+                    }
+                }
+            }
+
+            if (SymbolKeys.TRANSFORM_COMPONENT in needed) {
+                runCatching {
+                    bridge.findClass {
+                        searchPackages("com.tencent.mm.ui.chatting.component")
+                        matcher { usingEqStrings("MicroMsg.TransformComponent", "[onChattingPause]") }
+                    }.firstOrNull()?.let { out[SymbolKeys.TRANSFORM_COMPONENT] = it.name }
+                }
+            }
+
+            if (SymbolKeys.CHATTING_CONTEXT in needed) {
+                runCatching {
+                    bridge.findClass {
+                        matcher { usingEqStrings("MicroMsg.ChattingContext", "[notifyDataSetChange]") }
+                    }.firstOrNull()?.let { out[SymbolKeys.CHATTING_CONTEXT] = it.name }
+                }
+            }
+
+            if (SymbolKeys.API_MANAGER_GET_API in needed) {
+                runCatching {
+                    bridge.findMethod {
+                        searchPackages("com.tencent.mm.ui.chatting.manager")
+                        matcher { usingEqStrings("[get] ", " is not a interface!") }
+                    }.firstOrNull()?.let {
+                        out[SymbolKeys.API_MANAGER_GET_API] =
+                            Descriptor.of(it.className, it.methodName, it.methodSign)
+                    }
+                }
+            }
+
+            if (SymbolKeys.REDIRECT_DOWNLOAD_FILE in needed) {
+                runCatching {
+                    bridge.findMethod {
+                        searchPackages("com.tencent.mm.vfs")
+                        matcher {
+                            declaredClass {
+                                usingStrings("VFS.VFSStrategy", "Found wrong moving file: ", "accountSalt")
+                            }
+                            paramTypes("java.lang.String")
+                            returnType = "java.lang.String"
+                        }
+                    }.firstOrNull()?.let {
+                        out[SymbolKeys.REDIRECT_DOWNLOAD_FILE] =
+                            Descriptor.of(it.className, it.methodName, it.methodSign)
+                    }
+                }
+            }
+
+            if (SymbolKeys.REDIRECT_INIT_ATTACH in needed) {
+                runCatching {
+                    bridge.findMethod {
+                        searchPackages("com.tencent.mm.pluginsdk.model.app")
+                        matcher {
+                            declaredClass {
+                                usingStrings(
+                                    "MicroMsg.AppMsgLogic",
+                                    "summerbig initDownloadAttach msgLocalId[%d], msgXml[%s], downloadPath[%s]",
+                                    "summerbig initDownloadAttach ret[%b], rowid[%d], field_totalLen[%d], type[%d], isLargeFile[%d], destFile[%s], msgLocalId[%s], stack[%s]",
+                                )
+                            }
+                            paramTypes("long", "java.lang.String", "java.lang.String", "java.lang.String")
+                            returnType = "java.lang.String"
+                        }
+                    }.firstOrNull()?.let {
+                        out[SymbolKeys.REDIRECT_INIT_ATTACH] =
+                            Descriptor.of(it.className, it.methodName, it.methodSign)
+                    }
+                }
+            }
+
+            if (SymbolKeys.REDIRECT_INSERT_ATTACH in needed) {
+                runCatching {
+                    bridge.findMethod {
+                        searchPackages("com.tencent.mm.pluginsdk.model.app")
+                        matcher {
+                            declaredClass {
+                                usingStrings(
+                                    "MicroMsg.AppMsgLogic",
+                                    "summerbig initDownloadAttach ret[%b], rowid[%d], field_totalLen[%d], type[%d], isLargeFile[%d], destFile[%s], msgLocalId[%s], stack[%s]",
+                                )
+                            }
+                            paramTypes(
+                                "java.lang.String", "long", "java.lang.String", "int",
+                                "java.lang.String", "java.lang.String", "long", "int",
+                                "java.lang.String", "int",
+                            )
+                            returnType = "java.lang.String"
+                        }
+                    }.firstOrNull()?.let {
+                        out[SymbolKeys.REDIRECT_INSERT_ATTACH] =
+                            Descriptor.of(it.className, it.methodName, it.methodSign)
+                    }
+                }
+            }
+
+            if (SymbolKeys.REDIRECT_MOVE_FILE in needed) {
+                runCatching {
+                    bridge.findMethod {
+                        searchPackages("com.tencent.mm.vfs")
+                        matcher {
+                            declaredClass {
+                                usingStrings("MicroMsg.VFSFileOp", "Failed to move file ")
+                            }
+                            paramTypes("java.lang.String", "java.lang.String", "boolean")
+                            returnType = "boolean"
+                        }
+                    }.firstOrNull()?.let {
+                        out[SymbolKeys.REDIRECT_MOVE_FILE] =
+                            Descriptor.of(it.className, it.methodName, it.methodSign)
+                    }
+                }
+            }
+
+            if (SymbolKeys.REDIRECT_COPY_FILE in needed) {
+                runCatching {
+                    bridge.findMethod {
+                        searchPackages("com.tencent.mm.vfs")
+                        matcher {
+                            declaredClass {
+                                usingStrings("MicroMsg.VFSFileOp", "Failed to copy file ")
+                            }
+                            paramTypes("java.lang.String", "java.lang.String", "boolean")
+                            returnType = "long"
+                        }
+                    }.firstOrNull()?.let {
+                        out[SymbolKeys.REDIRECT_COPY_FILE] =
+                            Descriptor.of(it.className, it.methodName, it.methodSign)
+                    }
+                }
+            }
+
+            if (SymbolKeys.REDIRECT_ATTACH_INFO in needed) {
+                runCatching {
+                    bridge.findMethod {
+                        searchPackages("com.tencent.mm.pluginsdk.model.app")
+                        matcher {
+                            declaredClass {
+                                usingStrings("MicroMsg.AppAttachInfoStorage", "appattach")
+                            }
+                            paramTypes("long", "java.lang.String")
+                            returnType = "com.tencent.mm.pluginsdk.model.app.d"
+                        }
+                    }.firstOrNull()?.let {
+                        out[SymbolKeys.REDIRECT_ATTACH_INFO] =
+                            Descriptor.of(it.className, it.methodName, it.methodSign)
+                    }
+                }
+            }
+
+            if (SymbolKeys.MSG_INFO_CLASS in needed || SymbolKeys.MSG_INFO_IS_TRANSFORMED in needed ||
+                SymbolKeys.VOICE_MARK_PLAYED in needed
+            ) {
+                runCatching {
+                    val msgClass = bridge.findClass {
+                        searchPackages("com.tencent.mm.storage")
+                        matcher { usingEqStrings("MicroMsg.MsgInfo", "[parseNewXmlSysMsg]") }
+                    }.firstOrNull()
+                    if (msgClass != null) {
+                        if (SymbolKeys.MSG_INFO_CLASS in needed) {
+                            out[SymbolKeys.MSG_INFO_CLASS] = msgClass.name
+                        }
+                        if (SymbolKeys.MSG_INFO_IS_TRANSFORMED in needed) {
+                            runCatching {
+                                bridge.findMethod {
+                                    matcher {
+                                        declaredClass = msgClass.name
+                                        usingNumbers(64, 0)
+                                        usingFields { add { type = "int" } }
+                                        returnType = "boolean"
+                                    }
+                                }.firstOrNull()?.let {
+                                    out[SymbolKeys.MSG_INFO_IS_TRANSFORMED] =
+                                        Descriptor.of(it.className, it.methodName, it.methodSign)
+                                }
+                            }
+                        }
+                        if (SymbolKeys.VOICE_LOGIC_CLASS in needed || SymbolKeys.VOICE_MARK_PLAYED in needed) {
+                            runCatching {
+                                val voiceClass = bridge.findClass {
+                                    matcher { usingEqStrings("MicroMsg.VoiceLogic", "startRecord insert voicestg success") }
+                                }.firstOrNull()
+                                if (voiceClass != null) {
+                                    if (SymbolKeys.VOICE_LOGIC_CLASS in needed) {
+                                        out[SymbolKeys.VOICE_LOGIC_CLASS] = voiceClass.name
+                                    }
+                                    if (SymbolKeys.VOICE_MARK_PLAYED in needed) {
+                                        bridge.findMethod {
+                                            matcher {
+                                                declaredClass = voiceClass.name
+                                                paramTypes(msgClass.name)
+                                                returnType = "void"
+                                                modifiers = Modifier.STATIC
+                                            }
+                                        }.firstOrNull()?.let {
+                                            out[SymbolKeys.VOICE_MARK_PLAYED] =
+                                                Descriptor.of(it.className, it.methodName, it.methodSign)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
 
 
         } catch (t: Throwable) {

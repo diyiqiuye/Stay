@@ -53,10 +53,14 @@ object FakeLocationHook {
 
     private var driftAnchorLat: Double = Double.NaN
     private var driftAnchorLng: Double = Double.NaN
+    private var lastIntervalSec: Int = -1
+
+    private fun fakeLocationActive(): Boolean =
+        Prefs.fakeLocationEnabled() || Prefs.fakeLocationRandomEnabled()
 
     private val driftRunnable = object : Runnable {
         override fun run() {
-            if (!Prefs.fakeLocationEnabled() || !Prefs.fakeLocationRandomEnabled()) {
+            if (!fakeLocationActive() || !Prefs.fakeLocationRandomEnabled()) {
                 driftLat = Double.NaN
                 driftLng = Double.NaN
                 return
@@ -68,7 +72,9 @@ object FakeLocationHook {
                 driftAnchorLng = baseLng
             }
             pickDriftPoint()
-            mainHandler.postDelayed(this, Prefs.fakeLocationRandomIntervalSec() * 1000L)
+            val interval = Prefs.fakeLocationRandomIntervalSec()
+            Log2.d { "[$TAG] drift lat=$driftLat lng=$driftLng next=${interval}s" }
+            mainHandler.postDelayed(this, interval * 1000L)
         }
     }
 
@@ -89,7 +95,7 @@ object FakeLocationHook {
 
     private fun syncRandomDrift() {
         mainHandler.removeCallbacks(driftRunnable)
-        if (!Prefs.fakeLocationEnabled() || !Prefs.fakeLocationRandomEnabled()) {
+        if (!fakeLocationActive() || !Prefs.fakeLocationRandomEnabled()) {
             driftLat = Double.NaN
             driftLng = Double.NaN
             driftAnchorLat = Double.NaN
@@ -105,7 +111,12 @@ object FakeLocationHook {
             driftAnchorLng = baseLng
             pickDriftPoint()
         }
-        mainHandler.postDelayed(driftRunnable, Prefs.fakeLocationRandomIntervalSec() * 1000L)
+        val interval = Prefs.fakeLocationRandomIntervalSec()
+        if (interval != lastIntervalSec) {
+            lastIntervalSec = interval
+            Log2.i("[$TAG] random interval=${interval}s")
+        }
+        mainHandler.postDelayed(driftRunnable, interval * 1000L)
     }
 
     private fun pickDriftPoint() {
@@ -179,7 +190,7 @@ object FakeLocationHook {
                 method,
                 object : HookCallback() {
                     override fun beforeHookedMethod(param: HookParam) {
-                        if (!Prefs.fakeLocationEnabled()) return
+                        if (!fakeLocationActive()) return
                         val location = param.args.getOrNull(locationArgIndex) ?: return
                         hookTencentLocation(location)
                     }
@@ -218,8 +229,13 @@ object FakeLocationHook {
                 method,
                 object : HookCallback() {
                     override fun beforeHookedMethod(param: HookParam) {
-                        if (!Prefs.fakeLocationEnabled()) return
-                        param.result = if (latitude) currentLatitude() else currentLongitude()
+                        if (!fakeLocationActive()) return
+                        val value = if (latitude) currentLatitude() else currentLongitude()
+                        param.result = when (method.returnType) {
+                            Double::class.javaPrimitiveType, java.lang.Double::class.java -> value
+                            Float::class.javaPrimitiveType, java.lang.Float::class.java -> value.toFloat()
+                            else -> return
+                        }
                     }
                 },
             )
@@ -290,7 +306,7 @@ object FakeLocationHook {
                 method,
                 object : HookCallback() {
                     override fun beforeHookedMethod(param: HookParam) {
-                        if (!Prefs.fakeLocationEnabled()) return
+                        if (!fakeLocationActive()) return
                         val itemView = param.args.getOrNull(1) as? View ?: return
                         val isLocation = synchronized(locationItemViews) {
                             itemView in locationItemViews

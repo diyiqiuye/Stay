@@ -64,6 +64,9 @@ internal fun MiuixGroupingDetailDialog(
     var includeOfficial by remember(show) {
         mutableStateOf(prefs.getBoolean(Prefs.GROUP_INCLUDE_OFFICIAL_UNREAD, false))
     }
+    var allLabel by remember(show) {
+        mutableStateOf(prefs.getString(Prefs.GROUP_ALL_LABEL, "").orEmpty())
+    }
     SuperDialog(
         show = show,
         title = stringResource(R.string.feature_grouping),
@@ -88,6 +91,23 @@ internal fun MiuixGroupingDetailDialog(
                     },
                     title = stringResource(R.string.feature_group_official),
                 )
+                HorizontalDivider(Modifier.padding(start = 16.dp))
+                TextField(
+                    value = allLabel,
+                    onValueChange = {
+                        allLabel = it
+                        prefs.edit().putString(Prefs.GROUP_ALL_LABEL, it).apply()
+                    },
+                    label = stringResource(R.string.group_all_label_title),
+                    useLabelAsPlaceholder = true,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+                Text(
+                    text = stringResource(R.string.group_all_label_summary),
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),
+                )
             }
             Spacer(Modifier.height(8.dp))
             TextButton(
@@ -108,6 +128,9 @@ internal fun MiuixConversationFoldersDialog(
     val prefs = remember(context) { uiModulePreferences(context) }
     var page by remember(show) { mutableStateOf(MiuixFolderPage.LIST) }
     var folders by remember(show) { mutableStateOf(emptyList<ConversationFolder>()) }
+    var addToFolder by remember(show) {
+        mutableStateOf(prefs.getBoolean(Prefs.CONVERSATION_ADD_TO_FOLDER_ENABLED, true))
+    }
     var openConfig by remember(show) {
         mutableStateOf(prefs.getBoolean(Prefs.CONVERSATION_ADD_TO_FOLDER_OPEN_CONFIG, false))
     }
@@ -128,6 +151,7 @@ internal fun MiuixConversationFoldersDialog(
     LaunchedEffect(show) {
         if (show) {
             page = MiuixFolderPage.LIST
+            addToFolder = prefs.getBoolean(Prefs.CONVERSATION_ADD_TO_FOLDER_ENABLED, true)
             openConfig = prefs.getBoolean(Prefs.CONVERSATION_ADD_TO_FOLDER_OPEN_CONFIG, false)
             refresh()
         }
@@ -198,6 +222,16 @@ internal fun MiuixConversationFoldersDialog(
             when (page) {
                 MiuixFolderPage.LIST -> {
                     Card(modifier = Modifier.fillMaxWidth()) {
+                        SuperSwitch(
+                            checked = addToFolder,
+                            onCheckedChange = {
+                                addToFolder = it
+                                prefs.edit().putBoolean(Prefs.CONVERSATION_ADD_TO_FOLDER_ENABLED, it).apply()
+                            },
+                            title = stringResource(R.string.feature_conversation_add_to_folder),
+                            summary = stringResource(R.string.conversation_add_to_folder_summary),
+                        )
+                        HorizontalDivider(Modifier.padding(start = 16.dp))
                         SuperSwitch(
                             checked = openConfig,
                             onCheckedChange = {

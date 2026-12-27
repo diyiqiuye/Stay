@@ -39,7 +39,18 @@ internal class WeChatFoldTouchProxy(context: Context) : View(context) {
     private val sourceLayout = OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> invalidateBackdrop() }
     private val effectInputs = com.stay.liquidglass.rendering.ExactRenderInputs(6)
     var onPanelToggle: (() -> Unit)? = null
+    var onLongClick: (() -> Unit)? = null
     private var pressedPlanB = false
+    private var longPressFired = false
+    private val longPressRunnable = Runnable {
+        if (!planB || !pressedPlanB || moved) return@Runnable
+        val action = onLongClick ?: return@Runnable
+        longPressFired = true
+        pressedPlanB = false
+        isPressed = false
+        runCatching { performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) }
+        action.invoke()
+    }
 
     private var visibilityTarget = false
     var planB = false
@@ -81,14 +92,17 @@ internal class WeChatFoldTouchProxy(context: Context) : View(context) {
     }
 
     fun stopInteraction() {
+        removeCallbacks(longPressRunnable)
         isEnabled = false
         isPressed = false
         pressedPlanB = false
+        longPressFired = false
         activeClickTarget = null
         activeBeforeClick = null
         clickTarget = null
         beforeClick = null
         onPanelToggle = null
+        onLongClick = null
     }
 
     fun hideWithHost() {
@@ -122,6 +136,7 @@ internal class WeChatFoldTouchProxy(context: Context) : View(context) {
     }
 
     override fun onDetachedFromWindow() {
+        removeCallbacks(longPressRunnable)
         animate().cancel()
         stopWatchingBackdrop()
         backdropInputs.clear()
@@ -186,6 +201,15 @@ internal class WeChatFoldTouchProxy(context: Context) : View(context) {
         scene.get()?.removeOnLayoutChangeListener(sourceLayout)
     }
 
+    private fun isAncestorOf(view: View): Boolean {
+        var current = parent
+        while (current is View) {
+            if (current === view) return true
+            current = current.parent
+        }
+        return false
+    }
+
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
         if (hasWindowFocus && visibility == VISIBLE) {
@@ -199,7 +223,9 @@ internal class WeChatFoldTouchProxy(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val host = glass.get() ?: return
-        val source = scene.get()?.takeIf { it.isAttachedToWindow && it.isShown }
+        val source = scene.get()?.takeIf {
+            it.isAttachedToWindow && it.isShown && it !== rootView && !isAncestorOf(it)
+        }
         val inset = shadowInset
         val width = this.width - inset * 2
         val height = this.height - inset * 2
@@ -431,11 +457,16 @@ internal class WeChatFoldTouchProxy(context: Context) : View(context) {
                     event.x >= width - inset || event.y >= height - inset) return false
 
                 if (planB) {
-                    pressedPlanB = isEnabled && onPanelToggle != null
+                    pressedPlanB = isEnabled && (onPanelToggle != null || onLongClick != null)
                     downX = event.x
                     downY = event.y
                     moved = false
+                    longPressFired = false
                     isPressed = pressedPlanB
+                    if (pressedPlanB) {
+                        removeCallbacks(longPressRunnable)
+                        postDelayed(longPressRunnable, ViewConfiguration.getLongPressTimeout().toLong())
+                    }
                     return pressedPlanB
                 }
 
@@ -467,13 +498,22 @@ internal class WeChatFoldTouchProxy(context: Context) : View(context) {
 
                     isPressed = false
 
+                    removeCallbacks(longPressRunnable)
+
                 }
 
-                return pressedPlanB || activeClickTarget != null
+                return longPressFired || pressedPlanB || activeClickTarget != null
 
             }
 
             MotionEvent.ACTION_UP -> {
+                removeCallbacks(longPressRunnable)
+                if (longPressFired) {
+                    longPressFired = false
+                    pressedPlanB = false
+                    isPressed = false
+                    return true
+                }
                 if (pressedPlanB) {
                     pressedPlanB = false
                     isPressed = false
@@ -509,7 +549,9 @@ internal class WeChatFoldTouchProxy(context: Context) : View(context) {
 
             MotionEvent.ACTION_CANCEL -> {
 
-                val handled = pressedPlanB || activeClickTarget != null
+                removeCallbacks(longPressRunnable)
+                val handled = longPressFired || pressedPlanB || activeClickTarget != null
+                longPressFired = false
                 pressedPlanB = false
 
                 isPressed = false

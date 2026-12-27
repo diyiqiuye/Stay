@@ -40,6 +40,29 @@
             </intent-filter>
         </receiver>
 
+        <receiver
+            android:name=".MessageBlockReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.stay.action.UPDATE_MESSAGE_BLOCK_TALKERS" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".ui.AvatarConfigReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.stay.action.REMOVE_CUSTOM_AVATAR" />
+            </intent-filter>
+        </receiver>
+
+        <activity
+            android:name=".ui.AvatarPickerActivity"
+            android:exported="true"
+            android:theme="@style/TransparentActivityTheme"
+            android:excludeFromRecents="true"
+            android:noHistory="true" />
+
         <activity-alias
             android:name=".LauncherAlias"
             android:enabled="true"

@@ -9,7 +9,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -21,7 +20,6 @@ import android.view.Choreographer
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.ViewOutlineProvider
 import android.view.ViewTreeObserver
 import android.view.WindowInsets
 import android.view.animation.LinearInterpolator
@@ -140,21 +138,19 @@ internal object HomeQuickPanel {
 
     private class PanelTransition(
         private val shell: View,
+        private val glass: View,
         private val content: View,
         private val scrim: View,
-        private val clipPath: Path,
         private val panelWidth: Float,
         private val panelHeight: Float,
         private val pivotX: Float,
         private val pivotY: Float,
         private val startDiameter: Float,
-        private val panelRadius: Float,
         private val remove: () -> Unit,
     ) : Choreographer.FrameCallback {
         private val clock = Choreographer.getInstance()
         private val shape = SpringValue(0f, 0.35f, 0.35f)
         private val alpha = SpringValue(0f, 0.2f, 0f)
-        private val clipRect = RectF()
         private var last = 0L
         private var action: (() -> Unit)? = null
         private var closing = false
@@ -163,7 +159,7 @@ internal object HomeQuickPanel {
         init {
             shell.pivotX = panelWidth * 0.5f
             shell.pivotY = panelHeight * 0.5f
-            shell.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            glass.setLayerType(View.LAYER_TYPE_HARDWARE, null)
         }
 
         fun open() {
@@ -186,7 +182,7 @@ internal object HomeQuickPanel {
             running = false
             clock.removeFrameCallback(this)
             action = null
-            shell.setLayerType(View.LAYER_TYPE_NONE, null)
+            glass.setLayerType(View.LAYER_TYPE_NONE, null)
         }
 
         private fun start() {
@@ -198,7 +194,7 @@ internal object HomeQuickPanel {
 
         private fun finish() {
             running = false
-            shell.setLayerType(View.LAYER_TYPE_NONE, null)
+            glass.setLayerType(View.LAYER_TYPE_NONE, null)
             val run = action
             action = null
             remove()
@@ -216,17 +212,9 @@ internal object HomeQuickPanel {
             val offset = 1f - p
             shell.translationX = (pivotX - panelWidth * 0.5f) * offset
             shell.translationY = (pivotY - panelHeight * 0.5f) * offset
-            val tRad = p.coerceIn(0f, 1f)
-            val radiusPx = startDiameter * 0.5f + (panelRadius - startDiameter * 0.5f) * tRad
-            val rxLocal = (radiusPx / sx).coerceIn(0f, panelWidth * 0.5f)
-            val ryLocal = (radiusPx / sy).coerceIn(0f, panelHeight * 0.5f)
-            clipPath.reset()
-            clipRect.set(0f, 0f, panelWidth, panelHeight)
-            clipPath.addRoundRect(clipRect, rxLocal, ryLocal, Path.Direction.CW)
             val a = alpha.value.coerceIn(0f, 1f)
             shell.alpha = a
             scrim.alpha = a * 0.22f
-            shell.invalidateOutline()
         }
 
         override fun doFrame(frameTimeNanos: Long) {
@@ -247,7 +235,6 @@ internal object HomeQuickPanel {
                 alpha.snap(1f)
                 applyFrame()
                 running = false
-                shell.setLayerType(View.LAYER_TYPE_NONE, null)
                 return
             }
             clock.postFrameCallback(this)
@@ -625,22 +612,20 @@ internal object HomeQuickPanel {
             fixedBlurDp = WeChatMenuMaterial.BLUR_DP,
             darkHighlightColor = WeChatMenuMaterial.DARK_HIGHLIGHT,
         )
-        val shellClip = Path()
         val shell = FrameLayout(context).apply {
             clipChildren = false
             clipToPadding = false
-            clipToOutline = true
-            outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: android.graphics.Outline) {
-                    if (!shellClip.isEmpty) outline.setPath(shellClip)
-                }
-            }
         }
         shell.addView(glass, -1, -1)
-        glass.setPanelContour(path, null, WeChatMenuMaterial.REFRACTION_DEPTH)
-        glass.update(config, 0, 0, w, h, percent)
 
-        val viewport = FrameLayout(context)
+        val viewport = object : FrameLayout(context) {
+            override fun dispatchDraw(canvas: Canvas) {
+                val save = canvas.save()
+                canvas.clipPath(path)
+                super.dispatchDraw(canvas)
+                canvas.restoreToCount(save)
+            }
+        }
         viewport.addView(ScrollView(context).apply {
             isFocusable = false
             isVerticalScrollBarEnabled = false
@@ -698,6 +683,8 @@ internal object HomeQuickPanel {
 
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         overlay.bringToFront()
+        glass.setPanelContour(path, null, WeChatMenuMaterial.REFRACTION_DEPTH)
+        glass.update(config, 0, 0, w, h, percent)
         overlayView = overlay
         panelRoot = root
         val rootLoc = IntArray(2).also(root::getLocationInWindow)
@@ -708,15 +695,14 @@ internal object HomeQuickPanel {
         val startDiameter = (anchor.height - 2f * shadowInset).coerceAtLeast(dp(36).toFloat())
         transition = PanelTransition(
             shell = shell,
+            glass = glass,
             content = content,
             scrim = scrim,
-            clipPath = shellClip,
             panelWidth = w.toFloat(),
             panelHeight = h.toFloat(),
             pivotX = startCx - left,
             pivotY = startCy - panelTop,
             startDiameter = startDiameter,
-            panelRadius = radius,
             remove = ::dismissImmediate,
         ).also { it.open() }
     }
@@ -756,8 +742,8 @@ internal object HomeQuickPanel {
         if (root === overlayView) return null
         var cls: Class<*>? = root.javaClass
         while (cls != null && cls != Any::class.java) {
-            if (cls.name == "com.tencent.mm.ui.conversation.ConversationRecyclerView" ||
-                cls.name == "com.tencent.mm.ui.conversation.ConversationListView"
+            if (cls.name == "com.tencent.mm.ui.conversation.ConversationListView" ||
+                cls.name == "com.tencent.mm.ui.conversation.recycler.ConversationRecyclerView"
             ) return root
             cls = cls.superclass
         }

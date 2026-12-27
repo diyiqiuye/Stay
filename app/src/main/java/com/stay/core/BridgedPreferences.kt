@@ -93,17 +93,17 @@ class BridgedPreferences(private val local: SharedPreferences) : SharedPreferenc
         }
 
         override fun commit(): Boolean {
-            val localOk = writeTo(local, true)
-            val remoteOk = StayApp.remotePreferences()?.let { writeTo(it, true) } ?: true
+            val localOk = writeTo(local, true, remote = false)
+            val remoteOk = StayApp.remotePreferences()?.let { writeTo(it, true, remote = true) } ?: true
             return localOk && remoteOk
         }
 
         override fun apply() {
-            writeTo(local, false)
-            StayApp.remotePreferences()?.let { writeTo(it, false) }
+            writeTo(local, false, remote = false)
+            StayApp.remotePreferences()?.let { writeTo(it, false, remote = true) }
         }
 
-        private fun writeTo(prefs: SharedPreferences, commit: Boolean): Boolean {
+        private fun writeTo(prefs: SharedPreferences, commit: Boolean, remote: Boolean): Boolean {
             val editor = prefs.edit()
             if (clearAll) editor.clear()
             removes.forEach { editor.remove(it) }
@@ -114,7 +114,10 @@ class BridgedPreferences(private val local: SharedPreferences) : SharedPreferenc
                     is Int -> editor.putInt(key, value)
                     is Long -> editor.putLong(key, value)
                     is Float -> editor.putFloat(key, value)
-                    is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
+                    is Set<*> -> {
+                        if (remote) editor.putString(key, Prefs.encodeRemoteValue(value) as String)
+                        else editor.putStringSet(key, value.filterIsInstance<String>().toSet())
+                    }
                 }
             }
             if (commit) return editor.commit()

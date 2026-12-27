@@ -1,6 +1,7 @@
 package com.stay.ui
 
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -69,20 +70,51 @@ private fun android.content.pm.PackageInfo.longVersionCodeCompat(): Long =
     }
 
 internal fun uiRestartWeChat(context: Context) {
+    val appContext = context.applicationContext
     Thread {
-        val ok = runCatching {
-            ProcessBuilder(
-                "su",
-                "-c",
-                "sleep 2; am force-stop ${Core.HOST_PACKAGE}; sleep 1; " +
-                    "am start -n ${Core.HOST_PACKAGE}/com.tencent.mm.ui.LauncherUI",
-            ).redirectErrorStream(true).start().waitFor() == 0
-        }.getOrDefault(false)
+        fun shell(command: String): String? = runCatching {
+            val process = ProcessBuilder("su", "-c", command).redirectErrorStream(true).start()
+            val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
+            process.waitFor()
+            output
+        }.getOrNull()
 
+        val keys = listOf(
+            "accelerometer_rotation",
+            "accelerometer_rotation_secondary",
+            "user_rotation",
+        )
+        val before = keys.associateWith { key -> shell("settings get system $key") }
+        shell("am force-stop ${Core.HOST_PACKAGE}")
+        Thread.sleep(1000L)
         Handler(Looper.getMainLooper()).post {
+            val launched = runCatching {
+                val intent = appContext.packageManager.getLaunchIntentForPackage(Core.HOST_PACKAGE)
+                    ?: Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                        .setClassName(Core.HOST_PACKAGE, "com.tencent.mm.ui.LauncherUI")
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                appContext.startActivity(intent)
+                true
+            }.getOrDefault(false)
+            if (launched) {
+                Thread {
+                    repeat(4) { attempt ->
+                        Thread.sleep(if (attempt == 0) 350L else 400L)
+                        keys.forEach { key ->
+                            val original = before[key]
+                            if (!original.isNullOrBlank()) {
+                                val current = shell("settings get system $key")
+                                if (current != original) {
+                                    shell("settings put system $key $original")
+                                }
+                            }
+                        }
+                    }
+                }.start()
+            }
             Toast.makeText(
-                context,
-                if (ok) R.string.restarting_wechat else R.string.restart_failed,
+                appContext,
+                if (launched) R.string.restarting_wechat else R.string.restart_failed,
                 Toast.LENGTH_SHORT,
             ).show()
         }
@@ -93,7 +125,7 @@ internal fun uiEnsureFeatureDefaults(context: Context) {
     val prefs = uiModulePreferences(context)
     val editor = prefs.edit()
     var changed = false
-    val all = primaryFeatures() + chatFeatures() + featureGroups().flatMap { it.features }
+    val all = allFeatureSpecs()
 
     val baselineKey = "shanhai_config_baseline_v1"
     if (!prefs.contains(baselineKey)) {

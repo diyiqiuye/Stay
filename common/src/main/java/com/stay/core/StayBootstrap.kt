@@ -9,6 +9,7 @@ import com.stay.hook.AutoRawImageHook
 import com.stay.hook.BizMessageListHook
 import com.stay.hook.CenterProfileCardHook
 import com.stay.hook.ChatNotice
+import com.stay.hook.ContactDetailsHook
 import com.stay.hook.CustomAvatars
 import com.stay.hook.Db
 import com.stay.hook.DisableHostHotUpdatesHook
@@ -16,8 +17,14 @@ import com.stay.hook.DisablePatHook
 import com.stay.hook.FakeLikes
 import com.stay.hook.FakeLocationHook
 import com.stay.hook.ForceNotifyUnlimitedHook
+import com.stay.hook.ForwardMessagesHook
 import com.stay.hook.NetworkAdHooks
+import com.stay.hook.AutoSpeechToTextHook
+import com.stay.hook.HideContactsHook
+import com.stay.hook.MessageBlockHook
+import com.stay.hook.RedirectDownloadPathHook
 import com.stay.hook.RoundAvatarHook
+import com.stay.hook.TypingStatusHook
 import com.stay.hook.HideMeTabItemsHook
 import com.stay.hook.HomeMenuHook
 import com.stay.hook.MessageTimeHook
@@ -66,10 +73,16 @@ object StayBootstrap {
             AutoRawImageHook.install(loader)
             ForceNotifyUnlimitedHook.install(loader)
             Resolver.resolve(loader)
+            RoundAvatarHook.install()
+            Db.install()
+            MessageBlockHook.install()
+            HideContactsHook.install(loader)
+            TypingStatusHook.install()
+            AutoSpeechToTextHook.install()
             AutoViewOriginalHook.install(loader)
+            RedirectDownloadPathHook.install()
             ConversationAggregation.install(loader)
             FakeLocationHook.install(loader)
-            RoundAvatarHook.install()
             DisablePatHook.install()
             NetworkAdHooks.install(loader)
             DisableHostHotUpdatesHook.install(loader)
@@ -82,8 +95,9 @@ object StayBootstrap {
             ChatNotice.install()
             MessageTimeHook.install()
             SwipeMessageOps.install()
+            ContactDetailsHook.install(loader)
+            ForwardMessagesHook.install(loader)
             NeatTextPerfHook.install(loader)
-            Db.install()
             com.stay.group.ConversationGrouping.install(loader)
             FakeLikes.install(loader)
             VoiceForwardHook.install(loader)

@@ -88,6 +88,7 @@ object CustomAvatars {
             username = fallback
             param.args[1] = username
         }
+        if (!Prefs.customAvatarEnabled()) return
         val base64 = avatarFor(username) ?: return
         val bitmap = decode(base64, username) ?: return
 
@@ -143,7 +144,10 @@ object CustomAvatars {
             override fun onReceive(context: Context, intent: Intent) {
                 val requestId = intent.getStringExtra(Core.EXTRA_REQUEST_ID) ?: return
                 Thread {
-                    val rows = runCatching { GroupResolver.allFriends() }.getOrDefault(emptyList())
+                    val includeGroups = intent.getBooleanExtra(Core.EXTRA_CONTACTS_INCLUDE_GROUPS, false)
+                    val rows = runCatching {
+                        if (includeGroups) GroupResolver.allBlockTargets() else GroupResolver.allFriends()
+                    }.getOrDefault(emptyList())
                     Log2.i("好友列表广播：请求 $requestId 返回 ${rows.size} 条")
                     val array = JSONArray()
                     rows.forEach { row ->

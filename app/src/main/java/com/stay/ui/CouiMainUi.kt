@@ -61,6 +61,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -121,6 +122,7 @@ import com.itos.coui.topappbar.TopAppBar
 import com.itos.coui.topappbar.TopAppBarButton
 import com.stay.R
 import com.stay.core.Core
+import com.stay.core.DownloadRedirectConfig
 import com.stay.core.Prefs
 import com.stay.core.UpdateCenter
 import com.stay.core.UpdateCheckResult
@@ -128,6 +130,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import java.io.File
 import java.util.UUID
 
 private enum class CouiSubPage {
@@ -475,6 +478,8 @@ private fun CouiHomePage(
 ) {
     val dark = CouiTheme.isDark
     val colors = CouiPageDefaults.themeColors()
+    val context = LocalContext.current
+    var checking by remember { mutableStateOf(false) }
     val pillVisible = UpdateCenter.hasUpdate
     val pillMotion = rememberCouiScaleVisibility(pillVisible)
     val pillSource = remember { MutableInteractionSource() }
@@ -524,19 +529,14 @@ private fun CouiHomePage(
                     },
                     title = {
                         CouiText(
-                            text = stringResource(
-                                if (status.active) R.string.status_active else R.string.status_inactive,
-                            ),
+                            text = stringResource(if (status.active) R.string.status_active else R.string.status_inactive),
                             kind = CouiTextKind.ItemTitle,
                             color = colors.title,
                         )
                     },
                     summary = {
                         CouiText(
-                            text = stringResource(
-                                if (status.active) R.string.status_active_summary
-                                else R.string.status_inactive_summary,
-                            ),
+                            text = stringResource(if (status.active) R.string.home_status_running else R.string.home_status_inactive),
                             kind = CouiTextKind.ItemSummary,
                             color = colors.summary,
                         )
@@ -544,17 +544,56 @@ private fun CouiHomePage(
                 )
             }
         }
+        item { CouiText(text = stringResource(R.string.home_section_actions), kind = CouiTextKind.ItemSummary, color = colors.summary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
         item {
-            Image(
-                painter = painterResource(R.drawable.home_anime),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-                    .aspectRatio(16f / 9f),
-            )
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CouiHomeActionTile(
+                        title = stringResource(R.string.home_action_join_group),
+                        icon = CouiIcons.Filled.Users,
+                        modifier = Modifier.weight(1f),
+                        onClick = { UrlOpener.open(context, "https://t.me/QiuYestay") },
+                    )
+                    CouiHomeActionTile(
+                        title = stringResource(R.string.home_action_restart_wechat),
+                        icon = CouiIcons.Filled.SettingDetail,
+                        modifier = Modifier.weight(1f),
+                        onClick = { uiRestartWeChat(context) },
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CouiHomeActionTile(
+                        title = stringResource(R.string.home_action_repository),
+                        icon = CouiIcons.Filled.Grid,
+                        modifier = Modifier.weight(1f),
+                        onClick = { UrlOpener.open(context, "https://github.com/diyiqiuye/Stay") },
+                    )
+                    CouiHomeActionTile(
+                        title = if (checking) "检查中…" else stringResource(R.string.home_action_check_update),
+                        icon = CouiIcons.Filled.Certificate,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            if (!checking) {
+                                checking = true
+                                UpdateCenter.checkManual(context) { result ->
+                                    checking = false
+                                    val msg = when (result) {
+                                        UpdateCheckResult.UPDATE_FOUND -> "发现新版本 ${UpdateCenter.latestRelease?.tag.orEmpty()}"
+                                        UpdateCheckResult.UP_TO_DATE -> "已是最新版本"
+                                        UpdateCheckResult.FAILED -> "检查失败"
+                                    }
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },
+                    )
+                }
+            }
         }
+        item { CouiText(text = stringResource(R.string.home_section_device), kind = CouiTextKind.ItemSummary, color = colors.summary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
         item {
             Group {
                 Item(
@@ -566,20 +605,8 @@ private fun CouiHomePage(
                             tint = colors.accent,
                         )
                     },
-                    title = {
-                        CouiText(
-                            text = stringResource(R.string.label_wechat_version),
-                            kind = CouiTextKind.ItemTitle,
-                            color = colors.title,
-                        )
-                    },
-                    summary = {
-                        CouiText(
-                            text = status.wechatVersion,
-                            kind = CouiTextKind.ItemSummary,
-                            color = colors.summary,
-                        )
-                    },
+                    title = { CouiText(text = "手机型号", kind = CouiTextKind.ItemTitle, color = colors.title) },
+                    summary = { CouiText(text = "${Build.MANUFACTURER} ${Build.MODEL}", kind = CouiTextKind.ItemSummary, color = colors.summary) },
                 )
                 Divider()
                 Item(
@@ -591,47 +618,47 @@ private fun CouiHomePage(
                             tint = colors.accent,
                         )
                     },
-                    title = {
-                        CouiText(
-                            text = stringResource(R.string.label_activation_time),
-                            kind = CouiTextKind.ItemTitle,
-                            color = colors.title,
-                        )
-                    },
-                    summary = {
-                        CouiText(
-                            text = status.activatedAt ?: stringResource(R.string.value_unknown),
-                            kind = CouiTextKind.ItemSummary,
-                            color = colors.summary,
-                        )
-                    },
+                    title = { CouiText(text = "系统指纹", kind = CouiTextKind.ItemTitle, color = colors.title) },
+                    summary = { CouiText(text = Build.FINGERPRINT, kind = CouiTextKind.ItemSummary, color = colors.summary) },
                 )
                 Divider()
                 Item(
                     icon = {
                         Icon(
                             modifier = Modifier.size(CouiPageDefaults.iconSize),
-                            imageVector = CouiIcons.Filled.Info,
+                            imageVector = CouiIcons.Filled.BookOpen,
                             contentDescription = null,
                             tint = colors.accent,
                         )
                     },
-                    title = {
-                        CouiText(
-                            text = stringResource(R.string.label_module_version),
-                            kind = CouiTextKind.ItemTitle,
-                            color = colors.title,
-                        )
-                    },
-                    summary = {
-                        CouiText(
-                            text = status.moduleVersion,
-                            kind = CouiTextKind.ItemSummary,
-                            color = colors.summary,
-                        )
-                    },
+                    title = { CouiText(text = stringResource(R.string.home_action_support_dev), kind = CouiTextKind.ItemTitle, color = colors.title) },
+                    summary = { CouiText(text = stringResource(R.string.home_support_dev_summary), kind = CouiTextKind.ItemSummary, color = colors.summary) },
+                    trailing = { CouiChevron() },
+                    onClick = { UrlOpener.open(context, "https://afdian.com/a/QiuYeStay") },
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun CouiHomeActionTile(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    CouiButton(
+        onClick = onClick,
+        modifier = modifier.height(92.dp),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = CouiPageDefaults.themeColors().accent)
+            CouiText(text = title, kind = CouiTextKind.ItemTitle, color = CouiPageDefaults.themeColors().title, maxLines = 1)
         }
     }
 }
@@ -646,6 +673,7 @@ private fun CouiFeaturesPage(
     val context = LocalContext.current
     val prefs = remember(context) { uiModulePreferences(context) }
     val colors = CouiPageDefaults.themeColors()
+    val secretFriendsIcon = CouiIcons.Filled.ShieldCheck
     val primary = remember { primaryFeatures() }
     val chat = remember { chatFeatures() }
     val groups = remember { featureGroups() }
@@ -673,82 +701,122 @@ private fun CouiFeaturesPage(
     val hideMeSheet = remember { mutableStateOf(false) }
     val liquidGlassSheet = remember { mutableStateOf(false) }
     val homeQuickPanelSheet = remember { mutableStateOf(false) }
-    val avatarSheet = remember { mutableStateOf(false) }
     val fakeLocationSheet = remember { mutableStateOf(false) }
     val roundAvatarSheet = remember { mutableStateOf(false) }
     val groupingSheet = remember { mutableStateOf(false) }
+    val hideContactsSheet = remember { mutableStateOf(false) }
     val conversationFoldersSheet = remember { mutableStateOf(false) }
-    var returnToGroupAfterAvatar by remember { mutableStateOf(false) }
+    val modifyFriendsCountSheet = remember { mutableStateOf(false) }
+    val noticeSheet = remember { mutableStateOf(false) }
     var returnToGroupAfterFakeLocation by remember { mutableStateOf(false) }
+    var returnToGroupAfterNotice by remember { mutableStateOf(false) }
     LaunchedEffect(openFakeLocation) {
         if (openFakeLocation) {
             fakeLocationSheet.value = true
             onOpenFakeLocationHandled()
         }
     }
+    var featureQuery by remember { mutableStateOf("") }
+    val categories = remember { featureCategories() }
+    val searchResults = remember(featureQuery, context) {
+        if (featureQuery.isBlank()) emptyList() else searchFeatureSpecs(featureQuery, context)
+    }
     CouiPageList(padding) {
         item {
-            Group(title = stringResource(R.string.section_primary)) {
-                primary.forEachIndexed { index, spec ->
-                    CouiFeatureSwitchRow(
-                        spec = spec,
-                        checked = states[spec.key] ?: spec.default,
-                        onCheckedChange = { setFeature(spec, it) },
-                    )
-                    if (index != primary.lastIndex) Divider()
+            CouiTextField(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                value = featureQuery,
+                onValueChange = { featureQuery = it },
+                title = stringResource(R.string.feature_search_hint),
+            )
+        }
+        if (featureQuery.isNotBlank()) {
+            if (searchResults.isEmpty()) {
+                item {
+                    Group {
+                        Item(title = { CouiText(text = stringResource(R.string.feature_search_empty), kind = CouiTextKind.ItemTitle, color = colors.title) })
+                    }
+                }
+            } else {
+                item {
+                    Group {
+                        searchResults.forEachIndexed { index, (spec, category) ->
+                            val checked = states[spec.key] ?: spec.default
+                            Item(
+                                icon = {
+                                    Icon(
+                                        modifier = Modifier.size(CouiPageDefaults.iconSize),
+                                        imageVector = couiFeatureIcon(spec.titleRes),
+                                        contentDescription = null,
+                                        tint = colors.accent,
+                                    )
+                                },
+                                title = { CouiText(text = stringResource(spec.titleRes), kind = CouiTextKind.ItemTitle, color = colors.title) },
+                                summary = {
+                                    CouiText(
+                                        text = stringResource(featureDescriptionRes(spec)) + " · " + stringResource(category.titleRes),
+                                        kind = CouiTextKind.ItemSummary,
+                                        color = colors.summary,
+                                    )
+                                },
+                                trailing = {
+                                    Switch(
+                                        modifier = Modifier.padding(start = 16.dp),
+                                        checked = checked,
+                                        onCheckedChange = { setFeature(spec, it) },
+                                        dark = CouiTheme.isDark,
+                                    )
+                                },
+                                onClick = { setFeature(spec, !checked) },
+                            )
+                            if (index != searchResults.lastIndex) Divider()
+                        }
+                    }
                 }
             }
-        }
-        item {
-            Group(title = stringResource(R.string.section_more_settings)) {
-                Item(
-                    icon = {
-                        Icon(
-                            modifier = Modifier.size(CouiPageDefaults.iconSize),
-                            imageVector = CouiIcons.Filled.Send,
-                            contentDescription = null,
-                            tint = colors.accent,
+        } else {
+            item {
+                Group(title = stringResource(R.string.section_more_settings)) {
+                    categories.forEachIndexed { index, category ->
+                        Item(
+                            icon = {
+                                Icon(
+                                    modifier = Modifier.size(CouiPageDefaults.iconSize),
+                                    imageVector = couiGroupIcon(category.titleRes),
+                                    contentDescription = null,
+                                    tint = colors.accent,
+                                )
+                            },
+                            title = {
+                                CouiText(
+                                    text = stringResource(category.titleRes),
+                                    kind = CouiTextKind.ItemTitle,
+                                    color = colors.title,
+                                )
+                            },
+                            trailing = { CouiChevron() },
+                            onClick = {
+                                when (category.id) {
+                                    CATEGORY_CHAT -> onOpenChat()
+                                    CATEGORY_BEAUTIFY -> beautifySheet.value = true
+                                    else -> {
+                                        val groupSpec = when (category.id) {
+                                            CATEGORY_RECALL -> FeatureGroup(category.titleRes, category.icon, category.features)
+                                            CATEGORY_CONTACTS -> groups.firstOrNull { it.titleRes == R.string.section_contacts }
+                                            CATEGORY_MOMENTS -> groups.firstOrNull { it.titleRes == R.string.section_moments }
+                                            CATEGORY_OTHER -> groups.firstOrNull { it.titleRes == R.string.section_other }
+                                            else -> null
+                                        }
+                                        if (groupSpec != null) {
+                                            activeGroup = groupSpec
+                                            groupSheet.value = true
+                                        }
+                                    }
+                                }
+                            },
                         )
-                    },
-                    title = {
-                        CouiText(
-                            text = stringResource(R.string.section_chat),
-                            kind = CouiTextKind.ItemTitle,
-                            color = colors.title,
-                        )
-                    },
-                    trailing = { CouiChevron() },
-                    onClick = onOpenChat,
-                )
-                Divider()
-                groups.forEach { group ->
-                    Item(
-                        icon = {
-                            Icon(
-                                modifier = Modifier.size(CouiPageDefaults.iconSize),
-                                imageVector = couiGroupIcon(group.titleRes),
-                                contentDescription = null,
-                                tint = colors.accent,
-                            )
-                        },
-                        title = {
-                            CouiText(
-                                text = stringResource(group.titleRes),
-                                kind = CouiTextKind.ItemTitle,
-                                color = colors.title,
-                            )
-                        },
-                        trailing = { CouiChevron() },
-                        onClick = {
-                            if (group.titleRes == R.string.section_beautify) {
-                                beautifySheet.value = true
-                            } else {
-                                activeGroup = group
-                                groupSheet.value = true
-                            }
-                        },
-                    )
-                    Divider()
+                        if (index != categories.lastIndex) Divider()
+                    }
                 }
             }
         }
@@ -773,71 +841,226 @@ private fun CouiFeaturesPage(
         val group = activeGroup
         if (group != null) {
             Group {
-                if (group.titleRes == R.string.section_grouping) {
+                if (group.titleRes == R.string.section_contacts) {
                     group.features.forEachIndexed { index, spec ->
                         val checked = states[spec.key] ?: spec.default
-                        val summaryRes = if (spec.key == Prefs.CONVERSATION_AGGREGATION_ENABLED) {
-                            R.string.conversation_aggregation_summary
+                        val isGroupingRow = spec.key == Prefs.GROUPING_ENABLED ||
+                            spec.key == Prefs.CONVERSATION_AGGREGATION_ENABLED
+                        val isModifyCountRow = spec.key == Prefs.MODIFY_FRIENDS_COUNT_ENABLED
+                        if (isGroupingRow || isModifyCountRow) {
+                            val summaryRes = when (spec.key) {
+                                Prefs.CONVERSATION_AGGREGATION_ENABLED -> R.string.conversation_aggregation_summary
+                                Prefs.GROUPING_ENABLED -> R.string.feature_grouping_summary
+                                else -> null
+                            }
+                            Item(
+                                icon = {
+                                    Icon(
+                                        modifier = Modifier.size(CouiPageDefaults.iconSize),
+                                        imageVector = couiFeatureIcon(spec.titleRes),
+                                        contentDescription = null,
+                                        tint = colors.accent,
+                                    )
+                                },
+                                title = {
+                                    CouiText(
+                                        text = stringResource(spec.titleRes),
+                                        kind = CouiTextKind.ItemTitle,
+                                        color = colors.title,
+                                    )
+                                },
+                                summary = summaryRes?.let {
+                                    {
+                                        CouiText(
+                                            text = stringResource(it),
+                                            kind = CouiTextKind.ItemSummary,
+                                            color = colors.summary,
+                                        )
+                                    }
+                                },
+                                trailing = {
+                                    Switch(
+                                        modifier = Modifier.padding(start = 16.dp),
+                                        checked = checked,
+                                        onCheckedChange = { setFeature(spec, it) },
+                                        dark = CouiTheme.isDark,
+                                    )
+                                },
+                                onClick = {
+                                    groupSheet.value = false
+                                    when (spec.key) {
+                                        Prefs.CONVERSATION_AGGREGATION_ENABLED -> conversationFoldersSheet.value = true
+                                        Prefs.GROUPING_ENABLED -> groupingSheet.value = true
+                                        Prefs.MODIFY_FRIENDS_COUNT_ENABLED -> modifyFriendsCountSheet.value = true
+                                    }
+                                },
+                            )
                         } else {
-                            R.string.feature_grouping_summary
+                            CouiFeatureSwitchRow(
+                                spec = spec,
+                                checked = checked,
+                                onCheckedChange = { setFeature(spec, it) },
+                            )
                         }
-                        Item(
-                            icon = {
-                                Icon(
-                                    modifier = Modifier.size(CouiPageDefaults.iconSize),
-                                    imageVector = couiFeatureIcon(spec.titleRes),
-                                    contentDescription = null,
-                                    tint = colors.accent,
-                                )
-                            },
-                            title = {
-                                CouiText(
-                                    text = stringResource(spec.titleRes),
-                                    kind = CouiTextKind.ItemTitle,
-                                    color = colors.title,
-                                )
-                            },
-                            summary = {
-                                CouiText(
-                                    text = stringResource(summaryRes),
-                                    kind = CouiTextKind.ItemSummary,
-                                    color = colors.summary,
-                                )
-                            },
-                            trailing = {
-                                Switch(
-                                    modifier = Modifier.padding(start = 16.dp),
-                                    checked = checked,
-                                    onCheckedChange = { setFeature(spec, it) },
-                                    dark = CouiTheme.isDark,
-                                )
-                            },
-                            onClick = {
-                                groupSheet.value = false
-                                if (spec.key == Prefs.CONVERSATION_AGGREGATION_ENABLED) {
-                                    conversationFoldersSheet.value = true
-                                } else {
-                                    groupingSheet.value = true
-                                }
-                            },
-                        )
                         if (index != group.features.lastIndex) {
                             Divider()
                         }
                     }
                 } else {
                     group.features.forEachIndexed { index, spec ->
-                        CouiFeatureSwitchRow(
-                            spec = spec,
-                            checked = states[spec.key] ?: spec.default,
-                            onCheckedChange = { setFeature(spec, it) },
-                        )
+                        val checked = states[spec.key] ?: spec.default
+                        if (spec.key == Prefs.NOTICE_ENABLED) {
+                            Item(
+                                icon = {
+                                    Icon(
+                                        modifier = Modifier.size(CouiPageDefaults.iconSize),
+                                        imageVector = couiFeatureIcon(spec.titleRes),
+                                        contentDescription = null,
+                                        tint = colors.accent,
+                                    )
+                                },
+                                title = {
+                                    CouiText(
+                                        text = stringResource(spec.titleRes),
+                                        kind = CouiTextKind.ItemTitle,
+                                        color = colors.title,
+                                    )
+                                },
+                                summary = {
+                                    CouiText(
+                                        text = stringResource(R.string.notice_row_summary),
+                                        kind = CouiTextKind.ItemSummary,
+                                        color = colors.summary,
+                                    )
+                                },
+                                trailing = {
+                                    Switch(
+                                        modifier = Modifier.padding(start = 16.dp),
+                                        checked = checked,
+                                        onCheckedChange = { setFeature(spec, it) },
+                                        dark = CouiTheme.isDark,
+                                    )
+                                },
+                                onClick = {
+                                    returnToGroupAfterNotice = true
+                                    groupSheet.value = false
+                                    noticeSheet.value = true
+                                },
+                            )
+                        } else if (spec.key == Prefs.HIDE_CONTACTS_MANAGE) {
+                            val count = prefs.getStringSet(Prefs.HIDDEN_CONTACTS, emptySet())?.size ?: 0
+                            Item(
+                                icon = {
+                                    Icon(
+                                        modifier = Modifier.size(CouiPageDefaults.iconSize),
+                                        imageVector = couiFeatureIcon(spec.titleRes),
+                                        contentDescription = null,
+                                        tint = colors.accent,
+                                    )
+                                },
+                                title = {
+                                    CouiText(
+                                        text = stringResource(spec.titleRes),
+                                        kind = CouiTextKind.ItemTitle,
+                                        color = colors.title,
+                                    )
+                                },
+                                summary = {
+                                    CouiText(
+                                        text = stringResource(R.string.hide_contacts_saved_count, count),
+                                        kind = CouiTextKind.ItemSummary,
+                                        color = colors.summary,
+                                    )
+                                },
+                                trailing = { CouiChevron() },
+                                onClick = {
+                                    groupSheet.value = false
+                                    hideContactsSheet.value = true
+                                },
+                            )
+                        } else {
+                            val summaryRes = hideContactsSummaryRes(spec.key)
+                            if (summaryRes != null) {
+                                Item(
+                                    icon = {
+                                        Icon(
+                                            modifier = Modifier.size(CouiPageDefaults.iconSize),
+                                            imageVector = couiFeatureIcon(spec.titleRes),
+                                            contentDescription = null,
+                                            tint = colors.accent,
+                                        )
+                                    },
+                                    title = {
+                                        CouiText(
+                                            text = stringResource(spec.titleRes),
+                                            kind = CouiTextKind.ItemTitle,
+                                            color = colors.title,
+                                        )
+                                    },
+                                    summary = {
+                                        CouiText(
+                                            text = stringResource(summaryRes),
+                                            kind = CouiTextKind.ItemSummary,
+                                            color = colors.summary,
+                                        )
+                                    },
+                                    trailing = {
+                                        Switch(
+                                            modifier = Modifier.padding(start = 16.dp),
+                                            checked = checked,
+                                            onCheckedChange = { setFeature(spec, it) },
+                                            dark = CouiTheme.isDark,
+                                        )
+                                    },
+                                    onClick = { setFeature(spec, !checked) },
+                                )
+                            } else {
+                                CouiFeatureSwitchRow(
+                                    spec = spec,
+                                    checked = checked,
+                                    onCheckedChange = { setFeature(spec, it) },
+                                )
+                            }
+                        }
                         if (index != group.features.lastIndex) {
                             Divider()
                         }
                     }
                 }
                 if (group.titleRes == R.string.section_other) {
+                    Divider()
+                    Item(
+                        icon = {
+                            Icon(
+                                modifier = Modifier.size(CouiPageDefaults.iconSize),
+                                imageVector = CouiIcons.Filled.ShieldCheck,
+                                contentDescription = null,
+                                tint = colors.accent,
+                            )
+                        },
+                        title = {
+                            CouiText(
+                                text = stringResource(R.string.feature_hide_contacts),
+                                kind = CouiTextKind.ItemTitle,
+                                color = colors.title,
+                            )
+                        },
+                        summary = {
+                            CouiText(
+                                text = stringResource(R.string.feature_hide_contacts_entry_summary),
+                                kind = CouiTextKind.ItemSummary,
+                                color = colors.summary,
+                            )
+                        },
+                        trailing = { CouiChevron() },
+                        onClick = {
+                            activeGroup = FeatureGroup(
+                                R.string.section_secret_friends,
+                                secretFriendsIcon,
+                                secretFriendsFeatures(),
+                            )
+                        },
+                    )
                     Divider()
                     Item(
                         icon = {
@@ -867,30 +1090,6 @@ private fun CouiFeaturesPage(
                             returnToGroupAfterFakeLocation = true
                             groupSheet.value = false
                             fakeLocationSheet.value = true
-                        },
-                    )
-                    Divider()
-                    Item(
-                        icon = {
-                            Icon(
-                                modifier = Modifier.size(CouiPageDefaults.iconSize),
-                                imageVector = CouiIcons.Filled.UserCircle,
-                                contentDescription = null,
-                                tint = colors.accent,
-                            )
-                        },
-                        title = {
-                            CouiText(
-                                text = stringResource(R.string.avatar_title),
-                                kind = CouiTextKind.ItemTitle,
-                                color = colors.title,
-                            )
-                        },
-                        trailing = { CouiChevron() },
-                        onClick = {
-                            returnToGroupAfterAvatar = true
-                            groupSheet.value = false
-                            avatarSheet.value = true
                         },
                     )
                 }
@@ -1156,22 +1355,111 @@ private fun CouiFeaturesPage(
             }
         },
     )
-    CouiRoundAvatarSheet(
-        visible = roundAvatarSheet,
-        onClosed = { beautifySheet.value = true },
-    )
-    CouiAvatarSheet(
-        visible = avatarSheet,
+    CouiNoticeSheet(
+        visible = noticeSheet,
         onClosed = {
-            avatarSheet.value = false
-            if (returnToGroupAfterAvatar) {
-                returnToGroupAfterAvatar = false
+            if (returnToGroupAfterNotice) {
+                returnToGroupAfterNotice = false
                 groupSheet.value = true
             }
         },
     )
+    CouiRoundAvatarSheet(
+        visible = roundAvatarSheet,
+        onClosed = { beautifySheet.value = true },
+    )
+    CouiModifyFriendsCountSheet(visible = modifyFriendsCountSheet)
     CouiGroupingDetailSheet(visible = groupingSheet)
     CouiConversationFoldersSheet(visible = conversationFoldersSheet)
+    CouiHideContactsSheet(visible = hideContactsSheet)
+}
+
+@Composable
+private fun CouiNoticeSheet(
+    visible: androidx.compose.runtime.MutableState<Boolean>,
+    onClosed: () -> Unit = {},
+) {
+    val context = LocalContext.current
+    val prefs = remember(context) { uiModulePreferences(context) }
+    val colors = CouiPageDefaults.themeColors()
+    var label by remember { mutableStateOf("") }
+    LaunchedEffect(visible.value) {
+        if (visible.value) {
+            label = prefs.getString(Prefs.NOTICE_LABEL, "").orEmpty()
+        }
+    }
+    BottomSheet(
+        visible = visible,
+        titleContent = {
+            CouiText(text = stringResource(R.string.feature_notice), kind = CouiTextKind.SheetTitle)
+        },
+        trailingButton = CouiSheetButton(
+            label = stringResource(R.string.message_time_save),
+            onClick = {
+                prefs.edit().putString(Prefs.NOTICE_LABEL, label.trim()).apply()
+                visible.value = false
+                onClosed()
+            },
+        ),
+        onDismissRequest = {
+            visible.value = false
+            onClosed()
+        },
+    ) {
+        Group {
+            CouiTextField(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                value = label,
+                onValueChange = { label = it },
+                title = stringResource(R.string.notice_custom_label),
+            )
+            Divider()
+            Item(
+                title = {
+                    CouiText(
+                        text = stringResource(R.string.notice_custom_label_hint, Prefs.DEFAULT_LABEL),
+                        kind = CouiTextKind.ItemSummary,
+                        color = colors.summary,
+                    )
+                },
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            CouiButton(
+                onClick = { label = "" },
+                style = CouiButtonStyle.Secondary,
+                modifier = Modifier.weight(1f),
+            ) {
+                CouiText(
+                    text = stringResource(R.string.notice_restore_default),
+                    kind = CouiTextKind.ItemTitle,
+                    color = colors.title,
+                )
+            }
+            CouiButton(
+                onClick = {
+                    visible.value = false
+                    onClosed()
+                },
+                style = CouiButtonStyle.Secondary,
+                modifier = Modifier.weight(1f),
+            ) {
+                CouiText(
+                    text = stringResource(R.string.message_time_cancel),
+                    kind = CouiTextKind.ItemTitle,
+                    color = colors.title,
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+    }
 }
 
 @Composable
@@ -1235,6 +1523,12 @@ private fun CouiFakeLocationSheet(
         trailingButton = CouiSheetButton(
             label = stringResource(R.string.dialog_done),
             onClick = {
+                saveFakeLocationEnabled(prefs, enabled)
+                saveFakeLocationRandom(
+                    prefs, randomEnabled,
+                    radiusText.trim().toIntOrNull()?.coerceIn(10, 2000) ?: 100,
+                    intervalText.trim().toIntOrNull()?.coerceIn(1, 3600) ?: 30,
+                )
                 visible.value = false
                 onClosed()
             },
@@ -1309,10 +1603,14 @@ private fun CouiFakeLocationSheet(
                 checked = randomEnabled,
                 onCheckedChange = {
                     randomEnabled = it
+                    if (it && !enabled) {
+                        enabled = true
+                        saveFakeLocationEnabled(prefs, true)
+                    }
                     saveFakeLocationRandom(
                         prefs, it,
                         radiusText.trim().toIntOrNull()?.coerceIn(10, 2000) ?: 100,
-                        intervalText.trim().toIntOrNull()?.coerceIn(5, 600) ?: 30,
+                        intervalText.trim().toIntOrNull()?.coerceIn(1, 3600) ?: 30,
                     )
                 },
             )
@@ -1328,7 +1626,7 @@ private fun CouiFakeLocationSheet(
                     if (v != null && v in 10..2000) {
                         saveFakeLocationRandom(
                             prefs, randomEnabled, v,
-                            intervalText.trim().toIntOrNull()?.coerceIn(5, 600) ?: 30,
+                            intervalText.trim().toIntOrNull()?.coerceIn(1, 3600) ?: 30,
                         )
                     }
                 },
@@ -1342,7 +1640,7 @@ private fun CouiFakeLocationSheet(
                 onValueChange = {
                     intervalText = it
                     val v = it.trim().toIntOrNull()
-                    if (v != null && v in 5..600) {
+                    if (v != null && v in 1..3600) {
                         saveFakeLocationRandom(
                             prefs, randomEnabled,
                             radiusText.trim().toIntOrNull()?.coerceIn(10, 2000) ?: 100,
@@ -1598,6 +1896,14 @@ private fun couiFeatureIcon(titleRes: Int): ImageVector = when (titleRes) {
     R.string.feature_force_notify_unlimited -> CouiIcons.Filled.Bell
     R.string.feature_message_time -> CouiIcons.Filled.Bell
     R.string.feature_swipe_ops -> CouiIcons.Filled.Send
+    R.string.feature_forward_messages -> CouiIcons.Filled.Send
+    R.string.feature_auto_speech_to_text -> CouiIcons.Filled.BookOpen
+    R.string.feature_disable_typing_status_uploading -> CouiIcons.Filled.ShieldCheck
+    R.string.feature_redirect_download_path -> CouiIcons.Filled.BookOpen
+    R.string.feature_wx_id -> CouiIcons.Filled.UserCircle
+    R.string.feature_friend_added_time -> CouiIcons.Filled.Certificate
+    R.string.feature_custom_avatar -> CouiIcons.Filled.UserCircle
+    R.string.feature_modify_friends_count -> CouiIcons.Filled.Users
     R.string.feature_home_quick_panel -> CouiIcons.Filled.Grid
     R.string.feature_center_profile_card -> CouiIcons.Filled.UserCircle
     R.string.feature_hide_me_tab -> CouiIcons.Filled.BookOpen
@@ -1615,12 +1921,241 @@ private fun couiFeatureIcon(titleRes: Int): ImageVector = when (titleRes) {
 
 @Composable
 private fun couiGroupIcon(titleRes: Int): ImageVector = when (titleRes) {
+    R.string.section_contacts -> CouiIcons.Filled.Users
     R.string.section_advanced -> CouiIcons.Filled.ShieldCheck
     R.string.section_moments -> CouiIcons.Filled.Photo
     R.string.section_beautify -> CouiIcons.Filled.GridSliders
     R.string.section_grouping -> CouiIcons.Filled.ListFilter
     R.string.section_other -> CouiIcons.Filled.Grid
+    R.string.section_secret_friends -> CouiIcons.Filled.ShieldCheck
     else -> CouiIcons.Filled.Info
+}
+
+@Composable
+private fun CouiModifyFriendsCountSheet(
+    visible: androidx.compose.runtime.MutableState<Boolean>,
+) {
+    val context = LocalContext.current
+    val prefs = remember(context) { uiModulePreferences(context) }
+    var countText by remember { mutableStateOf("") }
+    LaunchedEffect(visible.value) {
+        if (visible.value) {
+            countText = prefs.getInt(Prefs.MODIFY_FRIENDS_COUNT, Prefs.DEFAULT_MODIFY_FRIENDS_COUNT).toString()
+        }
+    }
+    BottomSheet(
+        visible = visible,
+        titleContent = {
+            CouiText(
+                text = stringResource(R.string.feature_modify_friends_count),
+                kind = CouiTextKind.SheetTitle,
+            )
+        },
+        trailingButton = CouiSheetButton(
+            label = stringResource(R.string.message_time_save),
+            onClick = {
+                val value = countText.toIntOrNull() ?: 0
+                prefs.edit()
+                    .putInt(Prefs.MODIFY_FRIENDS_COUNT, value.coerceIn(0, 9_999_999))
+                    .apply()
+                visible.value = false
+            },
+        ),
+        onDismissRequest = { visible.value = false },
+    ) {
+        Group {
+            CouiTextField(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                value = countText,
+                onValueChange = { input -> countText = input.filter { it.isDigit() }.take(7) },
+                title = stringResource(R.string.modify_friends_count_hint),
+            )
+        }
+    }
+}
+
+private fun hideContactsSummaryRes(key: String): Int? = when (key) {
+    Prefs.HIDE_CONTACTS_ENABLED -> R.string.hide_contacts_master_summary
+    Prefs.HIDE_CONTACTS_SURFACE_CONVERSATIONS -> R.string.hide_contacts_surface_conversations_summary
+    Prefs.HIDE_CONTACTS_SURFACE_CONTACTS -> R.string.hide_contacts_surface_contacts_summary
+    Prefs.HIDE_CONTACTS_SURFACE_GROUP_MEMBERS -> R.string.hide_contacts_surface_group_members_summary
+    Prefs.HIDE_CONTACTS_SURFACE_FAVORITES -> R.string.hide_contacts_surface_favorites_summary
+    Prefs.HIDE_CONTACTS_SURFACE_SEARCH -> R.string.hide_contacts_surface_search_summary
+    Prefs.HIDE_CONTACTS_SURFACE_MOMENTS -> R.string.hide_contacts_surface_moments_summary
+    Prefs.HIDE_CONTACTS_SURFACE_MOMENTS_INLINE -> R.string.hide_contacts_surface_moments_inline_summary
+    Prefs.HIDE_CONTACTS_SURFACE_NEW_FRIENDS -> R.string.hide_contacts_surface_new_friends_summary
+    Prefs.HIDE_CONTACTS_SURFACE_UNREAD -> R.string.hide_contacts_surface_unread_summary
+    Prefs.HIDE_CONTACTS_SURFACE_BLOCK_CHAT -> R.string.hide_contacts_surface_block_chat_summary
+    Prefs.HIDE_CONTACTS_SURFACE_BLOCK_PROFILE -> R.string.hide_contacts_surface_block_profile_summary
+    Prefs.HIDE_CONTACTS_TRIPLE_CLICK_TITLE -> R.string.hide_contacts_triple_click_summary
+    else -> null
+}
+
+@Composable
+private fun CouiHideContactsSheet(
+    visible: androidx.compose.runtime.MutableState<Boolean>,
+) {
+    val context = LocalContext.current
+    val prefs = remember(context) { uiModulePreferences(context) }
+    val colors = CouiPageDefaults.themeColors()
+    var contacts by remember { mutableStateOf<List<AvatarContact>>(emptyList()) }
+    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var query by remember { mutableStateOf("") }
+    var requestNonce by remember { mutableIntStateOf(0) }
+
+    fun persist(next: Set<String>) {
+        selected = next
+        prefs.edit().putStringSet(Prefs.HIDDEN_CONTACTS, next).apply()
+    }
+
+    DisposableEffect(visible.value, requestNonce) {
+        if (!visible.value) return@DisposableEffect onDispose {}
+        val requestId = UUID.randomUUID().toString()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context, intent: Intent) {
+                if (intent.getStringExtra(Core.EXTRA_REQUEST_ID) != requestId) return
+                val raw = intent.getStringExtra(Core.EXTRA_CONTACTS) ?: return
+                contacts = runCatching {
+                    val array = JSONArray(raw)
+                    buildList {
+                        for (i in 0 until array.length()) {
+                            val item = array.optJSONObject(i) ?: continue
+                            val username = item.optString("username")
+                            if (username.isBlank()) continue
+                            val display = item.optString("display").ifBlank { username }
+                            add(AvatarContact(username, display))
+                        }
+                    }
+                }.getOrDefault(emptyList())
+            }
+        }
+        val filter = IntentFilter(Core.ACTION_CONTACTS_RESULT)
+        if (Build.VERSION.SDK_INT >= 33) {
+            context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            context.registerReceiver(receiver, filter)
+        }
+        context.sendBroadcast(
+            Intent(Core.ACTION_REQUEST_CONTACTS)
+                .setPackage(Core.HOST_PACKAGE)
+                .putExtra(Core.EXTRA_REQUEST_ID, requestId),
+        )
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+
+    LaunchedEffect(visible.value) {
+        if (visible.value) {
+            selected = prefs.getStringSet(Prefs.HIDDEN_CONTACTS, emptySet())?.toSet() ?: emptySet()
+            query = ""
+            requestNonce++
+        }
+    }
+
+    val filtered = remember(query, contacts, selected) {
+        val matched = if (query.isBlank()) contacts
+        else contacts.filter {
+            it.display.contains(query, ignoreCase = true) || it.username.contains(query, ignoreCase = true)
+        }
+        sortedContactList(matched, selected)
+    }
+
+    BottomSheet(
+        visible = visible,
+        sheetHeight = 640.dp,
+        scrollableContent = false,
+        titleContent = {
+            CouiText(text = stringResource(R.string.hide_contacts_selector_title), kind = CouiTextKind.SheetTitle)
+        },
+        trailingButton = CouiSheetButton(
+            label = stringResource(R.string.dialog_done),
+            onClick = { visible.value = false },
+        ),
+        onDismissRequest = { visible.value = false },
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Group {
+                CouiTextField(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp),
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = stringResource(R.string.avatar_search),
+                    leading = {
+                        Icon(
+                            modifier = Modifier.size(CouiPageDefaults.iconSize),
+                            imageVector = CouiIcons.Outlined.Search,
+                            contentDescription = null,
+                        )
+                    },
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(horizontal = CouiPageDefaults.horizontalMargin)
+                    .clip(CouiPageDefaults.shape)
+                    .background(colors.card),
+            ) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    overscrollEffect = rememberCouiOverscrollEffect(),
+                ) {
+                    if (filtered.isEmpty()) {
+                        item(key = "no-contacts") {
+                            Item(
+                                title = {
+                                    CouiText(
+                                        text = stringResource(R.string.avatar_no_contacts),
+                                        kind = CouiTextKind.ItemSummary,
+                                        color = colors.summary,
+                                    )
+                                },
+                            )
+                        }
+                    } else {
+                        items(filtered, key = { it.username }) { contact ->
+                            val checked = contact.username in selected
+                            Item(
+                                title = {
+                                    CouiText(
+                                        text = contact.display,
+                                        kind = CouiTextKind.ItemTitle,
+                                        color = colors.title,
+                                    )
+                                },
+                                summary = {
+                                    CouiText(
+                                        text = contact.username,
+                                        kind = CouiTextKind.ItemSummary,
+                                        color = colors.summary,
+                                    )
+                                },
+                                trailing = {
+                                    Switch(
+                                        modifier = Modifier.padding(start = 16.dp),
+                                        checked = checked,
+                                        onCheckedChange = { next ->
+                                            persist(if (next) selected + contact.username else selected - contact.username)
+                                        },
+                                        dark = CouiTheme.isDark,
+                                    )
+                                },
+                                onClick = {
+                                    persist(if (checked) selected - contact.username else selected + contact.username)
+                                },
+                            )
+                            Divider()
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -1882,128 +2417,99 @@ private fun CouiAboutPage(
 ) {
     val context = LocalContext.current
     val colors = CouiPageDefaults.themeColors()
-    var showThemeDialog by remember { mutableStateOf(false) }
-    var showLogDialog by remember { mutableStateOf(false) }
     val windowBackdrop = rememberCouiWindowBackdrop()
     val dialogMaterial = rememberCouiDialogMaterial()
-
+    var showThemeDialog by remember { mutableStateOf(false) }
+    var showEasterDialog by remember { mutableStateOf(false) }
+    var showAboutStayDialog by remember { mutableStateOf(false) }
+    var taps by remember { mutableIntStateOf(0) }
+    var lastTap by remember { mutableLongStateOf(0L) }
+    val status = uiReadModuleStatus(context)
+    fun onWordmarkTap() {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastTap > 1200L) taps = 0
+        taps++
+        lastTap = now
+        if (taps >= 3) {
+            taps = 0
+            showEasterDialog = true
+        }
+    }
     CouiPageList(padding) {
         item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 28.dp, bottom = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+            CouiButton(
+                onClick = ::onWordmarkTap,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(120.dp),
             ) {
-                Image(
-                    painter = painterResource(R.drawable.developer_avatar),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(96.dp)
-                        .clip(CircleShape),
-                )
-                Spacer(Modifier.height(10.dp))
-                M3Text(
-                    text = stringResource(R.string.developer_name),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.title,
-                )
-                M3Text(
-                    text = stringResource(R.string.developer_role),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.summary,
-                )
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    CouiText(text = "Stay", kind = CouiTextKind.SheetTitle, color = colors.title)
+                    CouiText(text = stringResource(R.string.about_wordmark_slogan), kind = CouiTextKind.ItemSummary, color = colors.summary)
+                    CouiText(text = UpdateCenter.currentVersionName(context), kind = CouiTextKind.ItemSummary, color = colors.summary)
+                }
             }
         }
         item {
-            Group(title = stringResource(R.string.update_settings_title)) {
+            Group {
                 Item(
-                    icon = {
-                        Icon(
-                            modifier = Modifier.size(CouiPageDefaults.iconSize),
-                            imageVector = CouiIcons.Filled.SettingDetail,
-                            contentDescription = null,
-                            tint = colors.accent,
-                        )
-                    },
-                    title = {
-                        CouiText(
-                            text = stringResource(R.string.update_settings_title),
-                            kind = CouiTextKind.ItemTitle,
-                            color = colors.title,
-                        )
-                    },
-                    summary = {
-                        CouiText(
-                            text = stringResource(R.string.update_settings_summary),
-                            kind = CouiTextKind.ItemSummary,
-                            color = colors.summary,
-                        )
-                    },
-                    trailing = { CouiChevron() },
-                    onClick = onOpenUpdateSettings,
-                )
-            }
-        }
-        item {
-            Group(title = stringResource(R.string.section_appearance)) {
-                Item(
-                    icon = {
-                        Icon(
-                            modifier = Modifier.size(CouiPageDefaults.iconSize),
-                            imageVector = CouiIcons.Outlined.DarkLight,
-                            contentDescription = null,
-                            tint = colors.accent,
-                        )
-                    },
-                    title = {
-                        CouiText(
-                            text = stringResource(R.string.theme_title),
-                            kind = CouiTextKind.ItemTitle,
-                            color = colors.title,
-                        )
-                    },
-                    summary = {
-                        CouiText(
-                            text = uiStyle.displayName,
-                            kind = CouiTextKind.ItemSummary,
-                            color = colors.summary,
-                        )
-                    },
+                    icon = { Icon(modifier = Modifier.size(CouiPageDefaults.iconSize), imageVector = CouiIcons.Outlined.DarkLight, contentDescription = null, tint = colors.accent) },
+                    title = { CouiText(text = stringResource(R.string.theme_title), kind = CouiTextKind.ItemTitle, color = colors.title) },
+                    summary = { CouiText(text = uiStyle.displayName, kind = CouiTextKind.ItemSummary, color = colors.summary) },
                     trailing = { CouiChevron() },
                     onClick = { showThemeDialog = true },
                 )
+                Divider()
+                Item(
+                    icon = { Icon(modifier = Modifier.size(CouiPageDefaults.iconSize), imageVector = CouiIcons.Outlined.Info, contentDescription = null, tint = colors.accent) },
+                    title = { CouiText(text = stringResource(R.string.log_title), kind = CouiTextKind.ItemTitle, color = colors.title) },
+                    summary = { CouiText(text = stringResource(R.string.about_log_desc), kind = CouiTextKind.ItemSummary, color = colors.summary) },
+                    trailing = { CouiChevron() },
+                    onClick = { LogExport.startCaptureAndOpenWeChat(context) },
+                )
+                Divider()
+                Item(
+                    icon = { Icon(modifier = Modifier.size(CouiPageDefaults.iconSize), imageVector = CouiIcons.Filled.SettingDetail, contentDescription = null, tint = colors.accent) },
+                    title = { CouiText(text = stringResource(R.string.update_settings_title), kind = CouiTextKind.ItemTitle, color = colors.title) },
+                    summary = { CouiText(text = stringResource(R.string.about_update_desc), kind = CouiTextKind.ItemSummary, color = colors.summary) },
+                    trailing = { CouiChevron() },
+                    onClick = onOpenUpdateSettings,
+                )
+                Divider()
+                Item(
+                    icon = { Icon(modifier = Modifier.size(CouiPageDefaults.iconSize), imageVector = CouiIcons.Filled.Info, contentDescription = null, tint = colors.accent) },
+                    title = { CouiText(text = stringResource(R.string.about_stay_title), kind = CouiTextKind.ItemTitle, color = colors.title) },
+                    summary = { CouiText(text = stringResource(R.string.about_stay_desc), kind = CouiTextKind.ItemSummary, color = colors.summary) },
+                    trailing = { CouiChevron() },
+                    onClick = { showAboutStayDialog = true },
+                )
             }
         }
+        item { CouiText(text = "致谢", kind = CouiTextKind.ItemSummary, color = colors.summary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
         item {
-            Group(title = stringResource(R.string.log_title)) {
-                Item(
-                    icon = {
-                        Icon(
-                            modifier = Modifier.size(CouiPageDefaults.iconSize),
-                            imageVector = CouiIcons.Outlined.Info,
-                            contentDescription = null,
-                            tint = colors.accent,
-                        )
-                    },
-                    title = {
-                        CouiText(
-                            text = stringResource(R.string.log_title),
-                            kind = CouiTextKind.ItemTitle,
-                            color = colors.title,
-                        )
-                    },
-                    summary = {
-                        CouiText(
-                            text = stringResource(R.string.log_summary),
-                            kind = CouiTextKind.ItemSummary,
-                            color = colors.summary,
-                        )
-                    },
-                    trailing = { CouiChevron() },
-                    onClick = { showLogDialog = true },
-                )
+            val credits = listOf(
+                Triple("Stay", "GPL-3.0 · WeChat, Beyond the Ordinary", "https://github.com/diyiqiuye/Stay"),
+                Triple("Glasmio", "Liquid Glass UI 框架", "https://github.com/NEORUAA/Glasmio"),
+                Triple("Miuix", "Compose Miuix 组件库", "https://github.com/compose-miuix-ui/miuix"),
+            )
+            androidx.compose.foundation.lazy.LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+            ) {
+                items(credits, key = { it.first }) { (name, desc, url) ->
+                    CouiButton(
+                        onClick = { UrlOpener.open(context, url) },
+                        modifier = Modifier.width(200.dp).height(96.dp),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            CouiText(text = name, kind = CouiTextKind.ItemTitle, color = colors.title)
+                            CouiText(text = desc, kind = CouiTextKind.ItemSummary, color = colors.summary, maxLines = 2)
+                        }
+                    }
+                }
             }
         }
     }
@@ -2011,9 +2517,7 @@ private fun CouiAboutPage(
     SingleChoiceDialog(
         visible = showThemeDialog,
         title = stringResource(R.string.theme_title),
-        items = UiStyle.entries.map { style ->
-            CouiSingleChoiceItem(style.storageValue, style.displayName)
-        },
+        items = UiStyle.entries.map { CouiSingleChoiceItem(it.storageValue, it.displayName) },
         selectedValue = uiStyle.storageValue,
         onItemSelected = { value ->
             showThemeDialog = false
@@ -2024,32 +2528,56 @@ private fun CouiAboutPage(
         backdrop = windowBackdrop,
         material = dialogMaterial,
     )
-
     Dialog(
-        visible = showLogDialog,
-        onDismissRequest = { showLogDialog = false },
-        title = stringResource(R.string.log_title),
-        confirmAction = CouiDialogAction(
-            text = stringResource(R.string.log_export),
-            onClick = {
-                showLogDialog = false
-                Thread {
-                    val path = LogExport.export(context)
-                    Handler(Looper.getMainLooper()).post {
-                        Toast.makeText(
-                            context,
-                            if (path != null) context.getString(R.string.log_export_done, path) else context.getString(R.string.log_export_failed),
-                            Toast.LENGTH_LONG,
-                        ).show()
-                    }
-                }.start()
-            },
-        ),
-        dismissAction = CouiDialogAction(stringResource(R.string.dialog_done), { showLogDialog = false }),
+        visible = showEasterDialog,
+        onDismissRequest = { showEasterDialog = false },
+        title = stringResource(R.string.about_easter_title),
+        confirmAction = CouiDialogAction(stringResource(R.string.dialog_done), { showEasterDialog = false }),
         backdrop = windowBackdrop,
         material = dialogMaterial,
-    )
+    ) {
+        Column {
+            listOf(
+                stringResource(R.string.label_module_version) to status.moduleVersion,
+                stringResource(R.string.label_wechat_version) to status.wechatVersion,
+                stringResource(R.string.label_activation_time) to (status.activatedAt ?: stringResource(R.string.value_unknown)),
+                stringResource(R.string.theme_title) to uiStyle.displayName,
+                "系统指纹" to Build.FINGERPRINT,
+                stringResource(R.string.about_easter_note) to "Glasmio 0.1.7",
+            ).forEachIndexed { index, (label, value) ->
+                Item(
+                    title = { CouiText(text = label, kind = CouiTextKind.ItemTitle, color = colors.title) },
+                    summary = { CouiText(text = value, kind = CouiTextKind.ItemSummary, color = colors.summary) },
+                )
+                if (index != 5) Divider()
+            }
+        }
+    }
+    Dialog(
+        visible = showAboutStayDialog,
+        onDismissRequest = { showAboutStayDialog = false },
+        title = stringResource(R.string.about_stay_title),
+        confirmAction = CouiDialogAction(stringResource(R.string.dialog_done), { showAboutStayDialog = false }),
+        backdrop = windowBackdrop,
+        material = dialogMaterial,
+    ) {
+        Column {
+            listOf(
+                stringResource(R.string.about_stay_join_group) to "https://t.me/QiuYestay",
+                stringResource(R.string.about_stay_project_title) to "https://github.com/diyiqiuye/Stay",
+                stringResource(R.string.about_stay_license) to "https://www.gnu.org/licenses/gpl-3.0.html",
+            ).forEachIndexed { index, (label, url) ->
+                Item(
+                    title = { CouiText(text = label, kind = CouiTextKind.ItemTitle, color = colors.title) },
+                    trailing = { CouiChevron() },
+                    onClick = { UrlOpener.open(context, url) },
+                )
+                if (index != 2) Divider()
+            }
+        }
+    }
 }
+
 
 @Composable
 private fun CouiGlassSlider(
@@ -2204,6 +2732,16 @@ private fun CouiHomeQuickPanelSheet(
                 icon = CouiIcons.Filled.Photo,
                 checked = settings.actMoments,
                 onCheckedChange = { settings = settings.copy(actMoments = it) },
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Group(title = stringResource(R.string.home_quick_panel_section_gestures)) {
+            CouiSwitchRow(
+                title = stringResource(R.string.home_quick_panel_long_press_fold),
+                summary = stringResource(R.string.home_quick_panel_long_press_fold_summary),
+                icon = CouiIcons.Filled.Grid,
+                checked = settings.longPressFold,
+                onCheckedChange = { settings = settings.copy(longPressFold = it) },
             )
         }
     }
@@ -2776,6 +3314,9 @@ private fun CouiChatPage(onBack: () -> Unit) {
     }
     val sheetVisible = remember { mutableStateOf(false) }
     val swipeSheetVisible = remember { mutableStateOf(false) }
+    val redirectSheetVisible = remember { mutableStateOf(false) }
+    val messageBlockSheet = remember { mutableStateOf(false) }
+    val chatLayoutSheet = remember { mutableStateOf(false) }
     CouiSubPageScaffold(
         title = stringResource(R.string.section_chat),
         onBack = onBack,
@@ -2852,6 +3393,74 @@ private fun CouiChatPage(onBack: () -> Unit) {
                             },
                             onClick = { swipeSheetVisible.value = true },
                         )
+                    } else if (spec.key == Prefs.REDIRECT_DOWNLOAD_PATH_ENABLED) {
+                        Item(
+                            icon = {
+                                Icon(
+                                    modifier = Modifier.size(CouiPageDefaults.iconSize),
+                                    imageVector = couiFeatureIcon(spec.titleRes),
+                                    contentDescription = null,
+                                    tint = colors.accent,
+                                )
+                            },
+                            title = {
+                                CouiText(
+                                    text = stringResource(spec.titleRes),
+                                    kind = CouiTextKind.ItemTitle,
+                                    color = colors.title,
+                                )
+                            },
+                            summary = {
+                                CouiText(
+                                    text = stringResource(R.string.redirect_download_path_summary),
+                                    kind = CouiTextKind.ItemSummary,
+                                    color = colors.summary,
+                                )
+                            },
+                            trailing = {
+                                Switch(
+                                    modifier = Modifier.padding(start = 16.dp),
+                                    checked = checked,
+                                    onCheckedChange = { setFeature(spec, it) },
+                                    dark = CouiTheme.isDark,
+                                )
+                            },
+                            onClick = { redirectSheetVisible.value = true },
+                        )
+                    } else if (spec.key == Prefs.MESSAGE_BLOCK_ENABLED) {
+                        Item(
+                            icon = {
+                                Icon(
+                                    modifier = Modifier.size(CouiPageDefaults.iconSize),
+                                    imageVector = couiFeatureIcon(spec.titleRes),
+                                    contentDescription = null,
+                                    tint = colors.accent,
+                                )
+                            },
+                            title = {
+                                CouiText(
+                                    text = stringResource(spec.titleRes),
+                                    kind = CouiTextKind.ItemTitle,
+                                    color = colors.title,
+                                )
+                            },
+                            summary = {
+                                CouiText(
+                                    text = stringResource(R.string.message_block_summary),
+                                    kind = CouiTextKind.ItemSummary,
+                                    color = colors.summary,
+                                )
+                            },
+                            trailing = {
+                                Switch(
+                                    modifier = Modifier.padding(start = 16.dp),
+                                    checked = checked,
+                                    onCheckedChange = { setFeature(spec, it) },
+                                    dark = CouiTheme.isDark,
+                                )
+                            },
+                            onClick = { messageBlockSheet.value = true },
+                        )
                     } else {
                         CouiFeatureSwitchRow(
                             spec = spec,
@@ -2863,9 +3472,360 @@ private fun CouiChatPage(onBack: () -> Unit) {
                 }
             }
         }
+        item {
+            Group {
+                Item(
+                    icon = {
+                        Icon(modifier = Modifier.size(CouiPageDefaults.iconSize), imageVector = CouiIcons.Filled.Grid, contentDescription = null, tint = colors.accent)
+                    },
+                    title = { CouiText(text = stringResource(R.string.chat_layout_title), kind = CouiTextKind.ItemTitle, color = colors.title) },
+                    summary = { CouiText(text = stringResource(R.string.chat_layout_desc), kind = CouiTextKind.ItemSummary, color = colors.summary) },
+                    trailing = { CouiChevron() },
+                    onClick = { chatLayoutSheet.value = true },
+                )
+            }
+        }
     }
     CouiMessageTimeSheet(visible = sheetVisible)
     CouiSwipeOpsSheet(visible = swipeSheetVisible)
+    CouiRedirectDownloadSheet(visible = redirectSheetVisible)
+    CouiMessageBlockSheet(visible = messageBlockSheet)
+    CouiChatLayoutSheet(visible = chatLayoutSheet)
+}
+
+@Composable
+private fun CouiChatLayoutSheet(visible: androidx.compose.runtime.MutableState<Boolean>) {
+    val context = LocalContext.current
+    val prefs = remember(context) { uiModulePreferences(context) }
+    var topMargin by remember(visible.value) { mutableStateOf(prefs.getFloat(Prefs.CHAT_TOP_BAR_SIDE_MARGIN_DP, 8f)) }
+    var bottomMargin by remember(visible.value) { mutableStateOf(prefs.getFloat(Prefs.CHAT_BOTTOM_BAR_SIDE_MARGIN_DP, 8f)) }
+    BottomSheet(
+        visible = visible,
+        titleContent = { CouiText(text = stringResource(R.string.chat_layout_title), kind = CouiTextKind.SheetTitle) },
+        trailingButton = CouiSheetButton(label = stringResource(R.string.dialog_done), onClick = { visible.value = false }),
+        onDismissRequest = { visible.value = false },
+    ) {
+        Group {
+            CouiGlassSlider(
+                label = stringResource(R.string.chat_top_bar_side_margin),
+                summary = stringResource(R.string.chat_layout_desc),
+                value = topMargin,
+                valueText = "${topMargin.toInt()} dp",
+                range = 0f..24f,
+            ) {
+                topMargin = it
+                prefs.edit().putFloat(Prefs.CHAT_TOP_BAR_SIDE_MARGIN_DP, it).apply()
+            }
+            Divider()
+            CouiGlassSlider(
+                label = stringResource(R.string.chat_bottom_bar_side_margin),
+                summary = stringResource(R.string.chat_layout_desc),
+                value = bottomMargin,
+                valueText = "${bottomMargin.toInt()} dp",
+                range = 0f..24f,
+            ) {
+                bottomMargin = it
+                prefs.edit().putFloat(Prefs.CHAT_BOTTOM_BAR_SIDE_MARGIN_DP, it).apply()
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun CouiMessageBlockSheet(
+    visible: androidx.compose.runtime.MutableState<Boolean>,
+) {
+    val context = LocalContext.current
+    val prefs = remember(context) { uiModulePreferences(context) }
+    val colors = CouiPageDefaults.themeColors()
+    var contacts by remember { mutableStateOf<List<AvatarContact>>(emptyList()) }
+    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var query by remember { mutableStateOf("") }
+    var requestNonce by remember { mutableIntStateOf(0) }
+
+    fun persist(next: Set<String>) {
+        selected = next
+        prefs.edit().putStringSet(Prefs.MESSAGE_BLOCK_TALKERS, next).apply()
+    }
+
+    DisposableEffect(visible.value, requestNonce) {
+        if (!visible.value) return@DisposableEffect onDispose {}
+        val requestId = UUID.randomUUID().toString()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context, intent: Intent) {
+                if (intent.getStringExtra(Core.EXTRA_REQUEST_ID) != requestId) return
+                val raw = intent.getStringExtra(Core.EXTRA_CONTACTS) ?: return
+                contacts = runCatching {
+                    val array = JSONArray(raw)
+                    buildList {
+                        for (i in 0 until array.length()) {
+                            val item = array.optJSONObject(i) ?: continue
+                            val username = item.optString("username")
+                            if (username.isBlank()) continue
+                            val display = item.optString("display").ifBlank { username }
+                            add(AvatarContact(username, display))
+                        }
+                    }
+                }.getOrDefault(emptyList())
+            }
+        }
+        val filter = IntentFilter(Core.ACTION_CONTACTS_RESULT)
+        if (Build.VERSION.SDK_INT >= 33) {
+            context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            context.registerReceiver(receiver, filter)
+        }
+        context.sendBroadcast(
+            Intent(Core.ACTION_REQUEST_CONTACTS)
+                .setPackage(Core.HOST_PACKAGE)
+                .putExtra(Core.EXTRA_REQUEST_ID, requestId)
+                .putExtra(Core.EXTRA_CONTACTS_INCLUDE_GROUPS, true),
+        )
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+
+    LaunchedEffect(visible.value) {
+        if (visible.value) {
+            selected = prefs.getStringSet(Prefs.MESSAGE_BLOCK_TALKERS, emptySet())?.toSet() ?: emptySet()
+            query = ""
+            requestNonce++
+        }
+    }
+
+    val filtered = remember(query, contacts) {
+        if (query.isBlank()) contacts
+        else contacts.filter {
+            it.display.contains(query, ignoreCase = true) || it.username.contains(query, ignoreCase = true)
+        }
+    }
+
+    BottomSheet(
+        visible = visible,
+        sheetHeight = 640.dp,
+        scrollableContent = false,
+        titleContent = {
+            CouiText(text = stringResource(R.string.message_block_selector_title), kind = CouiTextKind.SheetTitle)
+        },
+        trailingButton = CouiSheetButton(
+            label = stringResource(R.string.dialog_done),
+            onClick = { visible.value = false },
+        ),
+        onDismissRequest = { visible.value = false },
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Group {
+                CouiTextField(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp),
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = stringResource(R.string.avatar_search),
+                    leading = {
+                        Icon(
+                            modifier = Modifier.size(CouiPageDefaults.iconSize),
+                            imageVector = CouiIcons.Outlined.Search,
+                            contentDescription = null,
+                        )
+                    },
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(horizontal = CouiPageDefaults.horizontalMargin)
+                    .clip(CouiPageDefaults.shape)
+                    .background(colors.card),
+            ) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    overscrollEffect = rememberCouiOverscrollEffect(),
+                ) {
+                    if (filtered.isEmpty()) {
+                        item(key = "no-contacts") {
+                            Item(
+                                title = {
+                                    CouiText(
+                                        text = stringResource(R.string.avatar_no_contacts),
+                                        kind = CouiTextKind.ItemSummary,
+                                        color = colors.summary,
+                                    )
+                                },
+                            )
+                        }
+                    } else {
+                        items(filtered, key = { it.username }) { contact ->
+                            val checked = contact.username in selected
+                            Item(
+                                title = {
+                                    CouiText(
+                                        text = contact.display,
+                                        kind = CouiTextKind.ItemTitle,
+                                        color = colors.title,
+                                    )
+                                },
+                                summary = {
+                                    CouiText(
+                                        text = contact.username,
+                                        kind = CouiTextKind.ItemSummary,
+                                        color = colors.summary,
+                                    )
+                                },
+                                trailing = {
+                                    Switch(
+                                        modifier = Modifier.padding(start = 16.dp),
+                                        checked = checked,
+                                        onCheckedChange = { next ->
+                                            persist(if (next) selected + contact.username else selected - contact.username)
+                                        },
+                                        dark = CouiTheme.isDark,
+                                    )
+                                },
+                                onClick = {
+                                    persist(if (checked) selected - contact.username else selected + contact.username)
+                                },
+                            )
+                            Divider()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CouiRedirectDownloadSheet(
+    visible: androidx.compose.runtime.MutableState<Boolean>,
+) {
+    val context = LocalContext.current
+    val prefs = remember(context) { uiModulePreferences(context) }
+    val colors = CouiPageDefaults.themeColors()
+    var pathInput by remember { mutableStateOf("") }
+    LaunchedEffect(visible.value) {
+        if (visible.value) {
+            val stored = prefs.getString(Prefs.REDIRECT_DOWNLOAD_PATH_SAVE_DIR, null).orEmpty()
+            pathInput = if (stored.isBlank()) DownloadRedirectConfig.defaultDir() else stored
+        }
+    }
+    val normalized = DownloadRedirectConfig.normalize(pathInput)
+    val dir = File(normalized)
+    val statusRes = when {
+        dir.isDirectory -> R.string.redirect_download_path_exists
+        dir.exists() -> R.string.redirect_download_path_not_directory
+        else -> R.string.redirect_download_path_will_create
+    }
+    BottomSheet(
+        visible = visible,
+        titleContent = {
+            CouiText(
+                text = stringResource(R.string.feature_redirect_download_path),
+                kind = CouiTextKind.SheetTitle,
+            )
+        },
+        trailingButton = CouiSheetButton(
+            label = stringResource(R.string.message_time_save),
+            onClick = {
+                val saveDir = DownloadRedirectConfig.normalize(pathInput)
+                prefs.edit()
+                    .putString(Prefs.REDIRECT_DOWNLOAD_PATH_SAVE_DIR, saveDir)
+                    .apply()
+                runCatching { File(saveDir).mkdirs() }
+                Toast.makeText(context, R.string.redirect_download_path_saved, Toast.LENGTH_SHORT).show()
+                visible.value = false
+            },
+        ),
+        onDismissRequest = { visible.value = false },
+    ) {
+        Group {
+            CouiTextField(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                value = pathInput,
+                onValueChange = { pathInput = it },
+                title = stringResource(R.string.redirect_download_path_save_directory),
+            )
+            Divider()
+            Item(
+                title = {
+                    CouiText(
+                        text = stringResource(R.string.redirect_download_path_actual, normalized),
+                        kind = CouiTextKind.ItemSummary,
+                        color = colors.summary,
+                    )
+                },
+            )
+            Divider()
+            Item(
+                title = {
+                    CouiText(
+                        text = stringResource(statusRes),
+                        kind = CouiTextKind.ItemSummary,
+                        color = colors.summary,
+                    )
+                },
+            )
+            Divider()
+            Item(
+                title = {
+                    CouiText(
+                        text = stringResource(
+                            R.string.redirect_download_path_default_hint,
+                            DownloadRedirectConfig.defaultDir(),
+                        ),
+                        kind = CouiTextKind.ItemSummary,
+                        color = colors.summary,
+                    )
+                },
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            CouiButton(
+                onClick = {
+                    val def = DownloadRedirectConfig.defaultDir()
+                    pathInput = def
+                    prefs.edit()
+                        .putString(Prefs.REDIRECT_DOWNLOAD_PATH_SAVE_DIR, def)
+                        .apply()
+                    runCatching { File(def).mkdirs() }
+                    Toast.makeText(
+                        context,
+                        R.string.redirect_download_path_restored,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                },
+                style = CouiButtonStyle.Secondary,
+                modifier = Modifier.weight(1f),
+            ) {
+                CouiText(
+                    text = stringResource(R.string.redirect_download_path_restore_default),
+                    kind = CouiTextKind.ItemTitle,
+                    color = colors.title,
+                )
+            }
+            CouiButton(
+                onClick = { visible.value = false },
+                style = CouiButtonStyle.Secondary,
+                modifier = Modifier.weight(1f),
+            ) {
+                CouiText(
+                    text = stringResource(R.string.message_time_cancel),
+                    kind = CouiTextKind.ItemTitle,
+                    color = colors.title,
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+    }
 }
 
 @Composable

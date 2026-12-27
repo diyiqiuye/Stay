@@ -104,25 +104,14 @@ internal fun FakeLocationOsmPickerDialog(
     val context = LocalContext.current
     val style = remember(context) { UiStyleStore.read(context) }
     val dark = isSystemInDarkTheme()
-    val palette = if (style == UiStyle.COUI) {
-        val colors = CouiPageDefaults.themeColors(dark)
-        PickerPalette(
-            background = colors.background,
-            surface = colors.card,
-            title = colors.title,
-            summary = colors.summary,
-            accent = colors.accent,
-        )
-    } else {
-        val colors = MiuixTheme.colorScheme
-        PickerPalette(
-            background = colors.background,
-            surface = colors.surface,
-            title = colors.onSurface,
-            summary = colors.onSurface.copy(alpha = 0.6f),
-            accent = colors.primary,
-        )
-    }
+    val colors = MiuixTheme.colorScheme
+    val palette = PickerPalette(
+        background = colors.background,
+        surface = colors.surface,
+        title = colors.onSurface,
+        summary = colors.onSurface.copy(alpha = 0.6f),
+        accent = colors.primary,
+    )
     val pinIcon = if (style == UiStyle.MIUIX) MiuixIcons.Location else CouiIcons.Filled.Location
     val materialColors = remember(dark) {
         if (dark) darkColorScheme() else lightColorScheme()

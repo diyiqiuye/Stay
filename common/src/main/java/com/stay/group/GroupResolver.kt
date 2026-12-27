@@ -33,6 +33,10 @@ object GroupResolver {
         "SELECT r.username AS username, r.conRemark AS remark, r.nickname AS nickname " +
             "FROM rcontact r WHERE $FRIEND_PREDICATE"
 
+    private const val SQL_ALL_GROUPS =
+        "SELECT r.username AS username, r.conRemark AS remark, r.nickname AS nickname " +
+            "FROM rcontact r WHERE $GROUP_PREDICATE"
+
     private const val SQL_UNREAD =
         "SELECT username FROM rconversation WHERE unReadCount > 0 OR unReadMuteCount > 0"
 
@@ -222,6 +226,10 @@ object GroupResolver {
     }
 
     fun allFriends(): List<ConversationRow> = rowsOf(SQL_ALL_FRIENDS)
+
+    fun allBlockTargets(): List<ConversationRow> = (allFriends() + rowsOf(SQL_ALL_GROUPS))
+        .distinctBy { it.username }
+        .sortedBy { it.display }
 
     private fun inCategory(kind: MemberGroup, username: String): Boolean = when (kind) {
         MemberGroup.FRIENDS -> !isChatRoom(username) && !isOfficial(username) && !isSystemAccount(username)

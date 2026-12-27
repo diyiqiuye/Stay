@@ -359,6 +359,13 @@ object VoiceForwardHook {
         }.start()
     }
 
+    fun forwardVoiceTo(toUser: String, imgPath: String, durationMs: Int): Boolean {
+        val file = findVoiceFile(imgPath) ?: return false
+        return sendVoice(toUser, file.absolutePath, durationMs)
+    }
+
+    fun voiceDurationMs(nativeMessage: Any): Int = voiceDuration(nativeMessage)
+
     private fun sendVoice(toUser: String, sourcePath: String, durationMs: Int): Boolean {
         return if (use70Logic) {
             sendVoice70(toUser, sourcePath, durationMs)

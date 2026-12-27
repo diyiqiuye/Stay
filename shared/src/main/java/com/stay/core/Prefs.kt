@@ -43,6 +43,19 @@ object Prefs {
     const val SWIPE_OPS_STICKER = "swipe_ops_sticker_enabled"
     const val SWIPE_OPS_IMAGE = "swipe_ops_image_enabled"
 
+    const val FORWARD_MESSAGES_ENABLED = "forward_messages_enabled"
+    const val AUTO_SPEECH_TO_TEXT = "auto_speech_to_text"
+    const val DISABLE_TYPING_STATUS_UPLOADING = "disable_typing_status_uploading"
+    const val REDIRECT_DOWNLOAD_PATH_ENABLED = "redirect_download_path_enabled"
+    const val REDIRECT_DOWNLOAD_PATH_SAVE_DIR = "redirect_download_path_save_dir"
+
+    const val WX_ID_IN_CONTACT_DETAILS_ENABLED = "wxid_in_contact_details_enabled"
+    const val FRIEND_ADDED_TIME_ENABLED = "friend_added_time_enabled"
+    const val CUSTOM_AVATAR_ENABLED = "custom_avatar_enabled"
+    const val MODIFY_FRIENDS_COUNT_ENABLED = "modify_friends_count_enabled"
+    const val MODIFY_FRIENDS_COUNT = "modify_friends_count"
+    const val DEFAULT_MODIFY_FRIENDS_COUNT = 10
+
     const val CENTER_PROFILE_CARD_ENABLED = "center_profile_card_enabled"
     const val CENTER_PROFILE_SHOW_NAME = "center_profile_show_name"
     const val CENTER_PROFILE_SHOW_ALIAS = "center_profile_show_alias"
@@ -95,6 +108,8 @@ object Prefs {
     const val GLASS_DARK_HIGHLIGHT_STRENGTH = "glass_dark_bar_highlight_strength"
     const val GLASS_FULL_BAR_SIDE_MARGIN = "glass_full_bar_side_margin_percent"
     const val GLASS_BOTTOM_BAR_MARGIN = "glass_bottom_bar_margin_percent"
+    const val CHAT_TOP_BAR_SIDE_MARGIN_DP = "chat_top_bar_side_margin_dp"
+    const val CHAT_BOTTOM_BAR_SIDE_MARGIN_DP = "chat_bottom_bar_side_margin_dp"
     const val WECHAT_REBUILD_MENU = "wechat_rebuild_menu"
     const val HOME_QUICK_PANEL_ENABLED = "home_quick_panel_enabled"
     const val HOME_QUICK_PANEL_CARD_TIME = "home_quick_panel_card_time"
@@ -105,6 +120,26 @@ object Prefs {
     const val HOME_QUICK_PANEL_ACT_PAY = "home_quick_panel_act_pay"
     const val HOME_QUICK_PANEL_ACT_ADD_FRIEND = "home_quick_panel_act_add_friend"
     const val HOME_QUICK_PANEL_ACT_MOMENTS = "home_quick_panel_act_moments"
+    const val HOME_QUICK_PANEL_LONG_PRESS_FOLD = "home_quick_panel_long_press_fold"
+
+    const val HIDE_CONTACTS_ENABLED = "hide_contacts_enabled"
+    const val HIDDEN_CONTACTS = "hidden_contacts"
+    const val HIDE_CONTACTS_MANAGE = "hide_contacts_manage"
+    const val HIDE_CONTACTS_SURFACE_CONVERSATIONS = "hide_contacts_surface_conversations"
+    const val HIDE_CONTACTS_SURFACE_CONTACTS = "hide_contacts_surface_contacts"
+    const val HIDE_CONTACTS_SURFACE_GROUP_MEMBERS = "hide_contacts_surface_group_members"
+    const val HIDE_CONTACTS_SURFACE_FAVORITES = "hide_contacts_surface_favorites"
+    const val HIDE_CONTACTS_SURFACE_SEARCH = "hide_contacts_surface_search"
+    const val HIDE_CONTACTS_SURFACE_MOMENTS = "hide_contacts_surface_moments"
+    const val HIDE_CONTACTS_SURFACE_MOMENTS_INLINE = "hide_contacts_surface_moments_inline"
+    const val HIDE_CONTACTS_SURFACE_NEW_FRIENDS = "hide_contacts_surface_new_friends"
+    const val HIDE_CONTACTS_SURFACE_UNREAD = "hide_contacts_surface_unread"
+    const val HIDE_CONTACTS_SURFACE_BLOCK_CHAT = "hide_contacts_surface_block_chat"
+    const val HIDE_CONTACTS_SURFACE_BLOCK_PROFILE = "hide_contacts_surface_block_profile"
+    const val HIDE_CONTACTS_TRIPLE_CLICK_TITLE = "hide_contacts_triple_click_title"
+    const val MESSAGE_BLOCK_ENABLED = "message_block_enabled"
+    const val MESSAGE_BLOCK_MANAGE = "message_block_manage"
+    const val MESSAGE_BLOCK_TALKERS = "message_block_talkers"
 
     const val FAKE_LOCATION_ENABLED = "fake_location_enabled"
     const val FAKE_LOCATION_LAT = "fake_location_lat"
@@ -147,8 +182,25 @@ object Prefs {
         if (!configListeners.contains(listener)) configListeners.add(listener)
     }
 
+    private val REMOTE_SET_KEYS = setOf(HIDDEN_CONTACTS, MESSAGE_BLOCK_TALKERS, RECALL_RECORDS)
+
+    /** Serialize a Set preference as a JSON array string for LSPosed remote prefs. */
+    fun encodeRemoteValue(value: Any?): Any? {
+        if (value !is Set<*>) return value
+        val array = org.json.JSONArray()
+        value.filterIsInstance<String>().forEach { array.put(it) }
+        return array.toString()
+    }
+
     fun setRemoteSnapshot(values: Map<String, Any?>) {
-        remoteMap = values
+        remoteMap = values.mapValues { (key, value) ->
+            if (key in REMOTE_SET_KEYS && value is String) {
+                runCatching {
+                    val array = org.json.JSONArray(value)
+                    (0 until array.length()).mapNotNull { array.optString(it) }.toSet()
+                }.getOrDefault(value)
+            } else value
+        }
         for (listener in configListeners) {
             runCatching { listener.run() }
         }
@@ -202,22 +254,43 @@ object Prefs {
     fun glassDarkHighlightStrength(): Float = getFloat(GLASS_DARK_HIGHLIGHT_STRENGTH, 0.5f)
     fun glassFullBarSideMargin(): Float = getFloat(GLASS_FULL_BAR_SIDE_MARGIN, 100f)
     fun glassBottomBarMargin(): Float = getFloat(GLASS_BOTTOM_BAR_MARGIN, 100f)
+    fun chatTopBarSideMarginDp(): Float = getFloat(CHAT_TOP_BAR_SIDE_MARGIN_DP, 8f).coerceIn(0f, 24f)
+    fun chatBottomBarSideMarginDp(): Float = getFloat(CHAT_BOTTOM_BAR_SIDE_MARGIN_DP, 8f).coerceIn(0f, 24f)
     fun wechatRebuildMenu(): Boolean = getBool(WECHAT_REBUILD_MENU, false)
     fun homeQuickPanelEnabled(): Boolean = getBool(HOME_QUICK_PANEL_ENABLED, false)
+    fun homeQuickPanelLongPressFold(): Boolean = getBool(HOME_QUICK_PANEL_LONG_PRESS_FOLD, true)
 
     fun fakeLocationEnabled(): Boolean = getBool(FAKE_LOCATION_ENABLED, false)
     fun fakeLocationLat(): Float = getFloat(FAKE_LOCATION_LAT, DEFAULT_FAKE_LOCATION_LAT)
     fun fakeLocationLng(): Float = getFloat(FAKE_LOCATION_LNG, DEFAULT_FAKE_LOCATION_LNG)
     fun fakeLocationRandomEnabled(): Boolean = getBool(FAKE_LOCATION_RANDOM_ENABLED, false)
     fun fakeLocationRandomRadiusM(): Int = getInt(FAKE_LOCATION_RANDOM_RADIUS_M, 100).coerceIn(10, 2000)
-    fun fakeLocationRandomIntervalSec(): Int = getInt(FAKE_LOCATION_RANDOM_INTERVAL_SEC, 30).coerceIn(5, 600)
+    fun fakeLocationRandomIntervalSec(): Int = getInt(FAKE_LOCATION_RANDOM_INTERVAL_SEC, 30).coerceIn(1, 3600)
+
+    fun hideContactsEnabled(): Boolean = getBool(HIDE_CONTACTS_ENABLED, false)
+    fun hiddenContacts(): Set<String> = getStringSet(HIDDEN_CONTACTS)
+    fun hideContactsSurfaceConversations(): Boolean = getBool(HIDE_CONTACTS_SURFACE_CONVERSATIONS, true)
+    fun hideContactsSurfaceContacts(): Boolean = getBool(HIDE_CONTACTS_SURFACE_CONTACTS, true)
+    fun hideContactsSurfaceGroupMembers(): Boolean = getBool(HIDE_CONTACTS_SURFACE_GROUP_MEMBERS, true)
+    fun hideContactsSurfaceFavorites(): Boolean = getBool(HIDE_CONTACTS_SURFACE_FAVORITES, true)
+    fun hideContactsSurfaceSearch(): Boolean = getBool(HIDE_CONTACTS_SURFACE_SEARCH, true)
+    fun hideContactsSurfaceMoments(): Boolean = getBool(HIDE_CONTACTS_SURFACE_MOMENTS, true)
+    fun hideContactsSurfaceMomentsInline(): Boolean = getBool(HIDE_CONTACTS_SURFACE_MOMENTS_INLINE, true)
+    fun hideContactsSurfaceNewFriends(): Boolean = getBool(HIDE_CONTACTS_SURFACE_NEW_FRIENDS, true)
+    fun hideContactsSurfaceUnread(): Boolean = getBool(HIDE_CONTACTS_SURFACE_UNREAD, true)
+    fun hideContactsSurfaceBlockChat(): Boolean = getBool(HIDE_CONTACTS_SURFACE_BLOCK_CHAT, false)
+    fun hideContactsSurfaceBlockProfile(): Boolean = getBool(HIDE_CONTACTS_SURFACE_BLOCK_PROFILE, false)
+    fun hideContactsTripleClickTitle(): Boolean = getBool(HIDE_CONTACTS_TRIPLE_CLICK_TITLE, false)
+    fun messageBlockEnabled(): Boolean = getBool(MESSAGE_BLOCK_ENABLED, false)
+    fun blockedMessageTalkers(): Set<String> = getStringSet(MESSAGE_BLOCK_TALKERS)
 
     fun roundAvatarEnabled(): Boolean = getBool(ROUND_AVATAR_ENABLED, false)
     fun roundAvatarRadiusFactor(): Float =
         getFloat(ROUND_AVATAR_RADIUS, DEFAULT_ROUND_AVATAR_RADIUS).coerceIn(0.1f, 0.5f)
 
     fun conversationAggregationEnabled(): Boolean = getBool(CONVERSATION_AGGREGATION_ENABLED, false)
-    fun conversationAddToFolderEnabled(): Boolean = conversationAggregationEnabled()
+    fun conversationAddToFolderEnabled(): Boolean =
+        conversationAggregationEnabled() && getBool(CONVERSATION_ADD_TO_FOLDER_ENABLED, true)
     fun conversationAddToFolderOpenConfig(): Boolean = getBool(CONVERSATION_ADD_TO_FOLDER_OPEN_CONFIG, false)
 
     fun removeOfficialAccountAds(): Boolean = getBool(REMOVE_OFFICIAL_ACCOUNT_ADS, false)
@@ -244,6 +317,18 @@ object Prefs {
     fun swipeOpsRepeatEnabled(): Boolean = getBool(SWIPE_OPS_REPEAT, true)
     fun swipeOpsStickerEnabled(): Boolean = getBool(SWIPE_OPS_STICKER, true)
     fun swipeOpsImageEnabled(): Boolean = getBool(SWIPE_OPS_IMAGE, true)
+
+    fun forwardMessagesEnabled(): Boolean = getBool(FORWARD_MESSAGES_ENABLED, false)
+    fun autoSpeechToTextEnabled(): Boolean = getBool(AUTO_SPEECH_TO_TEXT, false)
+    fun disableTypingStatusUploadingEnabled(): Boolean = getBool(DISABLE_TYPING_STATUS_UPLOADING, false)
+    fun redirectDownloadPathEnabled(): Boolean = getBool(REDIRECT_DOWNLOAD_PATH_ENABLED, false)
+    fun redirectDownloadPathSaveDir(): String = getString(REDIRECT_DOWNLOAD_PATH_SAVE_DIR) ?: ""
+
+    fun wxIdInContactDetailsEnabled(): Boolean = getBool(WX_ID_IN_CONTACT_DETAILS_ENABLED, false)
+    fun friendAddedTimeEnabled(): Boolean = getBool(FRIEND_ADDED_TIME_ENABLED, false)
+    fun customAvatarEnabled(): Boolean = getBool(CUSTOM_AVATAR_ENABLED, false)
+    fun modifyFriendsCountEnabled(): Boolean = getBool(MODIFY_FRIENDS_COUNT_ENABLED, false)
+    fun modifyFriendsCount(): Int = getInt(MODIFY_FRIENDS_COUNT, DEFAULT_MODIFY_FRIENDS_COUNT).coerceIn(0, 9_999_999)
 
     fun centerProfileCardEnabled(): Boolean = getBool(CENTER_PROFILE_CARD_ENABLED, false)
     fun centerProfileShowName(): Boolean = getBool(CENTER_PROFILE_SHOW_NAME, true)
@@ -316,11 +401,22 @@ object Prefs {
     }
 
     fun getStringSet(key: String): Set<String> {
+        val (has, value) = remoteRaw(key)
+        if (has) return (value as? Set<*>)?.mapNotNull { it as? String }?.toSet() ?: emptySet()
         val raw = runCatching { sp()?.getStringSet(key, emptySet<String>()) }.getOrNull()
         return raw?.toSet() ?: emptySet()
     }
 
     fun putStringSet(key: String, value: Set<String>) {
         runCatching { sp()?.edit()?.putStringSet(key, value.toSet())?.apply() }
+    }
+
+    fun setRemoteStringSet(key: String, value: Set<String>) {
+        val map = remoteMap?.toMutableMap() ?: HashMap()
+        map[key] = value.toSet()
+        remoteMap = map
+        for (listener in configListeners) {
+            runCatching { listener.run() }
+        }
     }
 }

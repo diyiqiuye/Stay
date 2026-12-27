@@ -135,27 +135,46 @@ internal object WeChatMessageMenuGlass {
         if (!popup.isFocusable || list.onItemClickListener == null || list.adapter?.count !in 1..12) return null
         val activity = WeChatChatInsets.activityOf(anchor)
         if (activity?.javaClass?.name != "com.tencent.mm.ui.LauncherUI") return null
-        val scene = generateSequence(anchor.parent as? View) { it.parent as? View }.take(24)
-            .firstOrNull(WeChatLauncherPages::isConversationList) ?: return null
+        val scene = conversationScene(anchor) ?: return null
         val config = HookConfigReader.cachedSnapshot(PACKAGE)?.takeIf { it.enabled } ?: return null
         val color = popupFill(native, list) ?: return null
         return PopupBinding(frame, list, null, scene, color, config, popup.elevation, frame.elevation, native)
     }
 
+    private fun conversationScene(anchor: View): View? {
+        generateSequence(anchor.parent as? View) { it.parent as? View }.take(24)
+            .firstOrNull(WeChatLauncherPages::isConversationList)?.let { return it }
+        return findConversationList(anchor.rootView)
+    }
+
+    private fun findConversationList(root: View): View? {
+        val queue = ArrayDeque<View>()
+        queue.add(root)
+        var visited = 0
+        while (queue.isNotEmpty() && visited++ < 4000) {
+            val view = queue.removeFirst()
+            if (WeChatLauncherPages.isConversationList(view)) return view
+            if (view is ViewGroup) {
+                for (i in 0 until view.childCount) queue.add(view.getChildAt(i))
+            }
+        }
+        return null
+    }
+
     private fun popupFill(native: NinePatchDrawable, list: ListView): Int? {
         val patch = native.constantState?.newDrawable(list.resources) ?: return null
-        val padding = Rect()
-        if (!patch.getPadding(padding) || minOf(padding.left, padding.top, padding.right, padding.bottom) <= 0) return null
-        val side = maxOf(padding.left + padding.right, padding.top + padding.bottom, 48) * 3
-        patch.setBounds(0, 0, side, side)
-        val sample = Bitmap.createBitmap(3, 3, Bitmap.Config.ARGB_8888)
+        val size = 64
+        patch.setBounds(0, 0, size, size)
+        val sample = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         return try {
-            val start = -(side / 2 - 1).toFloat()
             val canvas = Canvas(sample)
-            canvas.translate(start, start)
             patch.draw(canvas)
-            val color = sample.getPixel(1, 1)
-            color.takeIf { Color.alpha(it) == 255 && (0..2).all { y -> (0..2).all { x -> sample.getPixel(x, y) == it } } }
+            val center = size / 2
+            val color = sample.getPixel(center, center)
+            val uniform = (0..2).all { y ->
+                (0..2).all { x -> sample.getPixel(center - 1 + x, center - 1 + y) == color }
+            }
+            if (Color.alpha(color) == 255 && uniform) color else null
         } finally {
             sample.recycle()
         }

@@ -20,6 +20,10 @@ object Db {
         fun onInsert(table: String, values: ContentValues)
     }
 
+    interface InsertFilter {
+        fun allowInsert(table: String, values: ContentValues): Boolean
+    }
+
     interface UpdateListener {
         fun onUpdate(
             table: String,
@@ -47,6 +51,16 @@ object Db {
     @Volatile
     var queryRewriter: ((String) -> String?)? = null
 
+    private val extraQueryRewriters = CopyOnWriteArrayList<(String) -> String?>()
+
+    fun addQueryRewriter(rewriter: (String) -> String?) {
+        if (!extraQueryRewriters.contains(rewriter)) extraQueryRewriters.add(rewriter)
+    }
+
+    fun removeQueryRewriter(rewriter: (String) -> String?) {
+        extraQueryRewriters.remove(rewriter)
+    }
+
     private val suppressQueryRewrite = ThreadLocal.withInitial { 0 }
 
     private val queryRewriteHooks = Collections.synchronizedSet(HashSet<String>())
@@ -54,6 +68,8 @@ object Db {
     private val writeHooks = Collections.synchronizedSet(HashSet<String>())
 
     private val insertListeners = CopyOnWriteArrayList<InsertListener>()
+
+    private val insertFilters = CopyOnWriteArrayList<InsertFilter>()
 
     private val updateListeners = CopyOnWriteArrayList<UpdateListener>()
 
@@ -63,6 +79,14 @@ object Db {
 
     fun removeInsertListener(listener: InsertListener) {
         insertListeners.remove(listener)
+    }
+
+    fun addInsertFilter(filter: InsertFilter) {
+        if (!insertFilters.contains(filter)) insertFilters.add(filter)
+    }
+
+    fun removeInsertFilter(filter: InsertFilter) {
+        insertFilters.remove(filter)
     }
 
     fun addUpdateListener(listener: UpdateListener) {
@@ -265,10 +289,20 @@ object Db {
                 override fun beforeHookedMethod(param: HookParam) {
                     val depth = suppressQueryRewrite.get() ?: 0
                     if (depth > 0) return
-                    val rewriter = queryRewriter ?: return
                     val sql = param.args.getOrNull(0) as? String ?: return
-                    val rewritten = runCatching { rewriter(sql) }.getOrNull() ?: return
-                    if (rewritten != sql) param.args[0] = rewritten
+                    var current = sql
+                    val legacy = queryRewriter
+                    if (legacy != null) {
+                        val rewritten = runCatching { legacy(current) }.getOrNull()
+                        if (rewritten != null) current = rewritten
+                    }
+                    if (extraQueryRewriters.isNotEmpty()) {
+                        for (rewriter in extraQueryRewriters) {
+                            val rewritten = runCatching { rewriter(current) }.getOrNull() ?: continue
+                            current = rewritten
+                        }
+                    }
+                    if (current != sql) param.args[0] = current
                 }
             })
         }.onFailure { Log2.d { "hook query rewrite ʧ�ܣ�${it.message}" } }
@@ -301,6 +335,20 @@ object Db {
                         if (writeHooks.add(key)) {
                             runCatching {
                                 Hooks.hookMethod(m, object : HookCallback() {
+                                    override fun beforeHookedMethod(param: HookParam) {
+                                        if (insertFilters.isEmpty()) return
+                                        val table = param.args.getOrNull(0) as? String ?: return
+                                        val values = param.args.getOrNull(2) as? ContentValues ?: return
+                                        for (filter in insertFilters) {
+                                            val allowed = runCatching { filter.allowInsert(table, values) }
+                                                .getOrDefault(true)
+                                            if (!allowed) {
+                                                param.result = -1L
+                                                return
+                                            }
+                                        }
+                                    }
+
                                     override fun afterHookedMethod(param: HookParam) {
                                         if (insertListeners.isEmpty()) return
                                         val table = param.args.getOrNull(0) as? String ?: return

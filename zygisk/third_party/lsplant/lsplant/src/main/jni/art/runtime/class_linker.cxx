@@ -33,6 +33,10 @@ private:
     inline static auto art_quick_to_interpreter_bridge_ =
             "art_quick_to_interpreter_bridge"_sym.as<void(void *)>;
 
+    inline static auto GetOptimizedCodeForWithFrameCheck_ =
+        "_ZN3art15instrumentation15Instrumentation19GetOptimizedCodeForEPNS_9ArtMethodEb"_sym
+            .as<void *(ArtMethod *, bool)>;
+
     inline static auto GetOptimizedCodeFor_ =
         "_ZN3art15instrumentation15Instrumentation19GetOptimizedCodeForEPNS_9ArtMethodE"_sym
             .as<void *(ArtMethod *)>;
@@ -137,96 +141,31 @@ private:
             RestoreBackup(mirror_class->GetClassDef(), nullptr);
         };
 
+#ifdef __i386__
+    // regparm(3) assigns EAX, EDX, ECX. The unused first argument leaves
+    // self in EDX and this in ECX, matching ART's internal fastcc ABI.
     inline static auto FixupStaticTrampolinesWithThread_ =
-        "_ZN3art11ClassLinker22FixupStaticTrampolinesEPNS_6ThreadENS_6ObjPtrINS_6mirror5ClassEEE"_sym
-            .hook
-            ->*[] consteval {
-                    if constexpr (is_arch_v<Arch::kX86>) {
-                        return []<MemBackup auto backup> [[gnu::naked]] (
-                                   ClassLinker * thiz, Thread * self,
-                                   ObjPtr<mirror::Class> mirror_class) static {
-                            asm volatile(R"(
-                                pushl   %eax
-                                pushl   %ebx
-                                pushl   %ecx
-                                pushl   %edx
-                                pushl   %esi
-                                pushl   %edi
-                                pushl   %ebp
+        "_ZN3art11ClassLinker22FixupStaticTrampolinesEPNS_6ThreadENS_6ObjPtrINS_6mirror5ClassEEE"_sym.raw_hook->*[]
+        <Backup auto backup> [[gnu::regparm(3), gnu::force_align_arg_pointer, gnu::noinline]]
+        (void *, Thread *register_self, ClassLinker *register_this,
+         void *stack_this_or_class, Thread *stack_self,
+         ObjPtr<mirror::Class> stack_class) static -> void {
+            HookHandler::WaitForInitialization();
 
-                                calll   1f
-                            1:
-                                popl    %eax
-                                addl    $_GLOBAL_OFFSET_TABLE_+[.-1b], %eax
-                                movl    lsplant_bridge_fixup_static_trampolines@GOT(%eax), %eax
-                                movl    (%eax), %eax
-
-                                movl    36(%esp), %ebx
-                                movl    %gs:0, %edx
-                                movl    28(%edx), %edx
-                                cmpl    %ebx, %edx
-                                je      .L.stdcall
-
-                                movl    32(%esp), %ebx
-                                pushl   %ebx
-                                calll   *%eax
-                                addl    $4, %esp
-                                movl    12(%esp), %ebx
-                                movl    32(%esp), %ecx
-                                jmp     .L.restore_backup
-
-                            .L.stdcall:
-                                movl    40(%esp), %ebx
-                                pushl   %ebx
-                                movl    40(%esp), %ebx
-                                pushl   %ebx
-                                movl    40(%esp), %ebx
-                                pushl   %ebx
-                                calll   *%eax
-                                addl    $12, %esp
-                                movl    36(%esp), %ebx
-                                movl    40(%esp), %ecx
-
-                            .L.restore_backup:
-                                calll   2f
-                            2:
-                                popl    %eax
-                                addl    $_GLOBAL_OFFSET_TABLE_+[.-2b], %eax
-                                movl    lsplant_bridge_restore_backup@GOT(%eax), %eax
-                                movl    (%eax), %eax
-                                pushl   %ecx
-                                pushl   %ebx
-                                calll   *%eax
-                                addl    $8, %esp
-
-                                popl    %ebp
-                                popl    %edi
-                                popl    %esi
-                                popl    %edx
-                                popl    %ecx
-                                popl    %ebx
-                                popl    %eax
-                                retl
-
-                                .bss
-                                .global lsplant_bridge_fixup_static_trampolines
-                                .hidden lsplant_bridge_fixup_static_trampolines
-                                .common lsplant_bridge_fixup_static_trampolines, 4, 4
-                                .global lsplant_bridge_restore_backup
-                                .hidden lsplant_bridge_restore_backup
-                                .common lsplant_bridge_restore_backup, 4, 4
-                                .previous
-                            )");
-                        };
-                    } else {
-                        return []<MemBackup auto backup>(
-                                   ClassLinker *thiz, Thread *self,
-                                   ObjPtr<mirror::Class> mirror_class) static -> void {
-                            backup(thiz, self, mirror_class);
-                            RestoreBackup(mirror_class->GetClassDef(), self);
-                        };
-                    }
-                }();
+            // Forward both layouts; ART consumes only the slots belonging to its ABI.
+            backup(nullptr, register_self, register_this, stack_this_or_class, stack_self,
+                   stack_class);
+            RestoreBackup(nullptr, Thread::Current());
+        };
+#else
+    inline static auto FixupStaticTrampolinesWithThread_ =
+        "_ZN3art11ClassLinker22FixupStaticTrampolinesEPNS_6ThreadENS_6ObjPtrINS_6mirror5ClassEEE"_sym.hook->*[]
+        <MemBackup auto backup>
+        (ClassLinker *thiz, Thread *self, ObjPtr<mirror::Class> mirror_class) static -> void {
+            backup(thiz, self, mirror_class);
+            RestoreBackup(mirror_class->GetClassDef(), self);
+        };
+#endif
 
     inline static auto FixupStaticTrampolinesRaw_ =
         "_ZN3art11ClassLinker22FixupStaticTrampolinesEPNS_6mirror5ClassE"_sym.hook->*[]
@@ -255,6 +194,9 @@ private:
 
     static void *GetOptimizedCodeFor(ArtMethod *method) {
         if constexpr (is_arch_v<Arch::kX86>) {
+            if (GetOptimizedCodeForWithFrameCheck_) [[likely]] {
+                return GetOptimizedCodeForWithFrameCheck_(method, true);
+            }
             extern void *(*get_optimized_code_for)(ArtMethod *)asm(
                 "lsplant_bridge_get_optimized_code_for");
             get_optimized_code_for =
@@ -295,6 +237,8 @@ private:
                     .previous
                 )");
             }(method);
+        } else if (GetOptimizedCodeForWithFrameCheck_) [[likely]] {
+            return GetOptimizedCodeForWithFrameCheck_(method, true);
         } else if (GetOptimizedCodeFor_) [[likely]] {
             return GetOptimizedCodeFor_(method);
         } else {
@@ -304,54 +248,8 @@ private:
 
 public:
     static bool Init(JNIEnv *env, const HookHandler &handler) {
-        int sdk_int = GetAndroidApiLevel();
-
-        if (sdk_int >= kSdkNougat && sdk_int < kSdkTiramisu) {
-            handler(ShouldUseInterpreterEntrypoint_);
-        }
-
-        if constexpr (is_arch_v<Arch::kX86>) {
-            if (handler(FixupStaticTrampolinesWithThread_)) [[likely]] {
-                extern void (*fixup_static_trampolines)(
-                    ClassLinker *, Thread *,
-                    ObjPtr<mirror::Class>) asm("lsplant_bridge_fixup_static_trampolines");
-                extern void (*restore_backup)(
-                    Thread *, ObjPtr<mirror::Class>) asm("lsplant_bridge_restore_backup");
-                fixup_static_trampolines = &FixupStaticTrampolinesWithThread_;
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wunknown-attributes"
-                restore_backup = +[] [[gnu::force_align_arg_pointer]] (
-                                      Thread * self, ObjPtr<mirror::Class> mirror_class) static {
-                    RestoreBackup(nullptr, Thread::Current());
-                };
-#pragma clang diagnostic pop
-            } else {
-                handler(FixupStaticTrampolines_, FixupStaticTrampolinesRaw_);
-            }
-        } else {
-            handler(FixupStaticTrampolinesWithThread_, FixupStaticTrampolines_,
-                    FixupStaticTrampolinesRaw_);
-        }
-
-        auto register_native_hooked = sdk_int >= kSdkOreo && sdk_int < kSdkPie
-                                          ? handler(RegisterNativeFastWithReturn_)
-                                          : handler(RegisterNativeClassLinker_, RegisterNative_,
-                                                    RegisterNativeFast_, RegisterNativeThread_);
-        if (!register_native_hooked ||
-            !handler(UnregisterNativeClassLinker_, UnregisterNative_,
-                     UnregisterNativeThread_)) {
-            return false;
-        }
-
-        if (sdk_int >= kSdkR) {
-            if constexpr (!is_arch_v<Arch::kX86, Arch::kAmd64>) {
-                // fixup static trampoline may have been inlined
-                handler(AdjustThreadVisibilityCounter_, MarkVisiblyInitialized_);
-            }
-        }
-
         if (!handler(SetEntryPointsToInterpreter_)) [[likely]] {
-            if (handler(GetOptimizedCodeFor_, GetOptimizedCodeForL_, true)) [[likely]] {
+            if (handler(GetOptimizedCodeForWithFrameCheck_, GetOptimizedCodeFor_, GetOptimizedCodeForL_, true)) [[likely]] {
                 auto obj = JNI_FindClass(env, "java/lang/Object");
                 if (!obj) {
                     return false;
@@ -371,6 +269,37 @@ public:
             }
             LOGD("art_quick_to_interpreter_bridge = %p", &art_quick_to_interpreter_bridge_);
         }
+        return true;
+    }
+
+    static bool InitHooks(const HookHandler &handler) {
+        int sdk_int = GetAndroidApiLevel();
+
+        if (sdk_int >= kSdkNougat && sdk_int < kSdkTiramisu) {
+            handler(ShouldUseInterpreterEntrypoint_);
+        }
+
+        // ART may inline these methods, so their absence is not an initialization failure.
+        handler(FixupStaticTrampolinesWithThread_, FixupStaticTrampolines_,
+                FixupStaticTrampolinesRaw_);
+
+        auto register_native_hooked = sdk_int >= kSdkOreo && sdk_int < kSdkPie
+                                          ? handler(RegisterNativeFastWithReturn_)
+                                          : handler(RegisterNativeClassLinker_, RegisterNative_,
+                                                    RegisterNativeFast_, RegisterNativeThread_);
+        if (!register_native_hooked ||
+            !handler(UnregisterNativeClassLinker_, UnregisterNative_,
+                     UnregisterNativeThread_)) {
+            return false;
+        }
+
+        if (sdk_int >= kSdkR) {
+            if constexpr (!is_arch_v<Arch::kX86, Arch::kAmd64>) {
+                // fixup static trampoline may have been inlined
+                handler(AdjustThreadVisibilityCounter_, MarkVisiblyInitialized_);
+            }
+        }
+
         return true;
     }
 
