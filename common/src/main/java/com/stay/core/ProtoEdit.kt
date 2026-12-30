@@ -18,7 +18,7 @@ object ProtoEdit {
     }
 
     fun prependString(bytes: ByteArray?, fieldNo: Int, prefix: String): ByteArray? {
-        if (bytes == null || bytes.isEmpty()) return null
+        if (bytes == null || bytes.isEmpty() || fieldNo <= 0 || prefix.isEmpty()) return null
 
         var pos = 0
         while (pos < bytes.size) {
@@ -31,16 +31,16 @@ object ProtoEdit {
                 5 -> pos = afterTag + 4
                 2 -> {
                     val (len, afterLen) = readVarint(bytes, afterTag) ?: return null
+                    if (len < 0L || len > Int.MAX_VALUE) return null
                     val l = len.toInt()
-                    if (l < 0 || afterLen + l > bytes.size) return null
+                    if (afterLen + l > bytes.size) return null
                     if (field == fieldNo) {
                         val payload = String(bytes, afterLen, l, Charsets.UTF_8)
                         if (payload.contains(prefix)) return null
                         val newPayload = "$prefix $payload".toByteArray(Charsets.UTF_8)
-                        val lenBytes = writeVarint(newPayload.size.toLong())
-                        val newBytes = lenBytes + newPayload
-                        val out = ByteArray(bytes.size - (afterLen + l - afterTag - lenBytes.size))
-
+                        val newBytes = writeVarint(newPayload.size.toLong()) + newPayload
+                        val oldSegmentLen = (afterLen + l) - afterTag
+                        val out = ByteArray(bytes.size - oldSegmentLen + newBytes.size)
                         bytes.copyInto(out, 0, 0, afterTag)
                         newBytes.copyInto(out, afterTag)
                         bytes.copyInto(out, afterTag + newBytes.size, afterLen + l)
@@ -50,8 +50,17 @@ object ProtoEdit {
                 }
                 else -> return null
             }
+            if (pos > bytes.size) return null
         }
-        return null
+        val marker = prefix.toByteArray(Charsets.UTF_8)
+        val tagBytes = writeVarint(((fieldNo shl 3) or 2).toLong())
+        val lenBytes = writeVarint(marker.size.toLong())
+        val out = ByteArray(bytes.size + tagBytes.size + lenBytes.size + marker.size)
+        bytes.copyInto(out, 0, 0, bytes.size)
+        tagBytes.copyInto(out, bytes.size)
+        lenBytes.copyInto(out, bytes.size + tagBytes.size)
+        marker.copyInto(out, bytes.size + tagBytes.size + lenBytes.size)
+        return out
     }
 
     private fun writeVarint(v: Long): ByteArray {

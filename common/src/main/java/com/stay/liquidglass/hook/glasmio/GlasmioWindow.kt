@@ -5,7 +5,7 @@ import android.content.ContextWrapper
 import android.content.res.Resources
 import androidx.compose.runtime.Recomposer
 import androidx.compose.ui.platform.AndroidUiDispatcher
-import com.stay.liquidglass.compat.XposedBridge
+import com.stay.core.ModuleResources
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -45,22 +45,14 @@ internal class GlasmioWindow {
 }
 
 internal class GlasmioContext(base: Context) : ContextWrapper(base) {
-    private companion object {
-        var cached: java.lang.ref.WeakReference<Resources>? = null
-    }
-    private val moduleResources = cached?.get() ?: runCatching {
-        XposedBridge.framework().moduleApplicationInfo?.let { base.packageManager.getResourcesForApplication(it) }
-            ?: error("module application info unavailable")
-    }.recoverCatching {
-        base.createPackageContext("com.stay.liquidglass", 0).resources
-    }.getOrNull()?.also { cached = java.lang.ref.WeakReference(it) } ?: base.resources
-    private val assetContext = object : ContextWrapper(base.applicationContext) {
-        override fun getAssets() = moduleResources.assets
-        override fun getResources() = moduleResources
+    private val moduleResources = ModuleResources.resources(base)
+    private val assetContext = object : ContextWrapper(base.applicationContext ?: base) {
+        override fun getApplicationContext(): Context = this
+        override fun getResources(): Resources = moduleResources ?: super.getResources()
+        override fun getAssets() = moduleResources?.assets ?: super.getAssets()
     }
     override fun getApplicationContext(): Context = assetContext
-    override fun getResources(): Resources = moduleResources
-    override fun getAssets() = moduleResources.assets
-    override fun getClassLoader() = GlasmioContext::class.java.classLoader!!
+    override fun getResources(): Resources = moduleResources ?: super.getResources()
+    override fun getAssets() = moduleResources?.assets ?: super.getAssets()
+    override fun getClassLoader(): ClassLoader = GlasmioContext::class.java.classLoader!!
 }
-

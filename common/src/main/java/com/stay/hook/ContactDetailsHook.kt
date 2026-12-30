@@ -70,7 +70,6 @@ object ContactDetailsHook {
         hookContactScreen(loader, CHATROOM_INFO_UI, group = true)
         hookAddedTimeHeader(loader)
         hookFriendsCount(loader)
-        Log2.i("[$TAG] 联系人与群组 hook 安装完成")
     }
 
     private fun hookContactScreen(loader: ClassLoader, className: String, group: Boolean) {
@@ -91,7 +90,7 @@ object ContactDetailsHook {
                 Hooks.hookMethod(initView, object : HookCallback() {
                     override fun afterHookedMethod(param: HookParam) {
                         runCatching { injectContactPreferences(param.thisObject as? Activity ?: return, group) }
-                            .onFailure { Log2.d { "[$TAG] 注入资料页条目失败：${it.message}" } }
+                            
                     }
                 })
             }.onFailure { Log2.w("[$TAG] hook $className.initView 失败：${it.message}") }
@@ -110,7 +109,7 @@ object ContactDetailsHook {
             Hooks.hookMethod(click, object : HookCallback() {
                 override fun beforeHookedMethod(param: HookParam) {
                     runCatching { handlePreferenceClick(param, group) }
-                        .onFailure { Log2.d { "[$TAG] 处理资料页点击失败：${it.message}" } }
+                        
                 }
             })
         }.onFailure { Log2.w("[$TAG] hook $className.onPreferenceTreeClick 失败：${it.message}") }
@@ -188,7 +187,7 @@ object ContactDetailsHook {
             .firstOrNull()
         if (add != null) {
             runCatching { add.isAccessible = true; add.invoke(adapter, pref, insertAt) }
-                .onFailure { Log2.d { "[$TAG] 添加资料页条目失败：${it.message}" } }
+                
         }
         return true
     }
@@ -317,7 +316,7 @@ object ContactDetailsHook {
                     .setPositiveButton("更换", changeListener)
                     .setNegativeButton("取消", null)
                     .show()
-            }.onFailure { Log2.d { "[$TAG] 显示头像弹窗失败：${it.message}" } }
+            }
         }
     }
 
@@ -334,9 +333,9 @@ object ContactDetailsHook {
         }?.ifBlank { username } ?: username
     }
 
-    // ---------------------------------------------------------------------
-    // 显示添加时间
-    // ---------------------------------------------------------------------
+
+
+
 
     private fun hookAddedTimeHeader(loader: ClassLoader) {
         val cls = Refl.loadClass(loader, NORMAL_HEADER_PREF) ?: run {
@@ -358,7 +357,7 @@ object ContactDetailsHook {
                         val root = param.args.getOrNull(0) as? View ?: return
                         val header = param.thisObject ?: return
                         injectAddedTimeRow(root, header)
-                    }.onFailure { Log2.d { "[$TAG] 注入添加时间失败：${it.message}" } }
+                    }
                 }
             })
         }.onFailure { Log2.w("[$TAG] hook NormalProfileHeaderPreference.u 失败：${it.message}") }
@@ -481,9 +480,8 @@ object ContactDetailsHook {
                 "SELECT $select FROM rcontact WHERE username = ? LIMIT 1",
                 arrayOf(username),
             ).firstOrNull()
-        }.onFailure { Log2.d { "[$TAG] 查询 rcontact 失败：${it.message}" } }.getOrNull()
+        }.getOrNull()
         if (row == null) {
-            Log2.d { "[$TAG] rcontact 未找到联系人 username=$username column=$column" }
             return 0L to TimeSource.NOT_FRIEND
         }
         val type = row["type"]?.toLongOrNull()?.toInt() ?: 0
@@ -520,7 +518,6 @@ object ContactDetailsHook {
                 ?: columns.firstOrNull {
                     it.replace("_", "").contains("add", true) && it.contains("time", true)
                 }
-            Log2.i("[$TAG] rcontact 添加时间列：$timeColumn")
             return timeColumn
         }
     }
@@ -538,9 +535,9 @@ object ContactDetailsHook {
         }
     }
 
-    // ---------------------------------------------------------------------
-    // 修改好友数量
-    // ---------------------------------------------------------------------
+
+
+
 
     private fun hookFriendsCount(loader: ClassLoader) {
         val cls = Refl.loadClass(loader, "com.tencent.mm.ui.contact.ContactCountView")
@@ -569,16 +566,15 @@ object ContactDetailsHook {
                         if (contactType != 1) return
                         val textView = getField(view, "e") as? TextView ?: return
                         textView.text = "${Prefs.modifyFriendsCount()}个朋友"
-                    }.onFailure { Log2.d { "[$TAG] 修改好友数量失败：${it.message}" } }
+                    }
                 }
             })
-            Log2.i("[$TAG] 好友数量 hook 已安装（ContactCountView.setVisible）")
         }.onFailure { Log2.w("[$TAG] hook ContactCountView.setVisible 失败：${it.message}") }
     }
 
-    // ---------------------------------------------------------------------
-    // helpers
-    // ---------------------------------------------------------------------
+
+
+
 
     private fun findActivity(context: Context): Activity? {
         var current: Context? = context

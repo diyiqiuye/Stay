@@ -15,8 +15,8 @@ android {
         applicationId = "com.stay.zygisk"
         minSdk = 31
         targetSdk = 34
-        versionCode = 104
-        versionName = "1.4"
+        versionCode = 106
+        versionName = "1.6"
     }
     buildFeatures {
         compose = true
@@ -73,8 +73,9 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.runtime:runtime")
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended:1.7.8")
     implementation("androidx.activity:activity-compose:1.13.0")
-    implementation("io.github.neoruaa.glasmio:glasmio-scaffold:0.1.6") {
+    implementation("io.github.neoruaa.glasmio:glasmio-scaffold:0.1.7") {
         exclude(group = "androidx.navigation3")
         exclude(group = "androidx.compose.material", module = "material-icons-extended")
         exclude(group = "top.yukonga.miuix.kmp")

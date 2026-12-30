@@ -30,7 +30,7 @@ object ForceNotifyUnlimitedHook {
                             override fun afterHookedMethod(param: HookParam) {
                                 if (!Prefs.forceNotifyUnlimited()) return
                                 runCatching { extendContentValues(param, itemCls) }
-                                    .onFailure { Log2.d { "提醒无限制：改写 DB 失败 ${it.message}" } }
+                                    
                             }
                         })
                         count++
@@ -51,7 +51,7 @@ object ForceNotifyUnlimitedHook {
                             override fun afterHookedMethod(param: HookParam) {
                                 if (!Prefs.forceNotifyUnlimited()) return
                                 runCatching { extendMemory(l0) }
-                                    .onFailure { Log2.d { "提醒无限制：延长内存失败 ${it.message}" } }
+                                    
                             }
                         })
                         count++
@@ -72,7 +72,7 @@ object ForceNotifyUnlimitedHook {
                         override fun afterHookedMethod(param: HookParam) {
                             if (!Prefs.forceNotifyUnlimited()) return
                             runCatching { setUnlimitedSummary(param.thisObject, info) }
-                                .onFailure { Log2.d { "提醒无限制：改文案失败 ${it.message}" } }
+                                
                         }
                     })
                     count++
@@ -82,7 +82,6 @@ object ForceNotifyUnlimitedHook {
             Log2.w("提醒无限制：未找到 SingleChatInfoUI")
         }
 
-        Log2.i("提醒无限制 hook：$count 处")
     }
 
     private fun extendContentValues(param: HookParam, itemCls: Class<*>) {

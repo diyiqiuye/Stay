@@ -63,6 +63,12 @@
             android:excludeFromRecents="true"
             android:noHistory="true" />
 
+        <provider
+            android:name=".WallpaperProvider"
+            android:authorities="com.stay.wallpaper"
+            android:exported="true"
+            android:grantUriPermissions="true" />
+
         <activity-alias
             android:name=".LauncherAlias"
             android:enabled="true"

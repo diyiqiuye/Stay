@@ -158,7 +158,7 @@ object GroupTabsHost {
                 overlay.x = (recyclerLoc[0] - parentLoc[0] + parent.scrollX).toFloat()
                 overlay.y = (headerLoc[1] - parentLoc[1] + parent.scrollY).toFloat()
                 if (overlay.visibility != View.VISIBLE) overlay.visibility = View.VISIBLE
-            }.onFailure { Log2.d { "分组标签栏布局异常：${it.message}" } }
+            }
             true
         }
         overlay.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
@@ -180,7 +180,6 @@ object GroupTabsHost {
         ConversationGroupHook.onTabsDirty = { bar.refreshUnread() }
         bar.setSelected(ConversationGroupHook.activeFilter.group.id)
         bar.refreshUnread(force = true)
-        Log2.i("分组标签栏已注入（RecyclerView 覆盖层，锚点=${recycler.javaClass.simpleName}）")
     }
 
     private fun overlayParams(parent: ViewGroup, height: Int): ViewGroup.LayoutParams = when (parent) {
@@ -280,7 +279,6 @@ object GroupTabsHost {
         ConversationGroupHook.installFooterGuard(anchor)
         bar.setSelected(ConversationGroupHook.activeFilter.group.id)
         bar.refreshUnread(force = true)
-        Log2.i("分组标签栏已注入（方式=$how，锚点=${anchor.javaClass.name}）")
     }
 
     private object GroupVisibilityBinder {

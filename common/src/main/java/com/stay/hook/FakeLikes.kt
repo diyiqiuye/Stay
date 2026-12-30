@@ -109,7 +109,6 @@ object FakeLikes {
                 }.onFailure { Log2.w("伪集赞热切换异常：${it.message}") }
             }
         })
-        Log2.i("伪集赞：详情页菜单 hook ${count} 处（用户类=${userClass?.name}）")
     }
 
     private fun installDetailMenu(activity: Activity) {
@@ -121,7 +120,6 @@ object FakeLikes {
         val likeText = bar.findViewById<TextView>(idOf(activity, "qe"))
         val item = buildItem(activity, commentItem, likeIcon, likeText)
         bar.addView(item)
-        Log2.i("伪集赞：已把「伪赞」加入详情页 •• 菜单")
     }
 
     private fun removeDetailMenu(activity: Activity) {
@@ -311,7 +309,6 @@ object FakeLikes {
 
         refreshDetail(activity, merged, obj)
         persist(snsInfo)
-        Log2.i("伪集赞：snsId=$snsId 已显示 ${merged.size} 个赞（伪赞 ${wxIds.size} 个）")
     }
 
     private fun mergeLikeList(
@@ -357,7 +354,7 @@ object FakeLikes {
             }
             method?.isAccessible = true
             method?.invoke(activity, likeList, commentEmpty)
-        }.onFailure { Log2.d { "伪集赞刷新详情失败：${it.message}" } }
+        }
 
         runCatching { activity.javaClass.getField("A").set(activity, likeList) }
 
@@ -406,7 +403,7 @@ object FakeLikes {
             val snsId = snsInfo.javaClass.getMethod("getSnsId").invoke(snsInfo) as? String
                 ?: return@runCatching
             storage.getMethod("d", String::class.java, infoCls).invoke(null, snsId, snsInfo)
-        }.onFailure { Log2.d { "伪集赞持久化失败：${it.message}" } }
+        }
     }
 
     fun inject(table: String, values: ContentValues) {
@@ -422,7 +419,6 @@ object FakeLikes {
             setField(obj, "LikeUserListCount", merged.size)
             setField(obj, "LikeCount", merged.size)
             values.put("attrBuf", toByteArray?.invoke(obj) as ByteArray)
-            Log2.i("已注入伪集赞：snsId=$snsId count=${wxIds.size}")
         }.onFailure { Log2.w("伪集赞注入失败：${it.message}") }
     }
 

@@ -31,6 +31,8 @@ internal object WeChatChatTransitionState {
 
     private var weChatChatEntryHoldUntil = 0L
 
+    internal fun isChatVisible(activity: Activity): Boolean = isWeChatChatPageVisible(activity)
+
     private fun isWeChatChatPageVisible(activity: Activity): Boolean {
         if (activity.javaClass.name.startsWith(WECHAT_CHATTING_CLASS_PREFIX)) return true
         val now = SystemClock.uptimeMillis()

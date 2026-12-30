@@ -49,6 +49,7 @@ internal object WeChatChatComposerGlass {
     private val observed = WeakHashMap<View, java.lang.ref.WeakReference<Composer>>()
     private var liveType: Class<*>? = null
     private var bindFooter: ((FrameLayout) -> Unit)? = null
+    private var configListenerRegistered = false
 
     fun bindExisting(view: View) {
         if (view !is FrameLayout || observed.containsKey(view) || !WeChatChatInsets.hasType(view, FOOTER)) return
@@ -161,6 +162,19 @@ internal object WeChatChatComposerGlass {
     }
 
     fun install(loader: ClassLoader) {
+        if (!configListenerRegistered) {
+            configListenerRegistered = true
+            Prefs.addConfigListener {
+                mainHandler.post {
+                    observed.keys.toList().forEach { footer ->
+                        runCatching {
+                            footer.requestLayout()
+                            footer.invalidate()
+                        }
+                    }
+                }
+            }
+        }
         val type = WeChatUiHooks.findClass(FOOTER, loader).asSubclass(FrameLayout::class.java)
         val observe = resolveFooter(type)
         val dispatch = runCatching { type.getDeclaredMethod("dispatchTouchEvent", android.view.MotionEvent::class.java) }.getOrNull()

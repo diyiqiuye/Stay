@@ -11,6 +11,7 @@ internal object WeChatFoldPresentation {
     private val roots = WeakHashMap<View, Boolean>()
     private val banners = WeakHashMap<View, Boolean>()
     private val owners = WeakHashMap<View, java.lang.ref.WeakReference<View>>()
+    private val actions = WeakHashMap<View, WeChatNativeFoldAction>()
     private val savedAlpha = WeakHashMap<View, Float>()
     private val preDrawListeners = WeakHashMap<View, ViewTreeObserver.OnPreDrawListener>()
 
@@ -27,6 +28,20 @@ internal object WeChatFoldPresentation {
     }
 
     private fun installOwner(list: Class<*>) {
+        val helperSetter = list.declaredMethods.singleOrNull {
+            it.name == "setFoldHelper" && it.returnType == Void.TYPE &&
+                it.parameterTypes.singleOrNull()?.isInterface == true
+        }
+        if (helperSetter != null) {
+            WeChatUiHooks.hookMethod(helperSetter, object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    val owner = param.thisObject as? View ?: return
+                    val helper = param.args.singleOrNull()
+                    if (helper == null) actions.remove(owner)
+                    else actions[owner] = WeChatNativeFoldAction(owner, helper)
+                }
+            })
+        }
         val writer = list.getDeclaredMethod("setFoldBanner", View::class.java)
         check(writer.returnType == Void.TYPE)
         WeChatUiHooks.hookMethod(writer, object : XC_MethodHook() {
@@ -124,6 +139,7 @@ internal object WeChatFoldPresentation {
                 false
             }
         }
+        actions.keys.removeAll { owner -> owner.rootView === root }
         root.invalidate()
     }
 
@@ -138,10 +154,25 @@ internal object WeChatFoldPresentation {
         return banner as? ViewGroup
     }
 
+    fun nativeAction(root: View): WeChatNativeFoldAction? {
+        var result: WeChatNativeFoldAction? = null
+        for ((owner, action) in actions) {
+            if (!owner.isAttachedToWindow || owner.rootView !== root || !owner.isShown) continue
+            if (result != null) return null
+            result = action
+        }
+        return result
+    }
+
     fun nativeFeed(root: View): View? {
         var feed: View? = null
-        for (owner in owners.keys) {
+        for (owner in actions.keys) {
             if (!owner.isAttachedToWindow || owner.rootView !== root || !owner.isShown) continue
+            if (feed != null) return null
+            feed = owner
+        }
+        for (owner in owners.keys) {
+            if (owner === feed || !owner.isAttachedToWindow || owner.rootView !== root || !owner.isShown) continue
             if (feed != null) return null
             feed = owner
         }

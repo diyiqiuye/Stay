@@ -202,11 +202,6 @@ object ConversationAggregation {
             isDaemon = true
             start()
         }
-        Log2.i(
-            "[$TAG] installed enabled=$lastEnabled aggregationReady=${Symbols.aggregationReady()} " +
-                "popup=${Symbols.popupMenuShow != null} select=${Symbols.selectConvClickUser != null} " +
-                "mvvm=${Symbols.mvvmMainClick != null}/${Symbols.mvvmSearchClick != null}",
-        )
     }
 
 
@@ -253,7 +248,6 @@ object ConversationAggregation {
             folderByMember = emptyMap()
             folderMembersCache.clear()
             reloadConversations()
-            Log2.i("[$TAG] released all folders")
         }.onFailure { Log2.w("[$TAG] failed to release folders: ${it.message}") }
     }
 
@@ -317,10 +311,6 @@ object ConversationAggregation {
                 }
             }
             reloadConversations()
-            Log2.d {
-                "[$TAG] refreshed ${affectedFolderIds.size} folders for ${changedMembers.size} members in " +
-                    "${SystemClock.elapsedRealtime() - startedAt}ms"
-            }
         }.onFailure { Log2.w("[$TAG] failed to refresh folder summaries: ${it.message}") }
     }
 
@@ -334,7 +324,7 @@ object ConversationAggregation {
                     Hooks.hookMethod(method, object : HookCallback() {
                         override fun beforeHookedMethod(param: HookParam) {
                             runCatching { handleStartActivity(param) }
-                                .onFailure { Log2.d { "[$TAG] startActivity hook failed: ${it.message}" } }
+                                
                         }
                     })
                 }
@@ -480,9 +470,9 @@ object ConversationAggregation {
             } else {
                 setTitle?.invoke(activity, folder.name as CharSequence)
             }
-        }.onFailure { Log2.d { "[$TAG] set folder title failed: ${it.message}" } }
+        }
         runCatching { WeChatFolderHeaderGlass.bind(activity) }
-            .onFailure { Log2.d { "[$TAG] bind folder glass header failed: ${it.message}" } }
+            
     }
 
     private fun hookFolderContextMenu() {
@@ -500,7 +490,7 @@ object ConversationAggregation {
                     val originalSelect = param.args.getOrNull(4) ?: return
                     val position = param.args.getOrNull(1) as? Int ?: return
                     val talker = runCatching { extractFolderTalker(createListener, position) }
-                        .onFailure { Log2.d { "[$TAG] resolve folder talker failed: ${it.message}" } }
+                        
                         .getOrNull() ?: return
                     if (talker !in folder.members) return
 
@@ -706,7 +696,7 @@ object ConversationAggregation {
             val storage = getter.invoke(service) ?: return null
             captureConversationStorage(storage)
             storage
-        }.onFailure { Log2.d { "[$TAG] resolve conversation storage failed: ${it.message}" } }.getOrNull()
+        }.getOrNull()
     }
 
     private fun resolveNotifyMethod(storageClass: Class<*>): Method? {
@@ -760,7 +750,7 @@ object ConversationAggregation {
                     if (context.talker.isEmpty() || isFolderId(context.talker)) return
                     runCatching {
                         menu.add(groupId, ADD_TO_FOLDER_MENU_ID, 0, "加入文件夹")
-                    }.onFailure { Log2.d { "[$TAG] add conversation menu failed: ${it.message}" } }
+                    }
                 }
             })
             Hooks.hookMethod(selectMethod, object : HookCallback() {
@@ -974,7 +964,7 @@ object ConversationAggregation {
                         result[username] = display
                     }
                 }
-            }.onFailure { Log2.d { "[$TAG] load display names failed: ${it.message}" } }
+            }
         }
         return result
     }
@@ -1062,11 +1052,6 @@ object ConversationAggregation {
             desiredMembers.forEach { (folderId, members) ->
                 folderMembersCache[folderId] = members
             }
-            Log2.i(
-                "[$TAG] reconciled ${folders.size} folders: bindings=${changedBindings.size}, " +
-                    "unbound=${removedMembers.size}, removed=${removedFolderIds.size}, " +
-                    "elapsed=${SystemClock.elapsedRealtime() - startedAt}ms",
-            )
             if (databaseChanged) reloadConversations()
         }.onFailure { Log2.w("[$TAG] sync folders failed: ${it.message}") }
     }

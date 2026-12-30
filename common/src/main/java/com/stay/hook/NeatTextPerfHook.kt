@@ -65,7 +65,6 @@ object NeatTextPerfHook {
                 }
             })
             installed = true
-            Log2.i("NeatText 测量缓存已安装")
         }.onFailure { Log2.w("NeatText 测量缓存安装失败：${it.message}") }
     }
 

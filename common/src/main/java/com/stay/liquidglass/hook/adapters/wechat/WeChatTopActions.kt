@@ -1,18 +1,22 @@
 package com.stay.liquidglass.hook.adapters.wechat
 
 import android.animation.ValueAnimator
+import android.app.Activity
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Rect
 import android.graphics.RectF
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RelativeLayout
+import com.stay.liquidglass.compat.XC_MethodHook
 import com.stay.liquidglass.config.GlassConfig
 import com.stay.liquidglass.hook.GlassHostLayout
 import com.stay.liquidglass.hook.adapters.AdapterOwnedOverlay
@@ -21,6 +25,7 @@ import com.stay.liquidglass.hook.adapters.TargetAdapter
 import com.stay.liquidglass.hook.topbar.TopBarMaterialPolicy
 import com.stay.liquidglass.hook.topbar.TopBarRole
 import java.lang.ref.WeakReference
+import java.util.WeakHashMap
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -38,6 +43,9 @@ internal class WeChatTopActions(container: FrameLayout, toolbar: ViewGroup, page
     private val titleBounds = Rect()
     private val titleRect = RectF()
     private val titleToGlobal = Matrix()
+    private val touchTransform = Matrix()
+    private val touchPoint = FloatArray(2)
+    private var pressedTitle: WeChatConversationGlassPanel? = null
     private var nextDiscovery = 0L
     private var returningFromProfile = false
 
@@ -52,6 +60,7 @@ internal class WeChatTopActions(container: FrameLayout, toolbar: ViewGroup, page
         if (launcherPage == 3) returningFromProfile = true
         if (!toolbar.isShown || launcherPage !in 0..2) {
             layer.get()?.hide(immediately = launcherPage == 3)
+            finishTitleTouch(completeTap = false)
             titleLayer.get()?.visibility = View.INVISIBLE
             return
         }
@@ -122,17 +131,20 @@ internal class WeChatTopActions(container: FrameLayout, toolbar: ViewGroup, page
     ) {
         val title = toolbar.findViewById<View>(android.R.id.text1)
         if (title == null || !title.isShown || title.width <= 0 || title.height <= 0) {
+            finishTitleTouch(completeTap = false)
             titleLayer.get()?.visibility = View.INVISIBLE
             return
         }
         val opacity = actionOpacity(title, header) * title.transitionAlpha
         if (opacity <= 0.001f) {
+            finishTitleTouch(completeTap = false)
             titleLayer.get()?.visibility = View.INVISIBLE
             return
         }
         headerToGlobal.reset()
         header.transformMatrixToGlobal(headerToGlobal)
         if (!headerToGlobal.invert(globalToHeader)) {
+            finishTitleTouch(completeTap = false)
             titleLayer.get()?.visibility = View.INVISIBLE
             return
         }
@@ -146,6 +158,7 @@ internal class WeChatTopActions(container: FrameLayout, toolbar: ViewGroup, page
             titleRect.right.roundToInt(), titleRect.bottom.roundToInt(),
         )
         if (titleBounds.width() <= 0 || titleBounds.height() <= 0) {
+            finishTitleTouch(completeTap = false)
             titleLayer.get()?.visibility = View.INVISIBLE
             return
         }
@@ -162,7 +175,7 @@ internal class WeChatTopActions(container: FrameLayout, toolbar: ViewGroup, page
             config,
             height / density,
             50f,
-            interactive = false,
+            interactive = true,
             fadesSurfaceTint = true,
         ).also {
             it.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -171,10 +184,49 @@ internal class WeChatTopActions(container: FrameLayout, toolbar: ViewGroup, page
             ))
             titleLayer = WeakReference(it)
         }
+        touchOwners[header.rootView] = WeakReference(this)
         panel.visibility = View.VISIBLE
         panel.alpha = opacity.coerceIn(0f, 1f)
         panel.setSurfaceTintFraction(if (showTint) 1f else 0f)
         panel.update(config, x, y, width, height, 50f)
+    }
+
+    private fun observeTouch(root: View, event: MotionEvent) {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_UP -> {
+                finishTitleTouch(completeTap = true)
+                return
+            }
+            MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> {
+                finishTitleTouch(completeTap = false)
+                return
+            }
+            MotionEvent.ACTION_MOVE -> if (pressedTitle == null) return
+            MotionEvent.ACTION_DOWN -> finishTitleTouch(completeTap = false)
+            else -> return
+        }
+        val panel = titleLayer.get() ?: return
+        val header = container.get() ?: return
+        if (!header.isShown || !header.hasWindowFocus()) return
+        touchTransform.reset()
+        root.transformMatrixToGlobal(touchTransform)
+        header.transformMatrixToLocal(touchTransform)
+        touchPoint[0] = event.x
+        touchPoint[1] = event.y
+        touchTransform.mapPoints(touchPoint)
+        val x = touchPoint[0]
+        val y = touchPoint[1]
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            pressedTitle = panel.takeIf { it.visibility == View.VISIBLE && it.isShown && it.contains(x, y) }
+            pressedTitle?.press(x, y)
+        } else if (pressedTitle?.contains(x, y, ViewConfiguration.get(header.context).scaledTouchSlop) != true) {
+            finishTitleTouch(completeTap = false)
+        }
+    }
+
+    private fun finishTitleTouch(completeTap: Boolean) {
+        pressedTitle?.releasePress(completeTap)
+        pressedTitle = null
     }
 
     private fun actionOpacity(icon: View, header: View): Float {
@@ -188,6 +240,10 @@ internal class WeChatTopActions(container: FrameLayout, toolbar: ViewGroup, page
     }
 
     fun dispose() {
+        finishTitleTouch(completeTap = false)
+        container.get()?.rootView?.let { root ->
+            if (touchOwners[root]?.get() === this) touchOwners.remove(root)
+        }
         titleLayer.get()?.let { panel -> (panel.parent as? ViewGroup)?.removeView(panel) }
         titleLayer.clear()
         val old = layer.get() ?: return
@@ -527,7 +583,20 @@ internal class WeChatTopActions(container: FrameLayout, toolbar: ViewGroup, page
         }
     }
 
-    private companion object {
-        val MATERIAL = TopBarMaterialPolicy(TopBarRole.ACTION, heightDp = 44f, iconOnly = true, selectedAccent = false)
+    companion object {
+        private val MATERIAL = TopBarMaterialPolicy(TopBarRole.ACTION, heightDp = 44f, iconOnly = true, selectedAccent = false)
+        private val touchOwners = WeakHashMap<View, WeakReference<WeChatTopActions>>()
+
+        fun installTouchObserver() {
+            WeChatUiHooks.hookAllMethods(Activity::class.java, "dispatchTouchEvent", object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    if (touchOwners.isEmpty()) return
+                    val root = (param.thisObject as? Activity)?.window?.peekDecorView() ?: return
+                    val owner = touchOwners[root]?.get() ?: return
+                    val event = param.args[0] as? MotionEvent ?: return
+                    owner.observeTouch(root, event)
+                }
+            })
+        }
     }
 }

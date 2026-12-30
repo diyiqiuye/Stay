@@ -32,7 +32,6 @@ object DisablePatHook {
                     }
                 },
             )
-            Log2.i("[$TAG] installed ${method.declaringClass.name}.${method.name}")
         }.onFailure {
             Log2.w("[$TAG] hook failed: ${it.message}")
         }

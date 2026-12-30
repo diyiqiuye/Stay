@@ -29,12 +29,6 @@ object RoundAvatarHook {
         hookRadiusArg(Symbols.roundAvatarConversation, 2, "conversationAvatar")
         hookRadiusArg(Symbols.roundAvatarCtor, 2, "avatarCtor")
         hookRadiusArg(Symbols.roundAvatarUpdate, 3, "avatarUpdate")
-        Log2.i(
-            "[$TAG] installed conversation=${Symbols.roundAvatarConversation?.declaringClass?.name}" +
-                ".${Symbols.roundAvatarConversation?.name}, " +
-                "ctor=${Symbols.roundAvatarCtor?.declaringClass?.name}, " +
-                "update=${Symbols.roundAvatarUpdate?.declaringClass?.name}.${Symbols.roundAvatarUpdate?.name}",
-        )
     }
 
     private fun hookRadiusArg(member: Member?, index: Int, label: String) {

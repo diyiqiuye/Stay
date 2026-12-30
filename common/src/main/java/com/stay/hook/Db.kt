@@ -126,7 +126,6 @@ object Db {
                     waited += 3000
                 }
                 if (ready() && database != null) {
-                    Log2.i("数据库通道已建立")
                     if (!selfTest()) {
                         Thread {
                             var tries = 0
@@ -176,19 +175,17 @@ object Db {
             c = c.superclass
             depth++
         }
-        Log2.i("数据库 wrapper hook：$count 处")
     }
 
     private fun hook(m: Method, body: (HookParam) -> Unit): Int = runCatching {
         Hooks.hookMethod(m, object : HookCallback() {
             override fun afterHookedMethod(param: HookParam) {
 
-                runCatching { body(param) }.onFailure { Log2.d { "数据库 hook 异常：${it.message}" } }
+                runCatching { body(param) }
             }
         })
         1
     }.getOrElse {
-        Log2.d { "hook ${m.name} 失败：${it.message}" }
         0
     }
 
@@ -305,7 +302,7 @@ object Db {
                     if (current != sql) param.args[0] = current
                 }
             })
-        }.onFailure { Log2.d { "hook query rewrite ʧ�ܣ�${it.message}" } }
+        }
     }
 
     private fun installDatabaseWriteHooks(db: Any) {
@@ -355,7 +352,7 @@ object Db {
                                         val values = param.args.getOrNull(2) as? ContentValues ?: return
                                         insertListeners.forEach { listener ->
                                             runCatching { listener.onInsert(table, values) }
-                                                .onFailure { Log2.d { "insert listener �쳣��${it.message}" } }
+                                                
                                         }
                                     }
                                 })
@@ -380,7 +377,7 @@ object Db {
                                         updateListeners.forEach { listener ->
                                             runCatching {
                                                 listener.onUpdate(table, values, whereClause, whereArgs, conflictAlgorithm)
-                                            }.onFailure { Log2.d { "update listener �쳣��${it.message}" } }
+                                            }
                                         }
                                     }
                                 })
@@ -397,10 +394,6 @@ object Db {
         synchronized(channels) {
             if (channels.none { it.receiver === receiver && it.method == method }) {
                 channels.add(Channel(receiver, method))
-                Log2.i(
-                    "数据库通道 +1：${method.declaringClass.simpleName}.${method.name}(" +
-                        method.parameterTypes.joinToString { it.simpleName } + ")"
-                )
             }
         }
     }
@@ -463,7 +456,6 @@ object Db {
             val cursor = rawQuery("SELECT count(*) FROM message LIMIT 1", emptyArray())
             val n = cursor?.use { if (it.moveToFirst()) it.getLong(0) else -1L } ?: -1L
             if (n >= 0) {
-                Log2.i("数据库自检通过：message 表 $n 行")
                 true
             } else {
                 Log2.w("数据库自检失败：通道存在但查询拿不到结果")

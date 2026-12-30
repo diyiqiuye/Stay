@@ -1,6 +1,7 @@
 package com.stay.core
 
 import android.os.FileObserver
+import android.util.Base64
 import java.io.File
 import java.lang.reflect.Member
 
@@ -12,6 +13,17 @@ object Hooks {
     fun initBackend() {
         NativeBridge.init()
     }
+
+    fun readRemotePreference(group: String, key: String): String? {
+        if (group != Core.WALLPAPER_PREFS_NAME || key != Core.WALLPAPER_PREF_DATA) return null
+        val app = Core.app ?: return null
+        val file = File(app.filesDir, "stay_wallpaper.img")
+        if (!file.isFile || file.length() <= 0L) return null
+        return runCatching { Base64.encodeToString(file.readBytes(), Base64.NO_WRAP) }.getOrNull()
+    }
+
+    fun readRemoteBoolean(group: String, key: String, default: Boolean): Boolean =
+        runCatching { Prefs.getBool(key, default) }.getOrDefault(default)
 
     fun initRemotePreferences() {
         val app = Core.app ?: return
@@ -28,7 +40,6 @@ object Hooks {
             }
             val values = ConfigXmlParser.parse(xml)
             Prefs.setRemoteSnapshot(values)
-            Log2.i("已同步 Stay 配置：${values.size} 项")
         }
 
         reload()

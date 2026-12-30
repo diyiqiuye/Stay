@@ -57,7 +57,7 @@ class GroupTabsBar(
             val groups = GroupStore.groups()
             val table = GroupResolver.unreadByUsername()
             GroupResolver.unreadFor(groups, table, Prefs.includeOfficialUnread())
-        }.onFailure { Log2.d { "未读统计失败：${it.message}" } }.getOrNull() ?: return
+        }.getOrNull() ?: return
 
         if (next == unread) return
         unread = next
@@ -252,7 +252,7 @@ class GroupTabsBar(
         unread = emptyMap()
         rebuild()
         refreshUnread(force = true)
-        runCatching { onGroupsChanged() }.onFailure { Log2.d { "分组变更回调失败：${it.message}" } }
+        runCatching { onGroupsChanged() }
     }
 
     private fun displayName(group: ConversationGroup): String {

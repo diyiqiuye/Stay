@@ -62,7 +62,6 @@ object DisableHostHotUpdatesHook {
                 }
             },
         )
-        Log2.i("[$TAG] installed tinkerHooks=$hooked, enabled=${Prefs.disableHostHotUpdates()}")
     }
 
     @Synchronized
@@ -74,7 +73,6 @@ object DisableHostHotUpdatesHook {
                 val tinkerDir = File("/data/data/${Core.HOST_PACKAGE}/tinker")
                 if (tinkerDir.exists()) {
                     tinkerDir.deleteRecursively()
-                    Log2.i("[$TAG] deleted tinker dir ${tinkerDir.absolutePath}")
                 }
             }.onFailure { Log2.w("[$TAG] delete tinker dir failed: ${it.message}") }
         }

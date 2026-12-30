@@ -1,6 +1,11 @@
 package com.stay.core
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
+import android.os.Build
 import android.os.FileObserver
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
@@ -39,6 +44,20 @@ object Hooks {
         }
     }
 
+    fun readRemotePreference(group: String, key: String): String? {
+        val mod = moduleRef ?: return null
+        return runCatching {
+            mod.getRemotePreferences(group).getString(key, null)
+        }.getOrNull()
+    }
+
+    fun readRemoteBoolean(group: String, key: String, default: Boolean): Boolean {
+        val mod = moduleRef ?: return default
+        return runCatching {
+            mod.getRemotePreferences(group).getBoolean(key, default)
+        }.getOrDefault(default)
+    }
+
     fun initRemotePreferences() {
         val app = Core.app ?: return
         val mod = moduleRef
@@ -63,17 +82,53 @@ object Hooks {
             synchronized(lock) {
                 val all = runCatching { prefs.all }.getOrNull() ?: return
                 val map = HashMap<String, Any?>(all.size)
-                all.forEach { (key, value) -> map[key] = value }
+                all.forEach { (key, value) ->
+                    if (key != Prefs.WALLPAPER_DATA) map[key] = value
+                }
                 if (map == last) return
                 last = map
                 Prefs.setRemoteSnapshot(map)
-                Log2.i("已同步 Stay 配置：${map.size} 项")
+            }
+        }
+        val broadcastLock = Any()
+        var syncScheduled = false
+        fun scheduleSync() {
+            synchronized(broadcastLock) {
+                if (syncScheduled) return
+                syncScheduled = true
+            }
+            Thread({
+                try {
+                    Thread.sleep(16L)
+                } catch (_: InterruptedException) {
+                }
+                synchronized(broadcastLock) { syncScheduled = false }
+                runCatching { sync() }
+            }, "StayConfigSync").apply {
+                isDaemon = true
+                start()
             }
         }
         sync()
         runCatching {
             prefs.registerOnSharedPreferenceChangeListener { _, _ -> sync() }
         }.onFailure { Log2.w("监听 LSPosed 配置失败：${it.message}") }
+        runCatching {
+            val app = Core.app ?: return@runCatching
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    if (intent?.action != Core.ACTION_CONFIG_CHANGED) return
+                    scheduleSync()
+                }
+            }
+            val filter = IntentFilter(Core.ACTION_CONFIG_CHANGED)
+            if (Build.VERSION.SDK_INT >= 33) {
+                app.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                app.registerReceiver(receiver, filter)
+            }
+        }.onFailure { Log2.w("register config receiver failed: ${it.message}") }
         Thread({
             while (true) {
                 runCatching { sync() }.onFailure { Log2.w("刷新 LSPosed 配置失败：${it.message}") }
@@ -109,7 +164,6 @@ object Hooks {
             }
             val values = ConfigXmlParser.parse(xml)
             Prefs.setRemoteSnapshot(values)
-            Log2.i("已同步 Stay 配置：${values.size} 项")
         }
 
         reload()

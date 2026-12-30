@@ -34,7 +34,6 @@ object MomentsEnhancements {
                     Hooks.hookMethod(ctor, object : HookCallback() {
                         override fun beforeHookedMethod(param: HookParam) {
                             if (!Prefs.momentsAds()) return
-                            Log2.d { "已过滤朋友圈广告" }
                             param.result = null
                         }
                     })
@@ -45,7 +44,6 @@ object MomentsEnhancements {
                 }
             }
         }
-        Log2.i("朋友圈去广告 hook：$count 处")
     }
 
     private fun installOriginalUpload(loader: ClassLoader) {
@@ -64,7 +62,6 @@ object MomentsEnhancements {
                     count += hookSend(method)
                 }
             }
-            Log2.i("上传原图 send hook：$count 处")
         }
 
         val setResult = runCatching {
@@ -89,7 +86,6 @@ object MomentsEnhancements {
                         }
                     }
                 })
-                Log2.i("上传原图 setResult hook：1 处")
             }.onFailure { Log2.w("hook setResult 失败：${it.message}") }
         }
     }

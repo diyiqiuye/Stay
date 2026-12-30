@@ -86,10 +86,9 @@ object SwipeMessageOps {
                 Hooks.hookMethod(intercept, object : HookCallback() {
                     override fun afterHookedMethod(param: HookParam) {
                         runCatching { onContainerIntercept(param) }
-                            .onFailure { Log2.d { "滑动消息拦截异常：${it.message}" } }
+                            
                     }
                 })
-                Log2.i("滑动消息快捷操作：容器拦截 hook 已安装")
             }.onFailure { Log2.w("滑动消息快捷操作：容器拦截 hook 失败 ${it.message}") }
         }
         if (bind == null) {
@@ -99,10 +98,9 @@ object SwipeMessageOps {
                 Hooks.hookMethod(bind, object : HookCallback() {
                     override fun afterHookedMethod(param: HookParam) {
                         runCatching { onBind(param) }
-                            .onFailure { Log2.d { "滑动消息绑定异常：${it.message}" } }
+                            
                     }
                 })
-                Log2.i("滑动消息快捷操作：行绑定 hook 已安装")
             }.onFailure { Log2.w("滑动消息快捷操作：行绑定 hook 失败 ${it.message}") }
         }
         if (!Symbols.swipeSendReady()) {
@@ -166,7 +164,6 @@ object SwipeMessageOps {
                 return runCatching { delegate?.onTouch(v, event) }.getOrNull() ?: false
             }
             val consumed = runCatching { handleSwipe(v, state, event) }.getOrElse {
-                Log2.d { "滑动处理异常：${it.message}" }
                 false
             }
             runCatching { delegate?.onTouch(v, event) }
@@ -348,7 +345,7 @@ object SwipeMessageOps {
             } else {
                 hide.invoke(footer, 0, true)
             }
-        }.onFailure { Log2.d { "收起键盘失败：${it.message}" } }
+        }
     }
 
 
@@ -468,7 +465,6 @@ object SwipeMessageOps {
                 background.layout(0, 0, size, size)
                 icon.layout(0, 0, size, size)
             }.onFailure {
-                Log2.d { "添加滑动浮标失败：${it.message}" }
                 removeFromOverlay(background)
                 removeFromOverlay(icon)
                 bubble = null
@@ -502,7 +498,6 @@ object SwipeMessageOps {
             }
             result as? Boolean ?: true
         }.getOrElse {
-            Log2.d { "设置引用失败：${it.message}" }
             false
         }
     }
@@ -648,7 +643,6 @@ object SwipeMessageOps {
                 }
             }
             val moved = reorder.invoke(storage, 0, 0, listOf(md5)) == true
-            if (!moved) Log2.d { "收藏表情：置顶排序失败 md5=$md5" }
             true
         }.getOrElse {
             Log2.w("收藏表情异常：${it.message}", it)
@@ -679,11 +673,20 @@ object SwipeMessageOps {
         val raw = runCatching { file.readBytes() }.getOrNull() ?: return null
         if (raw.isEmpty()) return null
         val bytes = decodeWxgfIfNeeded(msg, raw)
+        if (!isKnownImage(bytes)) {
+            Log2.w("保存图片：解码后仍不是可识别图片格式 magic=${bytes.take(4).toByteArray().contentToString()}")
+            return null
+        }
         val (ext, mime) = detectMediaType(bytes)
-        val name = "stay_image_${msg.serverId}_${System.currentTimeMillis()}.$ext"
+        val name = "mmexport${System.currentTimeMillis()}.$ext"
         saveImageToGallery(context, name, mime, bytes)?.let { return it }
-        val dir = (context.getExternalFilesDir(Environment.DIRECTORY_PICTURES)?.let { File(it, "Stay") }
-            ?: File(context.filesDir, "Stay")).apply { if (!exists()) mkdirs() }
+        val storageRoot = Environment.getExternalStorageDirectory()
+        val dir = if (storageRoot != null && storageRoot.isDirectory) {
+            File(storageRoot, "${Environment.DIRECTORY_PICTURES}/WeiXin")
+        } else {
+            context.getExternalFilesDir(Environment.DIRECTORY_PICTURES)?.let { File(it, "WeiXin") }
+                ?: File(context.filesDir, "WeiXin")
+        }.apply { if (!exists()) mkdirs() }
         val out = File(dir, name)
         return runCatching {
             FileOutputStream(out).use { it.write(bytes) }
@@ -708,7 +711,7 @@ object SwipeMessageOps {
                         row[key]?.trim()?.takeIf { it.isNotEmpty() }?.let { candidates.add(it) }
                     }
                 }
-            }.onFailure { Log2.d { "查询 ImgInfo2 失败：${it.message}" } }
+            }
         }
         for (candidate in candidates) {
             if (candidate.startsWith("/")) {
@@ -761,29 +764,33 @@ object SwipeMessageOps {
     private fun decodeWxgfIfNeeded(msg: MessageInfo, bytes: ByteArray): ByteArray {
         if (bytes.size < 4) return bytes
         val magic = String(bytes, 0, 4, Charsets.US_ASCII)
-        if (!magic.startsWith("WXG")) return bytes
+        if (!magic.equals("wxgf", ignoreCase = true)) return bytes
         return runCatching {
             val cls = Class.forName(
                 "com.tencent.mm.plugin.gif.MMWXGFJNI",
                 true,
                 msg.instance.javaClass.classLoader,
             )
-            val isWxgf = cls.getDeclaredMethod(
-                "isWxGF",
-                ByteArray::class.java,
-                Int::class.javaPrimitiveType,
-            ).apply { isAccessible = true }
-            if (isWxgf.invoke(null, bytes, bytes.size) != true) return bytes
-            val scene = cls.getDeclaredField("WXAM_SCENE_MISC").apply { isAccessible = true }
-                .getInt(null)
             val decode = cls.getDeclaredMethod(
                 "wxam2PicBuf",
                 ByteArray::class.java,
                 Int::class.javaPrimitiveType,
                 Int::class.javaPrimitiveType,
             ).apply { isAccessible = true }
-            (decode.invoke(null, bytes, 0, scene) as? ByteArray)?.takeIf { it.isNotEmpty() } ?: bytes
+            val decoded = decode.invoke(null, bytes, 0, 5) as? ByteArray
+            if (decoded != null && decoded.isNotEmpty() && isKnownImage(decoded)) decoded else bytes
         }.getOrDefault(bytes)
+    }
+
+    private fun isKnownImage(bytes: ByteArray): Boolean {
+        if (bytes.size < 4) return false
+        return when {
+            bytes[0] == 0x47.toByte() && bytes[1] == 0x49.toByte() && bytes[2] == 0x46.toByte() -> true
+            bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() && bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte() -> true
+            bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() && bytes[2] == 0xFF.toByte() -> true
+            bytes[0] == 0x52.toByte() && bytes[1] == 0x49.toByte() && bytes[2] == 0x46.toByte() && bytes[3] == 0x46.toByte() -> true
+            else -> false
+        }
     }
 
     private fun setIntField(obj: Any, name: String, value: Int): Boolean {
@@ -826,7 +833,7 @@ object SwipeMessageOps {
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, name)
             put(MediaStore.Images.Media.MIME_TYPE, mime)
-            put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Stay")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/WeiXin")
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }
         val uri = runCatching {
@@ -847,7 +854,7 @@ object SwipeMessageOps {
         val method = findNoArgLikeMethod(footer.javaClass, "setLastText", String::class.java)
         if (method != null) {
             runCatching { method.invoke(footer, text) }
-                .onFailure { Log2.d { "setLastText 失败：${it.message}" } }
+                
             return
         }
         val et = findEditText(footer as? View)
@@ -860,7 +867,7 @@ object SwipeMessageOps {
         val method = findNoArgLikeMethod(footer.javaClass, "setMode", Int::class.javaPrimitiveType!!)
             ?: return
         runCatching { method.invoke(footer, mode) }
-            .onFailure { Log2.d { "setMode 失败：${it.message}" } }
+            
     }
 
     private fun findNoArgLikeMethod(clazz: Class<*>, name: String, vararg params: Class<*>): Method? {

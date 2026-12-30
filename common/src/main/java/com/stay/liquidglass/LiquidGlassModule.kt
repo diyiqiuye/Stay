@@ -28,7 +28,6 @@ object LiquidGlassModule {
     @JvmStatic
     fun install(loader: ClassLoader) {
         if (!Prefs.liquidGlassEnabled()) {
-            Log2.i("[$TAG] disabled at process start; no hooks installed")
             return
         }
         if (!installed.compareAndSet(false, true)) return
@@ -44,13 +43,11 @@ object LiquidGlassModule {
             WeChatAdapter.onConfigurationReady(Core.app ?: return, lpparam)
             WeChatAdapter.installHooks(lpparam, spec)
             installEnabledHooks(lpparam, spec)
-            Log2.i("[$TAG] hooks installed")
             main.post {
                 currentLauncherActivity()?.let { activity ->
                     foreground = WeakReference(activity)
                     WeChatAdapter.onConfigurationReady(activity, lpparam)
                     HookCoordinator.onActivityResumed(activity, spec)
-                    Log2.i("[$TAG] scheduled scan on existing LauncherUI")
                 }
             }
         } catch (t: Throwable) {

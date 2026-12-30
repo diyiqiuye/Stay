@@ -1,7 +1,7 @@
 id=Stay
 name=Stay
-version=1.5
-versionCode=105
+version=1.6
+versionCode=106
 author=QiuYe
 description=WeChat, Beyond the Ordinary
 entrypoint=com.stay.zygisk.StayEntry

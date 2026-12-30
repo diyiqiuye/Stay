@@ -14,6 +14,7 @@ import com.stay.core.Log2
 import com.stay.core.Prefs
 import com.stay.aggregation.ConversationAggregation
 import com.stay.dex.Descriptor
+import com.stay.dex.DexKit
 import com.stay.dex.DexKitLoader
 import com.stay.group.GroupResolver
 import com.stay.core.HookCallback
@@ -54,13 +55,12 @@ object CustomAvatars {
                 Hooks.hookMethod(method, object : HookCallback() {
                     override fun beforeHookedMethod(param: HookParam) {
                         runCatching { applyAvatar(param) }
-                            .onFailure { Log2.d { "自定义头像 hook 异常：${it.message}" } }
+                            
                     }
                 })
                 hooked++
             }.onFailure { Log2.w("hook 头像加载失败：${it.message}") }
         }
-        Log2.i("自定义好友头像：解析到 ${methods.size} 个挂点，成功 hook $hooked 个")
     }
 
     private fun applyAvatar(param: HookParam) {
@@ -138,17 +138,27 @@ object CustomAvatars {
         return bitmap
     }
 
-    private fun installContactBridge() {
-        val app = Core.app ?: return
+    private val contactBridgeRegistered = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    fun installContactBridge() {
+        if (!contactBridgeRegistered.compareAndSet(false, true)) return
+        val app = Core.app
+        if (app == null) {
+            contactBridgeRegistered.set(false)
+            return
+        }
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 val requestId = intent.getStringExtra(Core.EXTRA_REQUEST_ID) ?: return
                 Thread {
                     val includeGroups = intent.getBooleanExtra(Core.EXTRA_CONTACTS_INCLUDE_GROUPS, false)
+                    val deadline = android.os.SystemClock.uptimeMillis() + 8_000L
+                    while (!Db.ready() && android.os.SystemClock.uptimeMillis() < deadline) {
+                        runCatching { Thread.sleep(100L) }
+                    }
                     val rows = runCatching {
                         if (includeGroups) GroupResolver.allBlockTargets() else GroupResolver.allFriends()
                     }.getOrDefault(emptyList())
-                    Log2.i("好友列表广播：请求 $requestId 返回 ${rows.size} 条")
                     val array = JSONArray()
                     rows.forEach { row ->
                         array.put(
@@ -162,7 +172,7 @@ object CustomAvatars {
                         .putExtra(Core.EXTRA_REQUEST_ID, requestId)
                         .putExtra(Core.EXTRA_CONTACTS, array.toString())
                     runCatching { app.sendBroadcast(reply) }
-                        .onFailure { Log2.d { "回传好友列表失败：${it.message}" } }
+                        
                 }.apply {
                     name = "ShanhaiContacts"
                     isDaemon = true
@@ -179,8 +189,10 @@ object CustomAvatars {
                 @Suppress("DEPRECATION")
                 app.registerReceiver(receiver, filter)
             }
-            Log2.i("好友列表广播已注册")
-        }.onFailure { Log2.w("注册好友列表广播失败：${it.message}") }
+        }.onFailure {
+            contactBridgeRegistered.set(false)
+            Log2.w("注册好友列表广播失败：${it.message}")
+        }
     }
 
     private fun resolveAvatarMethods(loader: ClassLoader): List<Method> {
@@ -188,8 +200,8 @@ object CustomAvatars {
             Log2.w("DexKit 不可用，跳过自定义头像挂点")
             return emptyList()
         }
-        val bridge = runCatching { DexKitBridge.create(loader, true) }.getOrElse {
-            Log2.e("头像解析：DexKitBridge 创建失败", it)
+        val bridge = DexKit.get(loader) ?: run {
+            Log2.e("头像解析：DexKit 不可用", null)
             return emptyList()
         }
 
@@ -200,7 +212,7 @@ object CustomAvatars {
             runCatching {
                 val descriptor = Descriptor.of(data.className, data.methodName, data.methodSign)
                 methods.add(Descriptor(descriptor).method(loader))
-            }.onFailure { Log2.d { "解析头像方法失败：${data.className} ${data.methodName}" } }
+            }
         }
 
         try {
@@ -284,11 +296,8 @@ object CustomAvatars {
                 }
             }.firstOrNull().let(::add)
 
-            Log2.i("自定义头像挂点：${methods.joinToString { "${it.declaringClass.simpleName}.${it.name}" }}")
         } catch (t: Throwable) {
             Log2.e("头像挂点解析异常", t)
-        } finally {
-            runCatching { bridge.close() }
         }
 
         return methods.toList()

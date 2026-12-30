@@ -58,12 +58,10 @@ object CenterProfileCardHook {
             m.isAccessible = true
             Hooks.hookMethod(m, object : HookCallback() {
                 override fun afterHookedMethod(param: HookParam) {
-                    Log2.d { "资料卡：u 回调 root=${param.args.getOrNull(0)?.javaClass?.name} this=${param.thisObject?.javaClass?.name} enabled=${Prefs.centerProfileCardEnabled()}" }
                     runCatching { onBind(param) }
                         .onFailure { Log2.w("资料卡居中异常：${it.message}", it) }
                 }
             })
-            Log2.i("资料卡居中 hook 已安装：${m.declaringClass.name}.${m.name}")
         }.onFailure { Log2.w("资料卡居中 hook 安装失败：${it.message}") }
     }
 
@@ -281,7 +279,7 @@ object CenterProfileCardHook {
             )
             if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
-        }.onFailure { Log2.d { "资料卡居中：打开个人信息失败 ${it.message}" } }
+        }
     }
 
     private fun dp(context: Context, value: Int): Int =

@@ -4,6 +4,7 @@ import android.app.Application
 import android.util.Log
 import com.stay.core.Core
 import com.stay.core.StayBootstrap
+import com.stay.hook.NotificationReplyHook
 import com.v7878.r8.annotations.DoNotObfuscate
 import com.v7878.r8.annotations.DoNotShrink
 import com.v7878.zygisk.ZygoteLoader
@@ -15,7 +16,9 @@ object StayLoader {
     private val bootstrapped = AtomicBoolean(false)
 
     fun start() {
-        if (ZygoteLoader.getProcessName() != Core.HOST_PACKAGE) return
+        val process = ZygoteLoader.getProcessName()
+        if (!Core.isSupportedProcess(process)) return
+        Core.setProcessName(process)
         Thread({
             var waited = 0
             while (waited < 30_000 && !bootstrapped.get()) {
@@ -42,6 +45,9 @@ object StayLoader {
     @DoNotObfuscate
     private fun onApplicationReady(app: Application) {
         if (!bootstrapped.compareAndSet(false, true)) return
+        if (Core.isMainProcess()) {
+            runCatching { NotificationReplyHook.installReceiverBridge(app.classLoader) }
+        }
         val modulePath = runCatching {
             app.packageManager.getApplicationInfo(Core.MODULE_PACKAGE, 0).sourceDir
         }.getOrNull()

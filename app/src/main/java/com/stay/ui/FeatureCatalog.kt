@@ -33,7 +33,7 @@ internal const val CATEGORY_OTHER = "other"
 internal fun secretFriendsFeatures(): List<FeatureSpec> =
     featureGroups().firstOrNull { it.titleRes == R.string.section_secret_friends }?.features.orEmpty()
 
-/** Features exposed inside another config page rather than as a standalone category row. */
+ 
 internal fun nestedFeatureSpecs(): List<FeatureSpec> = listOf(
     FeatureSpec(Prefs.CONVERSATION_ADD_TO_FOLDER_ENABLED, R.string.feature_conversation_add_to_folder, MiuixIcons.Send, true),
 )
@@ -44,6 +44,9 @@ internal fun featureCategories(): List<FeatureCategory> {
     val moments = groups[R.string.section_moments]?.features.orEmpty()
     val other = groups[R.string.section_other]?.features.orEmpty() + listOf(
         FeatureSpec(Prefs.FAKE_LOCATION_ENABLED, R.string.feature_fake_location, MiuixIcons.Stopwatch, false),
+        FeatureSpec(Prefs.DISABLE_SHARE_SCREENSHOT_TOAST, R.string.disable_share_screenshot_toast, MiuixIcons.Blocklist, false),
+        FeatureSpec(Prefs.SKIP_REWARDED_ADS, R.string.feature_skip_rewarded_ads, MiuixIcons.Blocklist, false),
+        FeatureSpec(Prefs.FAKE_SCAN_CAMERA, R.string.feature_fake_scan_camera, MiuixIcons.GridView, false),
     )
     val recall = listOf(
         FeatureSpec(Prefs.ENABLED, R.string.feature_recall_master, MiuixIcons.Messages, false),
@@ -71,18 +74,32 @@ internal fun allFeatureSpecs(): List<FeatureSpec> =
     (featureCategories().flatMap { it.features } + secretFriendsFeatures() + nestedFeatureSpecs())
         .distinctBy { it.key }
 
+ 
+internal fun mainFeatureSpecs(): List<FeatureSpec> {
+    val secretMaster = secretFriendsFeatures().firstOrNull { it.key == Prefs.HIDE_CONTACTS_ENABLED }
+    return (featureCategories().flatMap { it.features } + listOfNotNull(secretMaster))
+        .distinctBy { it.key }
+}
+
 internal fun featureDescriptionRes(spec: FeatureSpec): Int = when (spec.key) {
     Prefs.ENABLED -> R.string.desc_recall_master
     Prefs.MESSAGE_TIME_ENABLED -> R.string.desc_message_time
     Prefs.SWIPE_OPS_ENABLED -> R.string.desc_swipe_ops
+    Prefs.EDIT_MESSAGE -> R.string.desc_edit_message
+    Prefs.SEND_MEDIA_GROUP -> R.string.desc_send_media_group
     Prefs.FORWARD_MESSAGES_ENABLED -> R.string.desc_forward_messages
     Prefs.AUTO_SPEECH_TO_TEXT -> R.string.desc_auto_speech_to_text
     Prefs.DISABLE_TYPING_STATUS_UPLOADING -> R.string.desc_disable_typing_status
+    Prefs.DISABLE_SHARE_SCREENSHOT_TOAST -> R.string.desc_disable_share_screenshot_toast
+    Prefs.GAME_EMOJI_ENABLED -> R.string.desc_game_emoji
+    Prefs.SKIP_REWARDED_ADS -> R.string.desc_skip_rewarded_ads
+    Prefs.FAKE_SCAN_CAMERA -> R.string.desc_fake_scan_camera
     Prefs.REDIRECT_DOWNLOAD_PATH_ENABLED -> R.string.desc_redirect_download_path
     Prefs.MESSAGE_BLOCK_ENABLED -> R.string.desc_message_block
     Prefs.AUTO_RAW_IMAGE -> R.string.desc_auto_raw_image
     Prefs.AUTO_VIEW_ORIGINAL -> R.string.desc_auto_view_original
     Prefs.FORCE_NOTIFY_UNLIMITED -> R.string.desc_force_notify_unlimited
+    Prefs.NOTIFICATION_REPLY_ENABLED -> R.string.desc_notification_reply
     Prefs.DISABLE_PAT -> R.string.desc_disable_pat
     Prefs.GROUPING_ENABLED -> R.string.desc_grouping
     Prefs.CONVERSATION_AGGREGATION_ENABLED -> R.string.desc_conversation_aggregation
@@ -98,6 +115,8 @@ internal fun featureDescriptionRes(spec: FeatureSpec): Int = when (spec.key) {
     Prefs.MOMENTS_ORIGINAL -> R.string.desc_moments_original
     Prefs.MOMENTS_FAKE_LIKES -> R.string.desc_moments_fake_likes
     Prefs.MOMENTS_COMMENTS_ANTI -> R.string.desc_moments_comments
+    Prefs.MOMENTS_FORWARD -> R.string.desc_moments_forward
+    Prefs.MOMENTS_DETAILS -> R.string.desc_moments_details
     Prefs.LIQUID_GLASS_ENABLED -> R.string.desc_liquid_glass
     Prefs.CENTER_PROFILE_CARD_ENABLED -> R.string.desc_center_profile_card
     Prefs.HIDE_ME_TAB_ENABLED -> R.string.desc_hide_me_tab
@@ -142,7 +161,10 @@ internal fun featureNeedsConfig(key: String): Boolean = when (key) {
     Prefs.HIDE_ME_TAB_ENABLED,
     Prefs.ROUND_AVATAR_ENABLED,
     Prefs.HOME_QUICK_PANEL_ENABLED,
+    Prefs.NOTIFICATION_REPLY_ENABLED,
     Prefs.FAKE_LOCATION_ENABLED,
+    Prefs.MOMENTS_DETAILS,
+    Prefs.BIZ_MESSAGE_LIST,
     Prefs.HIDE_CONTACTS_ENABLED,
     Prefs.HIDE_CONTACTS_MANAGE -> true
     else -> false
@@ -164,7 +186,10 @@ internal fun featureConfigLabelRes(key: String): Int? = when (key) {
     Prefs.HIDE_ME_TAB_ENABLED -> R.string.feature_hide_me_tab
     Prefs.ROUND_AVATAR_ENABLED -> R.string.feature_round_avatar
     Prefs.HOME_QUICK_PANEL_ENABLED -> R.string.feature_home_quick_panel
+    Prefs.NOTIFICATION_REPLY_ENABLED -> R.string.feature_notification_reply
     Prefs.FAKE_LOCATION_ENABLED -> R.string.feature_fake_location
+    Prefs.MOMENTS_DETAILS -> R.string.feature_moments_details
+    Prefs.BIZ_MESSAGE_LIST -> R.string.feature_biz_message_list
     Prefs.HIDE_CONTACTS_ENABLED, Prefs.HIDE_CONTACTS_MANAGE -> R.string.feature_hide_contacts
     else -> null
 }

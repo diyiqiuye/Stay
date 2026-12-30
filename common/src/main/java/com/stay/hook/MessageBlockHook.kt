@@ -42,7 +42,6 @@ object MessageBlockHook {
                 allowMessageInsert(table, values)
         })
         installConversationMenuHook()
-        Log2.i("[$TAG] installed enabled=${Prefs.messageBlockEnabled()} blocked=${Prefs.blockedMessageTalkers().size}")
     }
 
     private fun allowMessageInsert(table: String, values: ContentValues): Boolean {
@@ -57,7 +56,6 @@ object MessageBlockHook {
 
         val type = intValue(values, "type")
         val svrId = longValue(values, "msgSvrId")
-        Log2.i("[$TAG] blocked incoming message talker=$talker type=$type msgSvrId=$svrId")
         return false
     }
 
@@ -87,7 +85,7 @@ object MessageBlockHook {
                             0,
                             if (blocked) MENU_TITLE_UNBLOCK else MENU_TITLE_BLOCK,
                         )
-                    }.onFailure { Log2.d { "[$TAG] add block menu failed: ${it.message}" } }
+                    }
                 }
             })
             Hooks.hookMethod(selectMethod, object : HookCallback() {
@@ -101,7 +99,6 @@ object MessageBlockHook {
                     toggleTalker(context.activity, context.talker)
                 }
             })
-            Log2.i("[$TAG] conversation long-press menu hook installed")
         }.onFailure { Log2.w("[$TAG] hook conversation menu failed: ${it.message}") }
     }
 
@@ -111,7 +108,6 @@ object MessageBlockHook {
         val next = if (blocked) current - talker else current + talker
         Prefs.setRemoteStringSet(Prefs.MESSAGE_BLOCK_TALKERS, next)
         broadcastTalkers(next)
-        Log2.i("[$TAG] menu toggle talker=$talker blocked=${!blocked} total=${next.size}")
         toast(activity, if (blocked) "已取消屏蔽该会话消息" else "已屏蔽该会话消息")
     }
 

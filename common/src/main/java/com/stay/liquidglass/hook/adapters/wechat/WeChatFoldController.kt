@@ -10,6 +10,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import com.stay.liquidglass.hook.GlassHostLayout
+import com.stay.core.HomeQuickPanelLongPressAction
 import com.stay.core.Prefs
 import com.stay.liquidglass.hook.adapters.AdapterBarLayout
 import com.stay.liquidglass.compat.XposedBridge
@@ -135,10 +136,15 @@ internal class WeChatFoldController {
             proxy.onPanelToggle = {
                 HomeQuickPanel.toggle(proxy, root, host.config)
             }
-            val longPressFold: (() -> Unit)? = if (Prefs.homeQuickPanelLongPressFold()) {
-                { toggleFoldedChats(root) }
-            } else {
-                null
+            WeChatFoldPresentation.nativeAction(root)?.state()
+            val longPressFold: (() -> Unit)? = when (Prefs.homeQuickPanelLongPressAction()) {
+                HomeQuickPanelLongPressAction.OPEN_FOLDED -> {
+                    { toggleFoldedChats(root) }
+                }
+                HomeQuickPanelLongPressAction.TOGGLE_PINNED -> {
+                    { togglePinnedChats(root) }
+                }
+                HomeQuickPanelLongPressAction.NONE -> null
             }
             proxy.onLongClick = longPressFold
             proxy.showAnimated()
@@ -409,6 +415,13 @@ internal class WeChatFoldController {
         }
         if (!host.barVisibilityTarget || host.alpha <= 0f) proxy.stopInteraction()
         positionButton(host, proxy)
+    }
+
+    private fun togglePinnedChats(root: View) {
+        val action = WeChatFoldPresentation.nativeAction(root)
+        if (action != null && action.toggle()) return
+        XposedBridge.log("[OfflineGlass][WeChatFoldBar] toggle pinned chats unavailable")
+        toast(root.context, "收合置顶聊天失败")
     }
 
     private fun toggleFoldedChats(root: View) {

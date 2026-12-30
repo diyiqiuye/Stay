@@ -84,6 +84,10 @@ object SymbolKeys {
 
     const val SEND_MSG_CTOR = "d_sendMsgCtor"
 
+    const val SEND_MSG_PARAM = "c_sendMsgParam"
+
+    const val SEND_MSG_FACTORY = "d_sendMsgFactory"
+
     const val NET_QUEUE_GETTER = "d_netQueueGetter"
 
     const val NET_QUEUE_ENQUEUE = "d_netQueueEnqueue"
@@ -152,6 +156,10 @@ object SymbolKeys {
     const val REDIRECT_COPY_FILE = "d_redirectCopyFile"
     const val REDIRECT_ATTACH_INFO = "d_redirectAttachInfo"
 
+    const val SCREENSHOT_BOTTOM_SHEET = "d_screenshotBottomSheet"
+
+    const val SCREENSHOT_ACTION_OVERLAY = "d_screenshotActionOverlay"
+
     val CORE = listOf(XML_PARSER, REVOKE_CTOR, REVOKE_END)
 
     val ALL = CORE + listOf(GET_STORAGE, SQLITE_WRAPPER, CHAT_BIND, CHAT_RECYCLED) +
@@ -168,6 +176,7 @@ object SymbolKeys {
         ) +
         listOf(
             SWIPE_CONTAINER_INTERCEPT, CHAT_FOOTER_HIDE, SEND_MSG_CTOR,
+            SEND_MSG_PARAM, SEND_MSG_FACTORY,
             NET_QUEUE_GETTER, NET_QUEUE_ENQUEUE,
             MSG_STORAGE_SERVICE, MSG_STORAGE_GETTER, MSG_GET_BY_TALKER_SVRID,
             IMG_STORAGE_GETTER, IMG_MD5, IMG_SEND,
@@ -181,5 +190,6 @@ object SymbolKeys {
             MSG_INFO_CLASS, MSG_INFO_IS_TRANSFORMED, VOICE_LOGIC_CLASS, VOICE_MARK_PLAYED,
             REDIRECT_DOWNLOAD_FILE, REDIRECT_INIT_ATTACH, REDIRECT_INSERT_ATTACH,
             REDIRECT_MOVE_FILE, REDIRECT_COPY_FILE, REDIRECT_ATTACH_INFO,
+            SCREENSHOT_BOTTOM_SHEET, SCREENSHOT_ACTION_OVERLAY,
         )
 }

@@ -18,6 +18,7 @@ import com.stay.core.Hooks
 import com.stay.core.Log2
 import com.stay.core.Prefs
 import com.stay.dex.Descriptor
+import com.stay.dex.DexKit
 import com.stay.dex.DexKitLoader
 import com.stay.dex.Symbols
 import org.luckypray.dexkit.DexKitBridge
@@ -88,16 +89,12 @@ object ForwardMessagesHook {
             Log2.w("[$TAG] DexKit 不可用，跳过菜单 hook")
             return
         }
-        val bridge = runCatching { DexKitBridge.create(loader, true) }.getOrNull() ?: run {
-            Log2.w("[$TAG] DexKitBridge 创建失败")
-            return
-        }
+        val bridge = DexKit.get(loader) ?: run { Log2.w("[$TAG] DexKit 不可用"); return }
         try {
             hookSingleMenu(loader, bridge)
             hookMultiMenu(loader, bridge)
-            Log2.i("[$TAG] 转发消息 hook 安装完成")
-        } finally {
-            runCatching { bridge.close() }
+        } catch (t: Throwable) {
+            Log2.w("[$TAG] 转发消息 hook 安装异常：${t.message}", t)
         }
     }
 
@@ -117,7 +114,7 @@ object ForwardMessagesHook {
                     if (currentActivity?.get() === activity) currentActivity = null
                 }
             })
-        }.onFailure { Log2.d { "[$TAG] 注册 Activity 跟踪失败：${it.message}" } }
+        }
     }
 
     private fun hookSingleMenu(loader: ClassLoader, bridge: DexKitBridge) {
@@ -137,8 +134,6 @@ object ForwardMessagesHook {
         }.getOrNull()
         val createMethod = create?.let { resolve(loader, it) }
         val selectMethod = select?.let { resolve(loader, it) }
-        Log2.i("[$TAG] 单消息菜单 create=${createMethod?.declaringClass?.name}.${createMethod?.name}, " +
-            "select=${selectMethod?.declaringClass?.name}.${selectMethod?.name}")
         if (createMethod != null) {
             runCatching {
                 Hooks.hookMethod(createMethod, object : HookCallback() {
@@ -150,7 +145,7 @@ object ForwardMessagesHook {
                             if (nativeMessageFromTag(view.tag) == null) return
                             currentView = WeakReference(view)
                             addMenuItem(menu, view)
-                        }.onFailure { Log2.d { "[$TAG] 添加单消息转发菜单失败：${it.message}" } }
+                        }
                     }
                 })
             }.onFailure { Log2.w("[$TAG] hook 单消息菜单创建失败：${it.message}") }
@@ -170,7 +165,7 @@ object ForwardMessagesHook {
                             val activity = view?.context?.let(::findActivity) ?: currentActivity?.get() ?: return
                             openSelector(activity, listOf(ForwardItem.from(MessageInfo(native))))
                             suppressResult(param)
-                        }.onFailure { Log2.d { "[$TAG] 单消息转发失败：${it.message}" } }
+                        }
                     }
                 })
             }.onFailure { Log2.w("[$TAG] hook 单消息菜单点击失败：${it.message}") }
@@ -203,8 +198,6 @@ object ForwardMessagesHook {
         }.getOrNull()
         val createMethod = create?.let { resolve(loader, it) }
         val clickMethod = click?.let { resolve(loader, it) }
-        Log2.i("[$TAG] 多选菜单 create=${createMethod?.declaringClass?.name}.${createMethod?.name}, " +
-            "click=${clickMethod?.declaringClass?.name}.${clickMethod?.name}")
         if (createMethod != null) {
             runCatching {
                 Hooks.hookMethod(createMethod, object : HookCallback() {
@@ -217,7 +210,7 @@ object ForwardMessagesHook {
                                 ?: currentActivity?.get()?.window?.decorView
                                 ?: return
                             addMenuItem(menu, view)
-                        }.onFailure { Log2.d { "[$TAG] 添加多选转发菜单失败：${it.message}" } }
+                        }
                     }
                 })
             }.onFailure { Log2.w("[$TAG] hook 多选菜单创建失败：${it.message}") }
@@ -238,7 +231,7 @@ object ForwardMessagesHook {
                             val activity = currentActivity?.get() ?: return
                             openSelector(activity, natives.map { ForwardItem.from(MessageInfo(it)) })
                             suppressResult(param)
-                        }.onFailure { Log2.d { "[$TAG] 多选转发失败：${it.message}" } }
+                        }
                     }
                 })
             }.onFailure { Log2.w("[$TAG] hook 多选菜单点击失败：${it.message}") }
@@ -266,7 +259,7 @@ object ForwardMessagesHook {
             } else {
                 methods.firstOrNull()?.invoke(menu, MENU_ID, MENU_TEXT)
             }
-        }.onFailure { Log2.d { "[$TAG] 添加菜单项失败：${it.message}" } }
+        }
     }
 
     private fun suppressResult(param: HookParam) {
@@ -286,7 +279,6 @@ object ForwardMessagesHook {
                 putExtra("scene_from", 0)
             }
             activity.startActivityForResult(intent, REQ_SELECT_TARGETS)
-            Log2.i("[$TAG] 打开原生选择器，待转发 ${items.size} 条")
         }.onFailure {
             pendingItems = emptyList()
             Log2.w("[$TAG] 打开原生选择器失败：${it.message}")
@@ -318,7 +310,6 @@ object ForwardMessagesHook {
                     forwardAsync(activity.applicationContext, targets, items)
                 }
             })
-            Log2.i("[$TAG] onActivityResult hook 已安装")
         }.onFailure { Log2.w("[$TAG] hook onActivityResult 失败：${it.message}") }
     }
 
@@ -351,7 +342,6 @@ object ForwardMessagesHook {
                     ).show()
                 }
             }
-            Log2.i("[$TAG] 转发结束：$finalSuccess/$total")
         }, "Stay-ForwardMessages").apply {
             isDaemon = true
             start()
@@ -388,7 +378,17 @@ object ForwardMessagesHook {
         return text
     }
 
+    internal fun sendTextMessage(toUser: String, text: String): Boolean = sendText(toUser, text)
+
     private fun sendText(toUser: String, text: String): Boolean {
+        val paramClass = Symbols.sendMsgParamClass
+        val factory = Symbols.sendMsgParamFactory
+        if (paramClass != null && factory != null) {
+            return runCatching { sendTextNative(paramClass, factory, toUser, text) }
+                .onFailure { Log2.w("[$TAG] sendText(native) failed: ${it.message}") }
+                .getOrDefault(false)
+        }
+        Log2.w("[$TAG] sendText: native send entry unresolved")
         val ctor = Symbols.sendMsgCtor ?: run {
             Log2.w("[$TAG] sendText: NetSceneSendMsg 构造器未解析")
             return false
@@ -404,6 +404,71 @@ object ForwardMessagesHook {
             val queue = queueGetter.invoke(null) ?: return false
             enqueue.invoke(queue, scene) as? Boolean ?: false
         }.onFailure { Log2.w("[$TAG] sendText 失败：${it.message}") }.getOrDefault(false)
+    }
+
+    private fun sendTextNative(s1Class: Class<*>, factory: Method, toUser: String, text: String): Boolean {
+        factory.isAccessible = true
+        val params = factory.invoke(null, toUser) ?: return false
+        val special = isSpecialTalker(toUser)
+        if (!setDeclaredField(params, "d", text)) {
+            Log2.w("[$TAG] sendText native: s1 content field missing")
+            return false
+        }
+        if (!setDeclaredField(params, "e", 1)) {
+            Log2.w("[$TAG] sendText native: s1 type field missing")
+            return false
+        }
+        if (!setDeclaredField(params, "f", 0)) {
+            Log2.w("[$TAG] sendText native: s1 flag field missing")
+            return false
+        }
+        if (!setDeclaredField(params, "i", if (special) 4 else 0)) {
+            Log2.w("[$TAG] sendText native: s1 mode field missing")
+            return false
+        }
+        return if (special) {
+            val create = s1Class.declaredMethods.firstOrNull { m ->
+                m.parameterCount == 0 && m.returnType != Void.TYPE &&
+                    m.returnType != String::class.java && !m.returnType.isPrimitive
+            } ?: error("s1 create method not found")
+            create.isAccessible = true
+            val wrapper = create.invoke(params) ?: error("scene wrapper null")
+            val enqueue = wrapper.javaClass.declaredMethods.firstOrNull { m ->
+                m.parameterCount == 0 &&
+                    (m.returnType == Boolean::class.javaPrimitiveType || m.returnType == java.lang.Boolean::class.java)
+            } ?: error("scene enqueue method not found")
+            enqueue.isAccessible = true
+            (enqueue.invoke(wrapper) as? Boolean) ?: false
+        } else {
+            val execute = s1Class.declaredMethods.firstOrNull { m ->
+                m.parameterCount == 0 && m.returnType == Void.TYPE
+            } ?: error("s1 execute method not found")
+            execute.isAccessible = true
+            execute.invoke(params)
+            true
+        }
+    }
+
+    private fun setDeclaredField(target: Any, name: String, value: Any?): Boolean {
+        val field = target.javaClass.declaredFields.firstOrNull { it.name == name } ?: return false
+        field.isAccessible = true
+        field.set(target, value)
+        return true
+    }
+
+    private fun isSpecialTalker(talker: String): Boolean {
+        val lower = talker.lowercase()
+        return lower.endsWith("@weclaw") ||
+            lower.endsWith("@findermsg") ||
+            lower.endsWith("@gamelifesess") ||
+            lower.endsWith("@status") ||
+            lower.endsWith("@bizfansmsg") ||
+            lower.endsWith("@picfansmsg") ||
+            lower.endsWith("@bizfansb2bmsg") ||
+            lower.endsWith("@picfansb2bmsg") ||
+            lower.endsWith("@zhugemsg") ||
+            lower.endsWith("@zhugepublic") ||
+            lower.endsWith("@zhugeprivate")
     }
 
     private fun buildSendMsgArgs(ctor: Constructor<*>, toUser: String, content: String): Array<Any?>? {
@@ -481,7 +546,7 @@ object ForwardMessagesHook {
             md5Method.isAccessible = true
             val storage = getter.invoke(null) ?: return null
             md5Method.invoke(storage, nativeMessage) as? String
-        }.onFailure { Log2.d { "[$TAG] 获取图片 MD5 失败：${it.message}" } }.getOrNull()
+        }.getOrNull()
     }
 
     private fun sendEmoji(toUser: String, item: ForwardItem): Boolean {

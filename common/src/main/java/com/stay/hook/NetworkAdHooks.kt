@@ -84,10 +84,6 @@ object NetworkAdHooks {
                     }
                 },
             )
-            Log2.i(
-                "[$TAG] installed dispatch=${dispatch.declaringClass.name}.${dispatch.name}, " +
-                    "callback=${callback.name}",
-            )
         }.onFailure { Log2.w("[$TAG] hook dispatch failed: ${it.message}") }
     }
 
@@ -107,7 +103,6 @@ object NetworkAdHooks {
         if (wxpBytes != null) {
             val tampered = tamper(uri, cgiId, wxpBytes) ?: return
             invokeWithArgs(resp, "setWXPRespData", tampered)
-            Log2.i("[$TAG] tampered WXP response uri=$uri cgiId=$cgiId")
             return
         }
 
@@ -116,7 +111,6 @@ object NetworkAdHooks {
         val bytes = invokeNoArg(respPb, "toByteArray") as? ByteArray ?: return
         val tampered = tamper(uri, cgiId, bytes) ?: return
         if (invokeParseFrom(respPb, tampered)) {
-            Log2.i("[$TAG] tampered response uri=$uri cgiId=$cgiId")
         }
     }
 
@@ -170,7 +164,6 @@ object NetworkAdHooks {
             cleared += stripAdCreatives(root)
             if (cleared == 0) return null
             data.applyViewJson(root, true)
-            Log2.i("[$TAG] official account ads cleared=$cleared uri=$uri")
             data.toPacketBytes()
         }.onFailure {
             Log2.w("[$TAG] official account tamper failed uri=$uri: ${it.message}")

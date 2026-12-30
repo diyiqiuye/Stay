@@ -84,6 +84,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -92,6 +93,7 @@ import androidx.compose.ui.unit.dp
 import com.stay.R
 import com.stay.core.Core
 import com.stay.core.DownloadRedirectConfig
+import com.stay.core.HomeQuickPanelLongPressAction
 import com.stay.core.Prefs
 import com.stay.core.UpdateCenter
 import com.stay.core.UpdateCheckResult
@@ -604,7 +606,9 @@ class MainActivity : ComponentActivity() {
         var activeGroup by remember { mutableStateOf<FeatureGroup?>(null) }
         var returnToGroupAfterFakeLocation by remember { mutableStateOf(false) }
         var showModifyFriendsCountDialog by remember { mutableStateOf(false) }
-        var showHideContactsDialog by remember { mutableStateOf(false) }
+        var showHideContactsSelector by remember { mutableStateOf(false) }
+        var showAvatarSelector by remember { mutableStateOf(false) }
+        var selectorRevision by remember { mutableIntStateOf(0) }
         var showBeautifyDialog by remember { mutableStateOf(false) }
         var showCenterProfileDialog by remember { mutableStateOf(false) }
         var showHideMeDialog by remember { mutableStateOf(false) }
@@ -616,6 +620,8 @@ class MainActivity : ComponentActivity() {
         var showConversationFoldersDialog by remember { mutableStateOf(false) }
         var showNoticeDialog by remember { mutableStateOf(false) }
         var returnToGroupAfterNotice by remember { mutableStateOf(false) }
+        var showMomentsDetailsDialog by remember { mutableStateOf(false) }
+        var returnToGroupAfterMomentsDetails by remember { mutableStateOf(false) }
 
         LaunchedEffect(openFakeLocation) {
             if (openFakeLocation) {
@@ -724,7 +730,7 @@ class MainActivity : ComponentActivity() {
             title = group?.let { stringResource(it.titleRes) } ?: "",
             onDismissRequest = { showGroupDialog = false },
             onDismissFinished = {
-                if (!showGroupDialog && !showFakeLocationDialog && !showNoticeDialog) activeGroup = null
+                if (!showGroupDialog && !showFakeLocationDialog && !showNoticeDialog && !showMomentsDetailsDialog) activeGroup = null
             },
         ) {
             if (group != null) {
@@ -735,15 +741,27 @@ class MainActivity : ComponentActivity() {
                             val isGroupingRow = spec.key == Prefs.GROUPING_ENABLED ||
                                 spec.key == Prefs.CONVERSATION_AGGREGATION_ENABLED
                             val isModifyCountRow = spec.key == Prefs.MODIFY_FRIENDS_COUNT_ENABLED
-                            if (isGroupingRow || isModifyCountRow) {
+                            val isCustomAvatarRow = spec.key == Prefs.CUSTOM_AVATAR_ENABLED
+                            if (isGroupingRow || isModifyCountRow || isCustomAvatarRow) {
                                 val summaryRes = when (spec.key) {
                                     Prefs.CONVERSATION_AGGREGATION_ENABLED -> R.string.conversation_aggregation_summary
                                     Prefs.GROUPING_ENABLED -> R.string.feature_grouping_summary
+                                    Prefs.CUSTOM_AVATAR_ENABLED -> R.string.desc_custom_avatar
                                     else -> null
+                                }
+                                val summary = if (isCustomAvatarRow) {
+                                    val count = selectorRevision.let { uiReadAvatarMap(prefs).size }
+                                    val base = summaryRes?.let { stringResource(it) }.orEmpty()
+                                    listOfNotNull(
+                                        base.ifBlank { null },
+                                        stringResource(R.string.selector_avatar_set_count, count),
+                                    ).joinToString(" · ")
+                                } else {
+                                    summaryRes?.let { stringResource(it) }
                                 }
                                 BasicComponent(
                                     title = stringResource(spec.titleRes),
-                                    summary = summaryRes?.let { stringResource(it) },
+                                    summary = summary,
                                     startAction = {
                                         Icon(
                                             imageVector = spec.icon,
@@ -758,11 +776,20 @@ class MainActivity : ComponentActivity() {
                                         )
                                     },
                                     onClick = {
-                                        showGroupDialog = false
                                         when (spec.key) {
-                                            Prefs.CONVERSATION_AGGREGATION_ENABLED -> showConversationFoldersDialog = true
-                                            Prefs.GROUPING_ENABLED -> showGroupingDialog = true
-                                            Prefs.MODIFY_FRIENDS_COUNT_ENABLED -> showModifyFriendsCountDialog = true
+                                            Prefs.CONVERSATION_AGGREGATION_ENABLED -> {
+                                                showGroupDialog = false
+                                                showConversationFoldersDialog = true
+                                            }
+                                            Prefs.GROUPING_ENABLED -> {
+                                                showGroupDialog = false
+                                                showGroupingDialog = true
+                                            }
+                                            Prefs.MODIFY_FRIENDS_COUNT_ENABLED -> {
+                                                showGroupDialog = false
+                                                showModifyFriendsCountDialog = true
+                                            }
+                                            Prefs.CUSTOM_AVATAR_ENABLED -> showAvatarSelector = true
                                         }
                                     },
                                 )
@@ -803,11 +830,36 @@ class MainActivity : ComponentActivity() {
                                         showNoticeDialog = true
                                     },
                                 )
-                            } else if (spec.key == Prefs.HIDE_CONTACTS_MANAGE) {
-                                val count = prefs.getStringSet(Prefs.HIDDEN_CONTACTS, emptySet())?.size ?: 0
+                            } else if (spec.key == Prefs.MOMENTS_DETAILS) {
                                 BasicComponent(
                                     title = stringResource(spec.titleRes),
-                                    summary = stringResource(R.string.hide_contacts_saved_count, count),
+                                    summary = stringResource(R.string.moments_details_row_summary),
+                                    startAction = {
+                                        Icon(
+                                            imageVector = spec.icon,
+                                            contentDescription = null,
+                                            tint = MiuixTheme.colorScheme.primary,
+                                        )
+                                    },
+                                    endActions = {
+                                        Switch(
+                                            checked = checked,
+                                            onCheckedChange = { setFeature(spec, it) },
+                                        )
+                                    },
+                                    onClick = {
+                                        returnToGroupAfterMomentsDetails = true
+                                        showGroupDialog = false
+                                        showMomentsDetailsDialog = true
+                                    },
+                                )
+                            } else if (spec.key == Prefs.HIDE_CONTACTS_MANAGE) {
+                                val count = selectorRevision.let {
+                                    prefs.getStringSet(Prefs.HIDDEN_CONTACTS, emptySet())?.size ?: 0
+                                }
+                                BasicComponent(
+                                    title = stringResource(spec.titleRes),
+                                    summary = stringResource(R.string.selector_selected_count, count),
                                     startAction = {
                                         Icon(
                                             imageVector = spec.icon,
@@ -816,8 +868,7 @@ class MainActivity : ComponentActivity() {
                                         )
                                     },
                                     onClick = {
-                                        showGroupDialog = false
-                                        showHideContactsDialog = true
+                                        showHideContactsSelector = true
                                     },
                                 )
                             } else {
@@ -907,10 +958,43 @@ class MainActivity : ComponentActivity() {
             onDismiss = { showModifyFriendsCountDialog = false },
         )
 
-        HideContactsDialog(
-            show = showHideContactsDialog,
-            onDismiss = { showHideContactsDialog = false },
-        )
+        MiuixSelectorOverlay(
+            show = showHideContactsSelector,
+            onDismiss = {
+                showHideContactsSelector = false
+                selectorRevision++
+            },
+        ) {
+            UnifiedContactSelector(
+                style = UiStyle.MIUIX,
+                title = stringResource(R.string.hide_contacts_selector_title),
+                source = ContactSelectorSource.CONTACTS,
+                prefsKey = Prefs.HIDDEN_CONTACTS,
+                onBack = {
+                    showHideContactsSelector = false
+                    selectorRevision++
+                },
+            )
+        }
+
+        MiuixSelectorOverlay(
+            show = showAvatarSelector,
+            onDismiss = {
+                showAvatarSelector = false
+                selectorRevision++
+            },
+        ) {
+            UnifiedContactSelector(
+                style = UiStyle.MIUIX,
+                title = stringResource(R.string.selector_title_avatar),
+                source = ContactSelectorSource.CONTACTS,
+                avatarMode = true,
+                onBack = {
+                    showAvatarSelector = false
+                    selectorRevision++
+                },
+            )
+        }
 
         BeautifyDialog(
             show = showBeautifyDialog,
@@ -991,6 +1075,17 @@ class MainActivity : ComponentActivity() {
             },
         )
 
+        MomentsDetailsDialog(
+            show = showMomentsDetailsDialog,
+            onDismiss = {
+                showMomentsDetailsDialog = false
+                if (returnToGroupAfterMomentsDetails) {
+                    returnToGroupAfterMomentsDetails = false
+                    showGroupDialog = true
+                }
+            },
+        )
+
         RoundAvatarDialog(
             show = showRoundAvatarDialog,
             onDismiss = {
@@ -1008,6 +1103,64 @@ class MainActivity : ComponentActivity() {
             show = showConversationFoldersDialog,
             onDismiss = { showConversationFoldersDialog = false },
         )
+    }
+
+    @Composable
+    private fun NotificationReplyDialog(
+        show: Boolean,
+        onDismiss: () -> Unit,
+    ) {
+        val context = LocalContext.current
+        val prefs = remember(context) { modulePreferences(context) }
+        var enabled by remember(show) {
+            mutableStateOf(prefs.getBoolean(Prefs.NOTIFICATION_REPLY_ENABLED, false))
+        }
+        var closeOnSend by remember(show) {
+            mutableStateOf(prefs.getBoolean(Prefs.NOTIFICATION_REPLY_CLOSE_ON_SEND, true))
+        }
+        var markRead by remember(show) {
+            mutableStateOf(prefs.getBoolean(Prefs.NOTIFICATION_REPLY_MARK_READ, true))
+        }
+        SuperDialog(
+            show = show,
+            title = stringResource(R.string.feature_notification_reply),
+            onDismissRequest = onDismiss,
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                SuperSwitch(
+                    checked = enabled,
+                    onCheckedChange = {
+                        enabled = it
+                        prefs.edit().putBoolean(Prefs.NOTIFICATION_REPLY_ENABLED, it).apply()
+                    },
+                    title = stringResource(R.string.feature_notification_reply),
+                    summary = stringResource(R.string.desc_notification_reply),
+                )
+                SuperSwitch(
+                    checked = closeOnSend,
+                    onCheckedChange = {
+                        closeOnSend = it
+                        prefs.edit().putBoolean(Prefs.NOTIFICATION_REPLY_CLOSE_ON_SEND, it).apply()
+                    },
+                    title = stringResource(R.string.notification_reply_close_on_send),
+                    summary = stringResource(R.string.notification_reply_close_on_send_summary),
+                )
+                SuperSwitch(
+                    checked = markRead,
+                    onCheckedChange = {
+                        markRead = it
+                        prefs.edit().putBoolean(Prefs.NOTIFICATION_REPLY_MARK_READ, it).apply()
+                    },
+                    title = stringResource(R.string.notification_reply_mark_read),
+                    summary = stringResource(R.string.notification_reply_mark_read_summary),
+                )
+                TextButton(
+                    text = stringResource(R.string.dialog_done),
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
     }
 
     @Composable
@@ -1068,6 +1221,235 @@ class MainActivity : ComponentActivity() {
                         },
                         modifier = Modifier.weight(1f),
                     )
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun MomentsDetailsDialog(
+        show: Boolean,
+        onDismiss: () -> Unit,
+    ) {
+        val context = LocalContext.current
+        val prefs = remember(context) { modulePreferences(context) }
+        var textFormat by remember(show) { mutableStateOf(Prefs.momentsDetailsText()) }
+        var timeFormat by remember(show) { mutableStateOf(Prefs.momentsDetailsTime()) }
+        var hideGroup by remember(show) {
+            mutableStateOf(prefs.getBoolean(Prefs.MOMENTS_DETAILS_HIDE_GROUP, false))
+        }
+        val lightColors = remember(show) {
+            mutableStateMapOf<String, String>().apply {
+                MOMENTS_DETAILS_COLOR_FIELDS.forEach { (key, _) ->
+                    put(key, Prefs.momentsDetailsColor(key, false).orEmpty())
+                }
+            }
+        }
+        val darkColors = remember(show) {
+            mutableStateMapOf<String, String>().apply {
+                MOMENTS_DETAILS_COLOR_FIELDS.forEach { (key, _) ->
+                    put(key, Prefs.momentsDetailsColor(key, true).orEmpty())
+                }
+            }
+        }
+        var editingColor by remember(show) { mutableStateOf<MomentColorTarget?>(null) }
+        var editingDraft by remember(show) { mutableStateOf("") }
+        fun applyColor(target: MomentColorTarget, value: String) {
+            if (target.dark) darkColors[target.key] = value else lightColors[target.key] = value
+        }
+        val target = editingColor
+        val pickerTitle = target?.let { t ->
+            val labelRes = MOMENTS_DETAILS_COLOR_FIELDS.firstOrNull { it.first == t.key }?.second
+            val label = labelRes?.let { stringResource(it) }.orEmpty()
+            label + " · " + stringResource(
+                if (t.dark) R.string.moments_details_color_dark else R.string.moments_details_color_light,
+            )
+        }
+        SuperDialog(
+            show = show,
+            title = pickerTitle ?: stringResource(R.string.feature_moments_details),
+            onDismissRequest = {
+                if (target != null) editingColor = null else onDismiss()
+            },
+        ) {
+            if (target != null) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 520.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    MomentColorSwatchGrid(
+                        selected = editingDraft,
+                        outline = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.25f),
+                        accent = MiuixTheme.colorScheme.primary,
+                        onPick = { picked ->
+                            applyColor(target, picked)
+                            editingColor = null
+                        },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                        TextButton(
+                            text = stringResource(R.string.moments_details_color_default),
+                            onClick = {
+                                applyColor(target, "")
+                                editingColor = null
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    TextField(
+                        value = editingDraft,
+                        onValueChange = { editingDraft = it },
+                        label = stringResource(R.string.moments_details_color_custom),
+                        useLabelAsPlaceholder = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.moments_details_color_hint),
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 4.dp),
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                    ) {
+                        TextButton(
+                            text = stringResource(R.string.message_time_cancel),
+                            onClick = { editingColor = null },
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            text = stringResource(R.string.message_time_save),
+                            onClick = {
+                                applyColor(target, editingDraft.trim())
+                                editingColor = null
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 520.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    TextField(
+                        value = textFormat,
+                        onValueChange = { textFormat = it },
+                        label = stringResource(R.string.moments_details_text),
+                        useLabelAsPlaceholder = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.moments_details_placeholders),
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 4.dp),
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        MOMENTS_DETAILS_PLACEHOLDERS.forEach { (_, token) ->
+                            MiuixPlaceholderChip(token) {
+                                textFormat += token
+                            }
+                        }
+                    }
+                    TextField(
+                        value = timeFormat,
+                        onValueChange = { timeFormat = it },
+                        label = stringResource(R.string.moments_details_time),
+                        useLabelAsPlaceholder = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.moments_details_colors),
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 2.dp),
+                    )
+                    MOMENTS_DETAILS_COLOR_FIELDS.forEach { (key, labelRes) ->
+                        val label = stringResource(labelRes)
+                        val lightValue = lightColors[key].orEmpty()
+                        val darkValue = darkColors[key].orEmpty()
+                        BasicComponent(
+                            title = label + " · " + stringResource(R.string.moments_details_color_light),
+                            summary = lightValue.ifBlank { stringResource(R.string.moments_details_color_default_value) },
+                            startAction = {
+                                MomentColorPreview(
+                                    value = lightValue,
+                                    outline = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.25f),
+                                )
+                            },
+                            onClick = {
+                                editingDraft = lightValue
+                                editingColor = MomentColorTarget(key, false)
+                            },
+                        )
+                        BasicComponent(
+                            title = label + " · " + stringResource(R.string.moments_details_color_dark),
+                            summary = darkValue.ifBlank { stringResource(R.string.moments_details_color_default_value) },
+                            startAction = {
+                                MomentColorPreview(
+                                    value = darkValue,
+                                    outline = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.25f),
+                                )
+                            },
+                            onClick = {
+                                editingDraft = darkValue
+                                editingColor = MomentColorTarget(key, true)
+                            },
+                        )
+                    }
+                    SuperSwitch(
+                        checked = hideGroup,
+                        onCheckedChange = { hideGroup = it },
+                        title = stringResource(R.string.moments_details_hide_group),
+                        summary = stringResource(R.string.moments_details_hide_group_summary),
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                    ) {
+                        TextButton(
+                            text = stringResource(R.string.message_time_cancel),
+                            onClick = onDismiss,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            text = stringResource(R.string.message_time_save),
+                            onClick = {
+                                val editor = prefs.edit()
+                                    .putString(Prefs.MOMENTS_DETAILS_TEXT, textFormat)
+                                    .putString(Prefs.MOMENTS_DETAILS_TIME, timeFormat)
+                                    .putBoolean(Prefs.MOMENTS_DETAILS_HIDE_GROUP, hideGroup)
+                                MOMENTS_DETAILS_COLOR_FIELDS.forEach { (key, _) ->
+                                    editor.putString(Prefs.momentsDetailsColorKey(key, false), lightColors[key].orEmpty())
+                                    editor.putString(Prefs.momentsDetailsColorKey(key, true), darkColors[key].orEmpty())
+                                }
+                                editor.apply()
+                                onDismiss()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         }
@@ -1350,6 +1732,7 @@ class MainActivity : ComponentActivity() {
         var roundAvatarEnabled by remember(show) {
             mutableStateOf(prefs.getBoolean(Prefs.ROUND_AVATAR_ENABLED, false))
         }
+        var showWallpaperDialog by remember { mutableStateOf(false) }
 
         SuperDialog(
             show = show,
@@ -1474,6 +1857,19 @@ class MainActivity : ComponentActivity() {
                         },
                         onClick = onOpenHomeQuickPanel,
                     )
+                    HorizontalDivider(Modifier.padding(start = 16.dp))
+                    BasicComponent(
+                        title = stringResource(R.string.wallpaper_title),
+                        summary = stringResource(R.string.wallpaper_desc),
+                        startAction = {
+                            Icon(
+                                imageVector = MiuixIcons.GridView,
+                                contentDescription = null,
+                                tint = MiuixTheme.colorScheme.primary,
+                            )
+                        },
+                        onClick = { showWallpaperDialog = true },
+                    )
                 }
 
                 Spacer(Modifier.height(8.dp))
@@ -1482,6 +1878,128 @@ class MainActivity : ComponentActivity() {
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
+        }
+        MiuixWallpaperDialog(
+            show = showWallpaperDialog,
+            onDismiss = { showWallpaperDialog = false },
+        )
+    }
+
+    @Composable
+    private fun MiuixWallpaperDialog(
+        show: Boolean,
+        onDismiss: () -> Unit,
+    ) {
+        val context = LocalContext.current
+        val prefs = remember(context) { modulePreferences(context) }
+        var enabled by remember(show) { mutableStateOf(prefs.getBoolean(Prefs.WALLPAPER_ENABLED, false)) }
+        var alpha by remember(show) { mutableStateOf(prefs.getFloat(Prefs.WALLPAPER_ALPHA, 0.15f).coerceIn(0.10f, 0.50f)) }
+        var revision by remember { mutableIntStateOf(0) }
+        val file = remember(revision, show) { uiWallpaperFile(context) }
+        val preview = remember(revision, show) {
+            if (file.isFile) runCatching { BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() }.getOrNull() else null
+        }
+        val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri != null) {
+                val ok = uiSaveWallpaper(context, uri)
+                Toast.makeText(
+                    context,
+                    if (ok) R.string.wallpaper_saved else R.string.wallpaper_save_failed,
+                    Toast.LENGTH_SHORT,
+                ).show()
+                if (ok) {
+                    enabled = true
+                    revision++
+                }
+            }
+        }
+        fun launchPicker() {
+            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }
+        SuperDialog(
+            show = show,
+            title = stringResource(R.string.wallpaper_title),
+            onDismissRequest = onDismiss,
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    SuperSwitch(
+                        checked = enabled,
+                        onCheckedChange = { checked ->
+                            if (checked && !file.isFile) {
+                                launchPicker()
+                            } else {
+                                enabled = checked
+                                uiSetWallpaperEnabled(context, checked)
+                                revision++
+                            }
+                        },
+                        title = stringResource(R.string.wallpaper_enable_title),
+                        summary = stringResource(R.string.wallpaper_enable_summary),
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    if (preview != null) {
+                        Image(
+                            bitmap = preview,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(160.dp)
+                                .clip(RoundedCornerShape(14.dp)),
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().height(90.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.wallpaper_empty),
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                BasicComponent(
+                    title = stringResource(R.string.wallpaper_alpha_title),
+                    endActions = {
+                        Text(
+                            text = "${(alpha * 100).roundToInt()}%",
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.primary,
+                        )
+                    },
+                )
+                Slider(
+                    value = alpha,
+                    onValueChange = {
+                        alpha = it.coerceIn(0.10f, 0.50f)
+                        uiSetWallpaperAlpha(context, alpha)
+                    },
+                    valueRange = 0.10f..0.50f,
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        text = stringResource(R.string.wallpaper_pick),
+                        onClick = { launchPicker() },
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        text = stringResource(R.string.wallpaper_clear),
+                        onClick = {
+                            uiClearWallpaper(context)
+                            enabled = false
+                            revision++
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
     }
@@ -1802,12 +2320,29 @@ class MainActivity : ComponentActivity() {
                     title = stringResource(R.string.home_quick_panel_act_moments),
                 )
                 GlassSectionTitle(R.string.home_quick_panel_section_gestures)
-                SuperSwitch(
-                    checked = settings.longPressFold,
-                    onCheckedChange = { settings = settings.copy(longPressFold = it) },
-                    title = stringResource(R.string.home_quick_panel_long_press_fold),
-                    summary = stringResource(R.string.home_quick_panel_long_press_fold_summary),
+                BasicComponent(
+                    title = stringResource(R.string.home_quick_panel_long_press_action),
+                    summary = stringResource(R.string.home_quick_panel_long_press_action_summary),
                 )
+                HomeQuickPanelLongPressAction.entries.forEachIndexed { index, action ->
+                    BasicComponent(
+                        title = homeQuickPanelLongPressActionLabel(action),
+                        summary = homeQuickPanelLongPressActionSummary(action),
+                        onClick = { settings = settings.copy(longPressAction = action) },
+                        endActions = {
+                            if (action == settings.longPressAction) {
+                                Icon(
+                                    imageVector = MiuixIcons.Ok,
+                                    contentDescription = null,
+                                    tint = MiuixTheme.colorScheme.primary,
+                                )
+                            }
+                        },
+                    )
+                    if (index != HomeQuickPanelLongPressAction.entries.lastIndex) {
+                        HorizontalDivider(Modifier.padding(start = 16.dp))
+                    }
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2871,6 +3406,7 @@ class MainActivity : ComponentActivity() {
         var showSwipeDialog by remember { mutableStateOf(false) }
         var showRedirectDialog by remember { mutableStateOf(false) }
         var showMessageBlockDialog by remember { mutableStateOf(false) }
+        var showNotificationReplyDialog by remember { mutableStateOf(false) }
         var showChatLayoutDialog by remember { mutableStateOf(false) }
         fun setFeature(spec: FeatureSpec, checked: Boolean) {
             states[spec.key] = checked
@@ -2950,9 +3486,11 @@ class MainActivity : ComponentActivity() {
                                 onClick = { showRedirectDialog = true },
                             )
                         } else if (spec.key == Prefs.MESSAGE_BLOCK_ENABLED) {
+                            val blockCount = prefs.getStringSet(Prefs.MESSAGE_BLOCK_TALKERS, emptySet())?.size ?: 0
                             BasicComponent(
                                 title = stringResource(spec.titleRes),
-                                summary = stringResource(R.string.message_block_summary),
+                                summary = stringResource(R.string.message_block_summary) + " · " +
+                                    stringResource(R.string.selector_selected_count, blockCount),
                                 startAction = {
                                     Icon(
                                         imageVector = spec.icon,
@@ -2967,6 +3505,25 @@ class MainActivity : ComponentActivity() {
                                     )
                                 },
                                 onClick = { showMessageBlockDialog = true },
+                            )
+                        } else if (spec.key == Prefs.NOTIFICATION_REPLY_ENABLED) {
+                            BasicComponent(
+                                title = stringResource(spec.titleRes),
+                                summary = stringResource(R.string.desc_notification_reply),
+                                startAction = {
+                                    Icon(
+                                        imageVector = spec.icon,
+                                        contentDescription = null,
+                                        tint = MiuixTheme.colorScheme.primary,
+                                    )
+                                },
+                                endActions = {
+                                    Switch(
+                                        checked = checked,
+                                        onCheckedChange = { setFeature(spec, it) },
+                                    )
+                                },
+                                onClick = { showNotificationReplyDialog = true },
                             )
                         } else {
                             FeatureSwitch(
@@ -3005,10 +3562,22 @@ class MainActivity : ComponentActivity() {
             show = showRedirectDialog,
             onDismiss = { showRedirectDialog = false },
         )
-        MessageBlockDialog(
+        NotificationReplyDialog(
+            show = showNotificationReplyDialog,
+            onDismiss = { showNotificationReplyDialog = false },
+        )
+        MiuixSelectorOverlay(
             show = showMessageBlockDialog,
             onDismiss = { showMessageBlockDialog = false },
-        )
+        ) {
+            UnifiedContactSelector(
+                style = UiStyle.MIUIX,
+                title = stringResource(R.string.message_block_selector_title),
+                source = ContactSelectorSource.CONTACTS,
+                prefsKey = Prefs.MESSAGE_BLOCK_TALKERS,
+                onBack = { showMessageBlockDialog = false },
+            )
+        }
         SuperDialog(
             show = showChatLayoutDialog,
             title = stringResource(R.string.chat_layout_title),

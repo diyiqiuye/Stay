@@ -50,6 +50,22 @@ internal val MESSAGE_TIME_PLACEHOLDERS = listOf(
     R.string.message_time_placeholder_mentioned to "\$mentionedUsers",
 )
 
+internal val MOMENTS_DETAILS_PLACEHOLDERS = listOf(
+    R.string.moments_details_placeholder_time to "\$时间",
+    R.string.moments_details_placeholder_original to "\$原始时间",
+    R.string.moments_details_placeholder_type to "\$类型",
+    R.string.moments_details_placeholder_sns_id to "\$动态ID",
+    R.string.moments_details_placeholder_user_name to "\$名称",
+)
+
+internal val MOMENTS_DETAILS_COLOR_FIELDS = listOf(
+    "time" to R.string.moments_details_placeholder_time,
+    "original" to R.string.moments_details_placeholder_original,
+    "type" to R.string.moments_details_placeholder_type,
+    "snsid" to R.string.moments_details_placeholder_sns_id,
+    "username" to R.string.moments_details_placeholder_user_name,
+)
+
 internal fun primaryFeatures(): List<FeatureSpec> = listOf(
     FeatureSpec(Prefs.ENABLED, R.string.feature_recall_master, MiuixIcons.Messages, false),
 )
@@ -57,6 +73,8 @@ internal fun primaryFeatures(): List<FeatureSpec> = listOf(
 internal fun chatFeatures(): List<FeatureSpec> = listOf(
     FeatureSpec(Prefs.MESSAGE_TIME_ENABLED, R.string.feature_message_time, MiuixIcons.Stopwatch, false),
     FeatureSpec(Prefs.SWIPE_OPS_ENABLED, R.string.feature_swipe_ops, MiuixIcons.Send, false),
+    FeatureSpec(Prefs.EDIT_MESSAGE, R.string.feature_edit_message, MiuixIcons.Notes, false),
+    FeatureSpec(Prefs.SEND_MEDIA_GROUP, R.string.feature_send_media_group, MiuixIcons.Photos, true),
     FeatureSpec(Prefs.FORWARD_MESSAGES_ENABLED, R.string.feature_forward_messages, MiuixIcons.Send, false),
     FeatureSpec(Prefs.AUTO_SPEECH_TO_TEXT, R.string.feature_auto_speech_to_text, MiuixIcons.Notes, false),
     FeatureSpec(Prefs.DISABLE_TYPING_STATUS_UPLOADING, R.string.feature_disable_typing_status_uploading, MiuixIcons.Blocklist, false),
@@ -65,7 +83,9 @@ internal fun chatFeatures(): List<FeatureSpec> = listOf(
     FeatureSpec(Prefs.AUTO_RAW_IMAGE, R.string.feature_auto_raw_image, MiuixIcons.Photos, false),
     FeatureSpec(Prefs.AUTO_VIEW_ORIGINAL, R.string.feature_auto_view_original, MiuixIcons.Photos, false),
     FeatureSpec(Prefs.FORCE_NOTIFY_UNLIMITED, R.string.feature_force_notify_unlimited, MiuixIcons.Notes, false),
+    FeatureSpec(Prefs.NOTIFICATION_REPLY_ENABLED, R.string.feature_notification_reply, MiuixIcons.Send, false),
     FeatureSpec(Prefs.DISABLE_PAT, R.string.feature_disable_pat, MiuixIcons.Blocklist, false),
+    FeatureSpec(Prefs.GAME_EMOJI_ENABLED, R.string.feature_game_emoji, MiuixIcons.GridView, false),
 )
 
 internal fun featureGroups(): List<FeatureGroup> = listOf(
@@ -103,6 +123,8 @@ internal fun featureGroups(): List<FeatureGroup> = listOf(
             FeatureSpec(Prefs.MOMENTS_ORIGINAL, R.string.feature_moments_original, MiuixIcons.Photos, false),
             FeatureSpec(Prefs.MOMENTS_FAKE_LIKES, R.string.feature_moments_fake_likes, MiuixIcons.Notes, false),
             FeatureSpec(Prefs.MOMENTS_COMMENTS_ANTI, R.string.feature_moments_comments, MiuixIcons.Notes, false),
+            FeatureSpec(Prefs.MOMENTS_FORWARD, R.string.feature_moments_forward, MiuixIcons.Send, false),
+            FeatureSpec(Prefs.MOMENTS_DETAILS, R.string.feature_moments_details, MiuixIcons.Notes, false),
         ),
     ),
     FeatureGroup(

@@ -24,6 +24,7 @@ extract_file() {
 for entry in module.prop service.sh action.sh uninstall.sh \
   assets/stay_module/classes.dex assets/stay_module/zygisk/arm64-v8a.so \
   lib/arm64-v8a/libstay_hook.so lib/arm64-v8a/libdexkit.so \
+  lib/arm64-v8a/libglasmio_liquid_menu_sdf.so lib/arm64-v8a/libandroidx.graphics.path.so \
   stay.apk
 do
   has_entry "$entry" || abort "! 安装包缺少 $entry"
@@ -62,6 +63,8 @@ done
 extract_file assets/stay_module/zygisk/arm64-v8a.so "$MODPATH/zygisk/arm64-v8a.so"
 extract_file lib/arm64-v8a/libstay_hook.so "$MODPATH/lib/arm64-v8a/libstay_hook.so"
 extract_file lib/arm64-v8a/libdexkit.so "$MODPATH/lib/arm64-v8a/libdexkit.so"
+extract_file lib/arm64-v8a/libglasmio_liquid_menu_sdf.so "$MODPATH/lib/arm64-v8a/libglasmio_liquid_menu_sdf.so"
+extract_file lib/arm64-v8a/libandroidx.graphics.path.so "$MODPATH/lib/arm64-v8a/libandroidx.graphics.path.so"
 
 mkdir -p /data/adb/stay 2>/dev/null
 chmod 0700 /data/adb/stay 2>/dev/null
@@ -73,6 +76,28 @@ fi
 
 extract_file stay.apk "$MODPATH/stay.apk" || abort "! 无法提取 Stay 应用安装包"
 chmod 0644 "$MODPATH/stay.apk" 2>/dev/null
+
+seed_stay_prefs() {
+  user=$1
+  stay_dir="/data/user/$user/com.stay"
+  [ -d "$stay_dir" ] || return 0
+  [ -f /data/adb/stay/config.xml ] || return 0
+  prefs_dir="$stay_dir/shared_prefs"
+  prefs_file="$prefs_dir/anti_recall_config.xml"
+  [ -f "$prefs_file" ] && return 0
+  uid=$(stat -c '%u' "$stay_dir" 2>/dev/null)
+  gid=$(stat -c '%g' "$stay_dir" 2>/dev/null)
+  ctx=$(stat -c '%C' "$stay_dir" 2>/dev/null)
+  [ -n "$uid" ] && [ -n "$gid" ] || return 0
+  mkdir -p "$prefs_dir" 2>/dev/null || return 0
+  tmp="$prefs_dir/.anti_recall_config.xml.tmp"
+  cp -f /data/adb/stay/config.xml "$tmp" 2>/dev/null || return 0
+  chown "$uid:$gid" "$prefs_dir" "$tmp" 2>/dev/null
+  chmod 0771 "$prefs_dir" 2>/dev/null
+  chmod 0660 "$tmp" 2>/dev/null
+  [ -n "$ctx" ] && chcon "$ctx" "$prefs_dir" "$tmp" 2>/dev/null
+  mv -f "$tmp" "$prefs_file" 2>/dev/null
+}
 
 install_stay_pkg() {
   out=$(pm install -r --user "$1" "$MODPATH/stay.apk" 2>&1)
@@ -90,12 +115,14 @@ if command -v pm >/dev/null 2>&1; then
         installed=1
         ui_print "- 正在更新用户 $user 的 Stay 应用"
         install_stay_pkg "$user" || true
+        seed_stay_prefs "$user"
       fi
     done
   fi
   if [ "$installed" = "0" ]; then
     ui_print "- 正在为用户 0 安装 Stay 应用"
     install_stay_pkg 0 || true
+    seed_stay_prefs 0
   fi
 else
   ui_print "! 当前环境无法调用 pm，跳过 Stay 应用安装"

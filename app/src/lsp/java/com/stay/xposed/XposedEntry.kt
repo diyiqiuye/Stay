@@ -5,6 +5,8 @@ import com.stay.core.Core
 import com.stay.core.Hooks
 import com.stay.core.Log2
 import com.stay.core.StayBootstrap
+import com.stay.hook.NotificationReplyHook
+import com.stay.hook.SkipRewardedAdsHook
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface.ModuleLoadedParam
 import io.github.libxposed.api.XposedModuleInterface.PackageLoadedParam
@@ -22,14 +24,15 @@ class XposedEntry : XposedModule() {
     private var modulePath: String? = null
 
     override fun onModuleLoaded(param: ModuleLoadedParam) {
-        if (param.processName != Core.HOST_PACKAGE) {
+        val process = param.processName
+        if (!Core.isSupportedProcess(process)) {
             return
         }
         activeProcess = true
+        Core.setProcessName(process)
         Hooks.module = this
         modulePath = runCatching { moduleApplicationInfo.sourceDir }.getOrNull()
         Core.modulePath = modulePath
-        Log2.i("模块已通过 LSPosed 加载到微信主进程")
     }
 
     override fun onPackageLoaded(param: PackageLoadedParam) {
@@ -37,6 +40,9 @@ class XposedEntry : XposedModule() {
             return
         }
         val loader = runCatching { param.defaultClassLoader }.getOrNull() ?: return
+        if (Core.isAppbrandProcess()) {
+            runCatching { SkipRewardedAdsHook.install(loader) }
+        }
         startWatchdog(loader)
     }
 
@@ -47,6 +53,12 @@ class XposedEntry : XposedModule() {
         val loader = runCatching { param.classLoader }.getOrNull()
             ?: runCatching { param.defaultClassLoader }.getOrNull()
             ?: return
+        if (Core.isMainProcess()) {
+            runCatching { NotificationReplyHook.installReceiverBridge(loader) }
+        }
+        if (Core.isAppbrandProcess()) {
+            runCatching { SkipRewardedAdsHook.install(loader) }
+        }
         startWatchdog(loader)
     }
 

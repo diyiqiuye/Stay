@@ -20,6 +20,7 @@ import com.stay.core.Log2
 import com.stay.core.Prefs
 import com.stay.core.Refl
 import com.stay.dex.Descriptor
+import com.stay.dex.DexKit
 import com.stay.dex.DexKitLoader
 import com.stay.dex.Symbols
 import org.luckypray.dexkit.DexKitBridge
@@ -32,7 +33,7 @@ import java.util.WeakHashMap
 object HideContactsHook {
 
     private const val TAG = "HideContacts"
-    private const val TRIPLE_TAP_WINDOW_MS = 500L
+    private const val DOUBLE_TAP_WINDOW_MS = 500L
 
     @Volatile
     private var installed = false
@@ -76,7 +77,6 @@ object HideContactsHook {
         hookTripleTapTitle(loader)
         hookTitleTouch(loader)
         mainHandler.post { currentLauncherActivity()?.let { installTitleTripleTap(it) } }
-        Log2.i("[$TAG] installed enabled=${Prefs.hideContactsEnabled()} hidden=${hiddenNow().size}")
     }
 
     private fun rewriteSql(sql: String): String? {
@@ -200,7 +200,7 @@ object HideContactsHook {
                             rewriteFtsSql(sql, hidden)?.let { param.args[1] = it }
                         }
                     })
-                }.onFailure { Log2.d { "[$TAG] hook rawQueryWithFactory failed: ${it.message}" } }
+                }
             }
         }
     }
@@ -233,8 +233,7 @@ object HideContactsHook {
         "SELECT * FROM (${sql.removeSuffix(";")}) AS a WHERE $column NOT IN ($list);"
 
     private fun hookListHooks(loader: ClassLoader) {
-        if (!DexKitLoader.ensureLoaded()) return
-        val bridge = runCatching { DexKitBridge.create(loader, true) }.getOrNull() ?: return
+        val bridge = DexKit.get(loader) ?: return
         try {
             hookMvvmList(bridge, loader, "com.tencent.mm.ui.contact.address.AddressLiveList", "AddressLiveList")
             hookMvvmList(bridge, loader, "com.tencent.mm.ui.chatting.atsomeone.AtSomeoneLiveList", "AtSomeoneLiveList")
@@ -243,8 +242,6 @@ object HideContactsHook {
             hookContactCount(bridge, loader)
         } catch (t: Throwable) {
             Log2.w("[$TAG] dex list hooks failed: ${t.message}", t)
-        } finally {
-            runCatching { bridge.close() }
         }
     }
 
@@ -450,7 +447,6 @@ object HideContactsHook {
                         attachInputWatcher(footer)
                     }
                 })
-                Log2.i("[$TAG] input command hook installed: ${onAttached.declaringClass.simpleName}.${onAttached.name}")
             }.onFailure { Log2.w("[$TAG] input command hook failed: ${it.message}") }
             return
         }
@@ -466,7 +462,6 @@ object HideContactsHook {
                 hooked++
             }
         }
-        Log2.i("[$TAG] input command hook via constructors=$hooked")
     }
 
     private fun attachInputWatcher(footer: View) {
@@ -476,7 +471,6 @@ object HideContactsHook {
             Log2.w("[$TAG] input field not found for ${footer.javaClass.name}")
             return
         }
-        Log2.i("[$TAG] input watcher attached: ${input.javaClass.name}")
         val watcher = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
@@ -486,7 +480,6 @@ object HideContactsHook {
                 val text = s?.toString() ?: return
                 when (text) {
                     "#show" -> {
-                        Log2.i("[$TAG] input command #show")
                         clearFooterInput(footer)
                         if (temporarilyShown) {
                             toast(footer.context, "隐藏联系人已处于临时显示状态")
@@ -497,7 +490,6 @@ object HideContactsHook {
                         refreshConversationList()
                     }
                     "#hide" -> {
-                        Log2.i("[$TAG] input command #hide")
                         clearFooterInput(footer)
                         if (!temporarilyShown) {
                             toast(footer.context, "没有需要恢复的隐藏联系人")
@@ -512,7 +504,7 @@ object HideContactsHook {
         }
         runCatching {
             input.javaClass.getMethod("addTextChangedListener", TextWatcher::class.java).invoke(input, watcher)
-        }.onFailure { Log2.d { "[$TAG] attach input watcher failed: ${it.message}" } }
+        }
     }
 
     private fun findInputField(footer: View): Any? {
@@ -566,7 +558,6 @@ object HideContactsHook {
                     activity.window?.decorView?.post { installTitleTripleTap(activity) }
                 }
             })
-            Log2.i("[$TAG] triple-tap title hook installed: ${onCreate.declaringClass.simpleName}.${onCreate.name}")
         }.onFailure { Log2.w("[$TAG] triple-tap title hook failed: ${it.message}") }
         val onResume = findMethodInHierarchy(launcher, "onResume", emptyArray(), "android.app.Activity")
         if (onResume != null) {
@@ -578,7 +569,7 @@ object HideContactsHook {
                         activity.window?.decorView?.post { installTitleTripleTap(activity) }
                     }
                 })
-            }.onFailure { Log2.d { "[$TAG] triple-tap onResume hook failed: ${it.message}" } }
+            }
         }
     }
 
@@ -602,16 +593,14 @@ object HideContactsHook {
                     val y = event.rawY.toInt()
                     if (!rect.contains(x, y)) return
                     val now = SystemClock.elapsedRealtime()
-                    if (now - titleLastTapAt > TRIPLE_TAP_WINDOW_MS) titleTapCount = 1 else titleTapCount++
+                    if (now - titleLastTapAt > DOUBLE_TAP_WINDOW_MS) titleTapCount = 1 else titleTapCount++
                     titleLastTapAt = now
-                    Log2.i("[$TAG] title tap count=$titleTapCount rect=$rect")
-                    if (titleTapCount >= 3) {
+                    if (titleTapCount >= 2) {
                         titleTapCount = 0
                         toggleTemporarilyShown(activity)
                     }
                 }
             })
-            Log2.i("[$TAG] title touch hook installed")
         }.onFailure { Log2.w("[$TAG] title touch hook failed: ${it.message}") }
     }
 
@@ -621,7 +610,6 @@ object HideContactsHook {
             Log2.w("[$TAG] home title not found")
             return
         }
-        Log2.i("[$TAG] triple-tap title bound: ${title.javaClass.name} text=${title.text} shown=${title.isShown}")
     }
 
     private fun currentLauncherActivity(): Activity? {
@@ -647,19 +635,27 @@ object HideContactsHook {
         val queue = ArrayDeque<View>()
         queue.add(root)
         var visited = 0
-        var fallback: TextView? = null
         while (queue.isNotEmpty() && visited++ < 2000) {
             val view = queue.removeFirst()
-            if (view is TextView) {
+            if (view is TextView && view.id == android.R.id.text1 && view.isShown) {
                 val text = view.text?.toString()
-                if ((text == "微信" || text == "WeChat") && view.isShown) return view
-                if (view.id == android.R.id.text1 && fallback == null) fallback = view
+                if ((text == "微信" || text == "WeChat") && isInsideToolbar(view)) return view
             }
             if (view is android.view.ViewGroup) {
                 for (i in 0 until view.childCount) queue.add(view.getChildAt(i))
             }
         }
-        return fallback ?: activity.findViewById(android.R.id.text1)
+        return null
+    }
+
+    private fun isInsideToolbar(view: View): Boolean {
+        var current: View? = view
+        repeat(12) {
+            val name = current?.javaClass?.name ?: return false
+            if (name.endsWith("Toolbar")) return true
+            current = current?.parent as? View
+        }
+        return false
     }
 
     private fun findMethodInHierarchy(
@@ -704,7 +700,7 @@ object HideContactsHook {
                     notifyMethod = it
                 } ?: return@runCatching
                 method.invoke(storage, 5, storage, "")
-            }.onFailure { Log2.d { "[$TAG] refresh conversation list failed: ${it.message}" } }
+            }
         }
     }
 
@@ -720,7 +716,7 @@ object HideContactsHook {
             convStorage = storage
             notifyMethod = resolveNotifyMethod(storage.javaClass)
             storage
-        }.onFailure { Log2.d { "[$TAG] resolve conversation storage failed: ${it.message}" } }.getOrNull()
+        }.getOrNull()
     }
 
     private fun resolveNotifyMethod(storageClass: Class<*>): Method? {
@@ -766,7 +762,7 @@ object HideContactsHook {
                     activity.finish()
                 }
             })
-        }.onFailure { Log2.d { "[$TAG] hook $className.onCreate failed: ${it.message}" } }
+        }
     }
 
     private fun resolve(loader: ClassLoader, data: org.luckypray.dexkit.result.MethodData): Method? =

@@ -12,7 +12,6 @@ object RecallStore {
 
     fun init() {
         cache = Prefs.getStringSet(Prefs.RECALL_RECORDS)
-        Log2.i("撤回记录已载入：${cache.size} 条")
     }
 
     fun key(talker: String, serverId: Long): String = "$talker$SEP$serverId"

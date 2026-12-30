@@ -2,45 +2,32 @@ package com.stay.hook
 
 import android.content.ContentValues
 import android.database.Cursor
-import com.stay.core.Log2
-import com.stay.core.Prefs
-import com.stay.core.ProtoEdit
-import com.stay.dex.Descriptor
-import com.stay.dex.DexKitLoader
 import com.stay.core.HookCallback
 import com.stay.core.HookParam
 import com.stay.core.Hooks
-import org.luckypray.dexkit.DexKitBridge
+import com.stay.core.Log2
+import com.stay.core.Prefs
+import com.stay.core.ProtoEdit
+import java.lang.reflect.Field
 import java.lang.reflect.Method
-import java.lang.reflect.Modifier
 
 object MomentsCommentsHook {
 
     private const val TAG = "MomentsComments"
-    private const val SNS_COMMENT = "SnsComment"
+    private const val SNS_COMMENT = SnsSqliteBridge.SNS_COMMENT
     private const val SNS_INFO = "com.tencent.mm.plugin.sns.storage.SnsInfo"
+    private const val SNS_COMMENT_CLASS = "com.tencent.mm.plugin.sns.storage.SnsComment"
     private const val SNS_OBJECT = "com.tencent.mm.protocal.protobuf.SnsObject"
-    private const val MARKER = "[已拦截撤回]"
-    private const val INTERCEPTED_FLAG = 256
+    private const val MARKER = SnsSqliteBridge.MARKER
+    private const val INTERCEPTED_FLAG = SnsSqliteBridge.INTERCEPTED_FLAG
+    private const val DELETE_MASK = 3
+    private const val ACTION_CONTENT_FIELD = 8
 
-    private const val WCDB = "com.tencent.wcdb.database.SQLiteDatabase"
-    private const val WCDB_COMPAT = "com.tencent.wcdb.compat.SQLiteDatabase"
-
-    private var dbQuery: Method? = null
-    private var dbUpdate: Method? = null
     private var snsObjectClass: Class<*>? = null
     private var parseFrom: Method? = null
     private var toByteArray: Method? = null
 
     fun install(loader: ClassLoader) {
-        if (!DexKitLoader.ensureLoaded()) {
-            Log2.w("朋友圈评论防撤回：DexKit 不可用")
-            return
-        }
-        val bridge = runCatching { DexKitBridge.create(loader, true) }.getOrNull() ?: run {
-            Log2.w("朋友圈评论防撤回：DexKitBridge 创建失败")
-            return
-        }
         snsObjectClass = runCatching { Class.forName(SNS_OBJECT, false, loader) }.getOrNull()
         parseFrom = snsObjectClass?.methods?.firstOrNull {
             it.name == "parseFrom" && it.parameterTypes.size == 1 &&
@@ -49,374 +36,393 @@ object MomentsCommentsHook {
         toByteArray = snsObjectClass?.methods?.firstOrNull {
             it.name == "toByteArray" && it.parameterTypes.isEmpty()
         }
-        try {
-            val deleteComment = findMethod(
-                bridge, loader,
-                "deleteComment", "com.tencent.mm.plugin.sns.storage.SnsCommentStorage",
-            )
-            val deleteBySnsId = findMethod(
-                bridge, loader,
-                "deleteBySnsId", "com.tencent.mm.plugin.sns.storage.SnsCommentStorage",
-            )
-            val setCommentDelFlag = findMethod(
-                bridge, loader,
-                "setCommentDelFlag", "com.tencent.mm.plugin.sns.storage.SnsComment",
-            )
-            val convertFrom = findMethod(
-                bridge, loader,
-                "convertFrom", "com.tencent.mm.plugin.sns.storage.SnsComment",
-            )
 
-            hookDeleteComment(deleteComment)
-            hookDeleteBySnsId(deleteBySnsId)
-            hookSetCommentDelFlag(setCommentDelFlag)
-            hookConvertFrom(convertFrom)
-            hookSetAttrBuf(loader)
-            installSqlSafetyNet(loader)
-
-            Log2.i(
-                "朋友圈评论防撤回 hook：deleteComment=${deleteComment != null}, " +
-                    "deleteBySnsId=${deleteBySnsId != null}, " +
-                    "setDelFlag=${setCommentDelFlag != null}, convertFrom=${convertFrom != null}",
-            )
-        } finally {
-            runCatching { bridge.close() }
-        }
+        var count = 0
+        count += hookSetAttrBuf(loader)
+        count += hookConvertFrom(loader)
+        count += hookSetCommentDelFlag(loader)
+        count += hookDbUpdate(loader)
+        count += hookDbExecSql(loader)
+        count += hookDbDelete(loader)
     }
 
-    private fun findMethod(
-        bridge: DexKitBridge,
+    private fun resolveDbMethods(
         loader: ClassLoader,
-        str1: String,
-        str2: String,
-    ): Method? = runCatching {
-        bridge.findMethod {
-            matcher { usingStrings(str1, str2) }
-        }.firstOrNull()?.let {
-            Descriptor(Descriptor.of(it.className, it.methodName, it.methodSign)).method(loader)
-        }
-    }.onFailure { Log2.w("朋友圈评论防撤回：查找 $str1 失败：${it.message}") }.getOrNull()
-
-    private fun hookDeleteComment(method: Method?) {
-        if (method == null) {
-            Log2.w("朋友圈评论防撤回：未找到 deleteComment")
-            return
-        }
-        runCatching {
-            Hooks.hookMethod(method, object : HookCallback() {
-                override fun beforeHookedMethod(param: HookParam) {
-                    if (!Prefs.momentsCommentsAnti()) return
-                    val snsId = (param.args.getOrNull(0) as? Number)?.toLong() ?: return
-                    val commentSvrId = (param.args.getOrNull(1) as? Number)?.toLong() ?: return
-                    Log2.i("朋友圈评论防撤回：拦截单条删除 snsId=$snsId commentSvrId=$commentSvrId")
-                    runCatching {
-                        markAndBlockDelete(
-                            param.thisObject,
-                            "snsID = ? AND commentSvrID = ?",
-                            arrayOf(snsId.toString(), commentSvrId.toString()),
-                        )
-                    }.onFailure { Log2.w("朋友圈评论防撤回：标记失败 ${it.message}") }
-                    param.result = true
-                }
-            })
-        }.onFailure { Log2.w("朋友圈评论防撤回：hook deleteComment 失败：${it.message}") }
+        keyword: String,
+        predicate: (Method) -> Boolean,
+    ): List<Method> {
+        val found = SnsSqliteBridge.findMethods(loader, keyword).filter(predicate)
+        if (found.isNotEmpty()) return found
+        return SnsSqliteBridge.fallbackDbMethods(loader).filter(predicate)
     }
 
-    private fun hookDeleteBySnsId(method: Method?) {
-        if (method == null) {
-            Log2.w("朋友圈评论防撤回：未找到 deleteBySnsId")
-            return
-        }
-        runCatching {
-            Hooks.hookMethod(method, object : HookCallback() {
-                override fun beforeHookedMethod(param: HookParam) {
-                    if (!Prefs.momentsCommentsAnti()) return
-                    val snsId = (param.args.getOrNull(0) as? Number)?.toLong() ?: return
-                    Log2.i("朋友圈评论防撤回：拦截整条朋友圈评论清理 snsId=$snsId")
-                    runCatching {
-                        markAndBlockDelete(param.thisObject, "snsID = ?", arrayOf(snsId.toString()))
-                    }.onFailure { Log2.w("朋友圈评论防撤回：标记失败 ${it.message}") }
-                    param.result = true
-                }
-            })
-        }.onFailure { Log2.w("朋友圈评论防撤回：hook deleteBySnsId 失败：${it.message}") }
-    }
-
-    private fun hookSetCommentDelFlag(method: Method?) {
-        if (method == null) {
-            Log2.w("朋友圈评论防撤回：未找到 setCommentDelFlag")
-            return
-        }
-        runCatching {
-            Hooks.hookMethod(method, object : HookCallback() {
-                override fun beforeHookedMethod(param: HookParam) {
-                    if (!Prefs.momentsCommentsAnti()) return
-                    Log2.i("朋友圈评论防撤回：拦截内存删除标记")
-                    param.result = if (method.returnType == Boolean::class.javaPrimitiveType) false else null
-                }
-            })
-        }.onFailure { Log2.w("朋友圈评论防撤回：hook setCommentDelFlag 失败：${it.message}") }
-    }
-
-    private fun hookConvertFrom(method: Method?) {
-        if (method == null) {
-            Log2.w("朋友圈评论防撤回：未找到 SnsComment.convertFrom")
-            return
-        }
-        runCatching {
-            Hooks.hookMethod(method, object : HookCallback() {
-                override fun afterHookedMethod(param: HookParam) {
-                    if (!Prefs.momentsCommentsAnti()) return
-                    val obj = param.thisObject ?: return
-                    val flagField = findField(obj.javaClass, "field_commentflag") ?: return
-                    val flag = runCatching { flagField.get(obj) as? Int }.getOrNull() ?: return
-                    if ((flag and 1) == 0) return
-                    flagField.isAccessible = true
-                    flagField.set(obj, (flag and 1.inv()) or INTERCEPTED_FLAG)
-                    val bufField = findField(obj.javaClass, "field_curActionBuf")
-                    if (bufField != null) {
-                        bufField.isAccessible = true
-                        val buf = runCatching { bufField.get(obj) as? ByteArray }.getOrNull()
-                        injectMarker(buf)?.let { bufField.set(obj, it) }
-                    }
-                    Log2.i("朋友圈评论防撤回：恢复已软删除的历史评论")
-                }
-            })
-        }.onFailure { Log2.w("朋友圈评论防撤回：hook convertFrom 失败：${it.message}") }
-    }
-
-    private fun hookSetAttrBuf(loader: ClassLoader) {
-        val cls = runCatching { Class.forName(SNS_INFO, false, loader) }.getOrNull() ?: run {
-            Log2.w("朋友圈评论防撤回：找不到 SnsInfo")
-            return
-        }
-        val method = runCatching { cls.getDeclaredMethod("setAttrBuf", ByteArray::class.java) }.getOrNull()
-            ?: run {
-                Log2.w("朋友圈评论防撤回：找不到 SnsInfo.setAttrBuf")
-                return
-            }
-        runCatching {
+    private fun hookSetAttrBuf(loader: ClassLoader): Int {
+        val cls = runCatching { Class.forName(SNS_INFO, false, loader) }.getOrNull() ?: return 0
+        val method = cls.declaredMethods.firstOrNull {
+            it.name == "setAttrBuf" && it.parameterTypes.size == 1 &&
+                it.parameterTypes[0] == ByteArray::class.java
+        } ?: return 0
+        return runCatching {
             Hooks.hookMethod(method, object : HookCallback() {
                 override fun beforeHookedMethod(param: HookParam) {
                     if (!Prefs.momentsCommentsAnti()) return
                     val newAttr = param.args.getOrNull(0) as? ByteArray ?: return
-                    val oldAttr = runCatching { findField(param.thisObject!!.javaClass, "field_attrBuf")?.get(param.thisObject) as? ByteArray }
-                        .getOrNull() ?: return
+                    val self = param.thisObject ?: return
+                    val oldField = SnsSqliteBridge.findField(self.javaClass, "field_attrBuf", "attrBuf") ?: return
+                    oldField.isAccessible = true
+                    val oldAttr = oldField.get(self) as? ByteArray ?: return
                     if (oldAttr.isEmpty() || newAttr.isEmpty()) return
-                    val oldObj = parseSnsObject(oldAttr) ?: return
-                    val newObj = parseSnsObject(newAttr) ?: return
-                    if (!restoreRemovedComments(oldObj, newObj)) return
-                    val bytes = toByteArray?.invoke(newObj) as? ByteArray ?: return
-                    param.args[0] = bytes
-                    Log2.i("朋友圈评论防撤回：已把被删除的评论补回 attrBuf")
+                    val merged = mergeAttrBuf(oldAttr, newAttr) ?: return
+                    if (!merged.contentEquals(newAttr)) {
+                        param.args[0] = merged
+                    }
                 }
             })
-        }.onFailure { Log2.w("朋友圈评论防撤回：hook setAttrBuf 失败：${it.message}") }
+            1
+        }.getOrDefault(0)
     }
 
-    private fun parseSnsObject(attr: ByteArray): Any? = runCatching {
-        val obj = snsObjectClass?.getDeclaredConstructor()?.newInstance() ?: return null
-        parseFrom?.invoke(obj, attr)
-        obj
-    }.getOrNull()
-
-    private fun restoreRemovedComments(oldObj: Any, newObj: Any): Boolean {
-        @Suppress("UNCHECKED_CAST")
-        val oldList = findField(oldObj.javaClass, "CommentUserList")?.get(oldObj) as? List<Any> ?: return false
-        @Suppress("UNCHECKED_CAST")
-        val newList = findField(newObj.javaClass, "CommentUserList")?.get(newObj) as? MutableList<Any> ?: return false
-        if (oldList.isEmpty()) return false
-        val existing = newList.map { commentKey(it) }.toMutableSet()
-        var recovered = 0
-        for (old in oldList) {
-            val key = commentKey(old)
-            if (key == 0L || key in existing) continue
-            val textField = findField(old.javaClass, "f289716h")
-            val text = runCatching { textField?.get(old) as? String }.getOrNull()
-            if (textField != null && text != null && !text.contains(MARKER)) {
-                textField.isAccessible = true
-                runCatching { textField.set(old, "$MARKER $text") }
-            }
-            newList.add(old)
-            existing.add(key)
-            recovered++
-        }
-        if (recovered == 0) return false
-        runCatching {
-            findField(newObj.javaClass, "CommentUserListCount")?.let {
-                it.isAccessible = true
-                it.set(newObj, newList.size)
-            }
-            findField(newObj.javaClass, "CommentCount")?.let {
-                it.isAccessible = true
-                it.set(newObj, newList.size)
-            }
-        }
-        return true
-    }
-
-    private fun commentKey(user: Any): Long {
-        val normal = runCatching { findField(user.javaClass, "f289718m")?.get(user) as? Number }.getOrNull()
-        if (normal != null && normal.toLong() != 0L) return normal.toLong()
-        return runCatching { findField(user.javaClass, "f289723r")?.get(user) as? Number }.getOrNull()?.toLong() ?: 0L
-    }
-
-    private fun installSqlSafetyNet(loader: ClassLoader) {
-        for (name in listOf(WCDB, WCDB_COMPAT)) {
-            val clazz = runCatching { Class.forName(name, false, loader) }.getOrNull() ?: continue
-            for (m in clazz.declaredMethods) {
-                if (m.name == "delete" && m.parameterTypes.size == 3 &&
-                    m.parameterTypes[0] == String::class.java &&
-                    m.parameterTypes[1] == String::class.java &&
-                    m.parameterTypes[2] == Array<String>::class.java
-                ) {
-                    runCatching {
-                        Hooks.hookMethod(m, object : HookCallback() {
-                            override fun beforeHookedMethod(param: HookParam) {
-                                if (!Prefs.momentsCommentsAnti()) return
-                                val table = param.args.getOrNull(0) as? String ?: return
-                                if (table != SNS_COMMENT) return
-                                val where = param.args.getOrNull(1) as? String
-                                @Suppress("UNCHECKED_CAST")
-                                val args = (param.args.getOrNull(2) as? Array<String>) ?: emptyArray()
-                                Log2.i("朋友圈评论防撤回：拦截 SQL delete where=$where")
-                                runCatching { markAndBlockDelete(param.thisObject, where ?: "1=1", args) }
-                                param.result = 0
-                            }
-                        })
-                    }.onFailure { Log2.d { "评论防撤回 hook SQLiteDatabase.delete 失败：${it.message}" } }
+    private fun hookConvertFrom(loader: ClassLoader): Int {
+        val cls = runCatching { Class.forName(SNS_COMMENT_CLASS, false, loader) }.getOrNull() ?: return 0
+        val method = cls.methods.firstOrNull {
+            it.name == "convertFrom" && it.parameterTypes.size == 1 &&
+                Cursor::class.java.isAssignableFrom(it.parameterTypes[0])
+        } ?: return 0
+        return runCatching {
+            Hooks.hookMethod(method, object : HookCallback() {
+                override fun afterHookedMethod(param: HookParam) {
+                    if (!Prefs.momentsCommentsAnti()) return
+                    val obj = param.thisObject ?: return
+                    normalizeCommentEntity(obj)
                 }
-                if (m.name == "updateWithOnConflict" && m.parameterTypes.size == 5 &&
-                    m.parameterTypes[0] == String::class.java &&
-                    m.parameterTypes[1] == ContentValues::class.java
-                ) {
-                    runCatching {
-                        Hooks.hookMethod(m, object : HookCallback() {
-                            override fun beforeHookedMethod(param: HookParam) {
-                                if (!Prefs.momentsCommentsAnti()) return
-                                val table = param.args.getOrNull(0) as? String ?: return
-                                if (table != SNS_COMMENT) return
-                                val values = param.args.getOrNull(1) as? ContentValues ?: return
-                                val flag = values.getAsInteger("commentflag") ?: return
-                                if ((flag and 1) == 0) return
-                                values.put("commentflag", (flag and 1.inv()) or INTERCEPTED_FLAG)
-                                val buf = values.getAsByteArray("curActionBuf")
-                                if (buf != null) values.put("curActionBuf", injectMarker(buf))
-                                Log2.i("朋友圈评论防撤回：改写 SQLite 删除标记")
-                            }
-                        })
-                    }.onFailure { Log2.d { "评论防撤回 hook updateWithOnConflict 失败：${it.message}" } }
-                }
-            }
+            })
+            1
+        }.getOrDefault(0)
+    }
+
+    private fun hookSetCommentDelFlag(loader: ClassLoader): Int {
+        val methods = SnsSqliteBridge.findMethodsByStrings(
+            loader,
+            "setCommentDelFlag",
+            SNS_COMMENT_CLASS,
+        ).filter { it.parameterTypes.isEmpty() }.ifEmpty {
+            val cls = runCatching { Class.forName(SNS_COMMENT_CLASS, false, loader) }.getOrNull()
+            val q0 = cls?.declaredMethods?.firstOrNull { it.name == "q0" && it.parameterTypes.isEmpty() }
+            listOfNotNull(q0)
+        }
+        var count = 0
+        for (m in methods) {
+            count += runCatching {
+                Hooks.hookMethod(m, object : HookCallback() {
+                    override fun afterHookedMethod(param: HookParam) {
+                        if (!Prefs.momentsCommentsAnti()) return
+                        val obj = param.thisObject ?: return
+                        normalizeCommentEntity(obj)
+                    }
+                })
+                1
+            }.getOrDefault(0)
+        }
+        return count
+    }
+
+    private fun hookDbUpdate(loader: ClassLoader): Int {
+        val methods = resolveDbMethods(loader, "update") { m ->
+            val p = m.parameterTypes
+            p.size == 4 &&
+                p[0] == String::class.java &&
+                p[1] == ContentValues::class.java &&
+                p[2] == String::class.java &&
+                p[3] == Array<String>::class.java &&
+                (m.returnType == Int::class.javaPrimitiveType || m.returnType == Integer::class.java)
+        }
+        var count = 0
+        for (m in methods) {
+            count += runCatching {
+                Hooks.hookMethod(m, object : HookCallback() {
+                    override fun beforeHookedMethod(param: HookParam) {
+                        val table = param.args.getOrNull(0) as? String ?: return
+                        if (table != SNS_COMMENT) return
+                        if (!Prefs.momentsCommentsAnti()) return
+                        val values = param.args.getOrNull(1) as? ContentValues ?: return
+                        handleCommentUpdate(
+                            param.thisObject,
+                            values,
+                            param.args.getOrNull(2) as? String,
+                            toStringArray(param.args.getOrNull(3)),
+                        )
+                    }
+                })
+                1
+            }.getOrDefault(0)
+        }
+        return count
+    }
+
+    private fun hookDbExecSql(loader: ClassLoader): Int {
+        val methods = resolveDbMethods(loader, "execSQL") { m ->
+            val p = m.parameterTypes
+            p.size >= 2 &&
+                p[0] == String::class.java &&
+                p[1] == String::class.java
+        }
+        var count = 0
+        for (m in methods) {
+            count += runCatching {
+                Hooks.hookMethod(m, object : HookCallback() {
+                    override fun beforeHookedMethod(param: HookParam) {
+                        if (!Prefs.momentsCommentsAnti()) return
+                        val a0 = param.args.getOrNull(0) as? String
+                        val a1 = param.args.getOrNull(1) as? String
+                        val sql = when {
+                            a1 != null && a1.contains(SNS_COMMENT, ignoreCase = true) -> a1
+                            a0 != null && a0.contains(SNS_COMMENT, ignoreCase = true) -> a0
+                            else -> return
+                        }
+                        if (!SnsSqliteBridge.isSnsCommentDeleteSql(sql)) return
+                        if (SnsSqliteBridge.shouldMarkCommentRows(sql)) {
+                            val where = SnsSqliteBridge.extractWhere(sql)
+                            val args = toStringArray(param.args.getOrNull(2))
+                            runCatching { markCommentsByWhere(param.thisObject, where, args) }
+                                .onFailure { Log2.w("朋友圈评论防撤回：标记失败 ${it.message}") }
+                        }
+                        param.result = if (m.returnType == Boolean::class.javaPrimitiveType ||
+                            m.returnType == java.lang.Boolean::class.java
+                        ) true else null
+                    }
+                })
+                1
+            }.getOrDefault(0)
+        }
+        return count
+    }
+
+    private fun hookDbDelete(loader: ClassLoader): Int {
+        val methods = resolveDbMethods(loader, "delete") { m ->
+            val p = m.parameterTypes
+            p.size == 3 &&
+                p[0] == String::class.java &&
+                p[1] == String::class.java &&
+                p[2] == Array<String>::class.java &&
+                m.returnType == Int::class.javaPrimitiveType
+        }
+        var count = 0
+        for (m in methods) {
+            count += runCatching {
+                Hooks.hookMethod(m, object : HookCallback() {
+                    override fun beforeHookedMethod(param: HookParam) {
+                        if (!Prefs.momentsCommentsAnti()) return
+                        val table = param.args.getOrNull(0) as? String ?: return
+                        if (table != SNS_COMMENT) return
+                        val where = param.args.getOrNull(1) as? String
+                        val args = toStringArray(param.args.getOrNull(2))
+                        if (!where.isNullOrBlank() &&
+                            (where.contains("commentSvrID", ignoreCase = true) ||
+                                where.contains("rowid", ignoreCase = true))
+                        ) {
+                            runCatching { markCommentsByWhere(param.thisObject, where, args) }
+                        }
+                        param.result = 0
+                    }
+                })
+                1
+            }.getOrDefault(0)
+        }
+        return count
+    }
+
+    private fun handleCommentUpdate(
+        db: Any?,
+        values: ContentValues,
+        where: String?,
+        whereArgs: Array<String>?,
+    ) {
+        val flag = values.getAsInteger("commentflag")
+        val hasDeleteBits = flag != null && (flag and DELETE_MASK) != 0
+        val intercepted = flag != null && (flag and INTERCEPTED_FLAG) != 0
+        if (!hasDeleteBits && !intercepted) return
+        if (hasDeleteBits) {
+            values.put("commentflag", (flag!! and DELETE_MASK.inv()) or INTERCEPTED_FLAG)
+        }
+        var buf = values.getAsByteArray("curActionBuf")
+        if (buf == null && !where.isNullOrBlank()) {
+            buf = fetchCurActionBuf(db, where, whereArgs)
+        }
+        if (buf != null) {
+            markActionBuf(buf)?.let { values.put("curActionBuf", it) }
         }
     }
 
-    private fun markAndBlockDelete(receiver: Any?, whereClause: String, whereArgs: Array<String>) {
-        val db = resolveDb(receiver) ?: run {
-            Log2.w("朋友圈评论防撤回：拿不到 Sns SQLite 句柄")
-            return
-        }
-        prepareDbMethods(db)
-        val query = dbQuery ?: return
-        val update = dbUpdate ?: return
-        val cursor = query.invoke(
+    private fun markCommentsByWhere(db: Any?, where: String, whereArgs: Array<String>?) {
+        if (db == null) return
+        val rawQuery = SnsSqliteBridge.findRawQueryMethod(db.javaClass) ?: return
+        val update = SnsSqliteBridge.findUpdateMethod(db.javaClass) ?: return
+        val cursor = rawQuery.invoke(
             db,
-            "SELECT rowid, curActionBuf, commentflag FROM $SNS_COMMENT WHERE $whereClause",
-            whereArgs,
+            "SELECT rowid, curActionBuf, commentflag FROM $SNS_COMMENT WHERE $where",
+            whereArgs ?: emptyArray<String>(),
         ) as? Cursor ?: return
         cursor.use { c ->
             while (c.moveToNext()) {
                 val rowId = c.getLong(0)
                 val buf = if (c.isNull(1)) null else c.getBlob(1)
                 val flag = c.getInt(2)
-                if ((flag and INTERCEPTED_FLAG) != 0) continue
-                val values = ContentValues().apply {
-                    put("commentflag", flag or INTERCEPTED_FLAG)
-                    injectMarker(buf)?.let { put("curActionBuf", it) }
+                val values = ContentValues()
+                values.put("commentflag", (flag and DELETE_MASK.inv()) or INTERCEPTED_FLAG)
+                if (buf != null) {
+                    markActionBuf(buf)?.let { values.put("curActionBuf", it) }
                 }
-                update.invoke(db, SNS_COMMENT, values, "rowid = ?", arrayOf(rowId.toString()))
-                Log2.i("朋友圈评论防撤回：已标记 rowid=$rowId flag=${flag or INTERCEPTED_FLAG}")
+                runCatching {
+                    update.invoke(db, SNS_COMMENT, values, "rowid = ?", arrayOf(rowId.toString()))
+                }.onFailure { Log2.w("朋友圈评论防撤回：更新 rowid=$rowId 失败 ${it.message}") }
             }
         }
     }
 
-    private fun injectMarker(buf: ByteArray?): ByteArray? {
-        if (buf == null || buf.isEmpty()) return buf
-        return ProtoEdit.prependString(buf, 1, MARKER) ?: buf
+    private fun fetchCurActionBuf(db: Any?, where: String, whereArgs: Array<String>?): ByteArray? {
+        if (db == null) return null
+        return runCatching {
+            val rawQuery = SnsSqliteBridge.findRawQueryMethod(db.javaClass) ?: return null
+            val cursor = rawQuery.invoke(
+                db,
+                "SELECT curActionBuf FROM $SNS_COMMENT WHERE $where",
+                whereArgs ?: emptyArray<String>(),
+            ) as? Cursor ?: return null
+            cursor.use {
+                if (!it.moveToFirst() || it.isNull(0)) return null
+                it.getBlob(0)
+            }
+        }.getOrNull()
     }
 
-    private fun resolveDb(receiver: Any?): Any? {
-        if (receiver == null) return null
-        if (hasDbMethods(receiver)) return receiver
-        var c: Class<*>? = receiver.javaClass
-        while (c != null && c != Any::class.java) {
-            for (f in c.declaredFields) {
-                if (Modifier.isStatic(f.modifiers) || !Modifier.isFinal(f.modifiers)) continue
-                val t = f.type
-                if (t.isPrimitive || t == String::class.java) continue
-                if (Collection::class.java.isAssignableFrom(t) || Map::class.java.isAssignableFrom(t)) continue
-                if (t.name == "gg5.k0" || t.simpleName == "k0" || t.name.contains("SnsSqlite")) {
-                    f.isAccessible = true
-                    val value = runCatching { f.get(receiver) }.getOrNull()
-                    if (value != null && hasDbMethods(value)) return value
-                }
-            }
-            c = c.superclass
-        }
-        return null
+    private fun normalizeCommentEntity(obj: Any) {
+        val flagField = SnsSqliteBridge.findField(obj.javaClass, "field_commentflag") ?: return
+        flagField.isAccessible = true
+        val flag = (flagField.get(obj) as? Number)?.toInt() ?: return
+        if ((flag and DELETE_MASK) == 0 && (flag and INTERCEPTED_FLAG) == 0) return
+        flagField.set(obj, (flag and DELETE_MASK.inv()) or INTERCEPTED_FLAG)
+        val bufField = SnsSqliteBridge.findField(obj.javaClass, "field_curActionBuf") ?: return
+        bufField.isAccessible = true
+        val buf = bufField.get(obj) as? ByteArray ?: return
+        markActionBuf(buf)?.let { bufField.set(obj, it) }
     }
 
-    private fun hasDbMethods(obj: Any): Boolean =
-        obj.javaClass.methods.any {
-            it.name == "rawQuery" && it.parameterTypes.size == 2 &&
-                it.parameterTypes[0] == String::class.java &&
-                it.parameterTypes[1] == Array<String>::class.java
-        } || obj.javaClass.methods.any {
-            it.name == "B" && it.parameterTypes.size == 2 &&
-                it.parameterTypes[0] == String::class.java &&
-                it.parameterTypes[1] == Array<String>::class.java
-        }
-
-    private fun prepareDbMethods(db: Any) {
-        if (dbQuery != null && dbUpdate != null) return
-        val methods = db.javaClass.methods
-        if (dbQuery == null) {
-            dbQuery = methods.firstOrNull {
-                it.name == "rawQuery" && it.parameterTypes.size == 2 &&
-                    it.parameterTypes[0] == String::class.java &&
-                    it.parameterTypes[1] == Array<String>::class.java &&
-                    Cursor::class.java.isAssignableFrom(it.returnType)
-            } ?: methods.firstOrNull {
-                it.name == "B" && it.parameterTypes.size == 2 &&
-                    it.parameterTypes[0] == String::class.java &&
-                    it.parameterTypes[1] == Array<String>::class.java &&
-                    Cursor::class.java.isAssignableFrom(it.returnType)
-            }
-        }
-        if (dbUpdate == null) {
-            dbUpdate = methods.firstOrNull {
-                it.name == "update" && it.parameterTypes.size == 4 &&
-                    it.parameterTypes[0] == String::class.java &&
-                    it.parameterTypes[1] == ContentValues::class.java &&
-                    it.parameterTypes[2] == String::class.java &&
-                    it.parameterTypes[3] == Array<String>::class.java
-            } ?: methods.firstOrNull {
-                it.name == "p" && it.parameterTypes.size == 4 &&
-                    it.parameterTypes[0] == String::class.java &&
-                    it.parameterTypes[1] == ContentValues::class.java &&
-                    it.parameterTypes[2] == String::class.java &&
-                    it.parameterTypes[3] == Array<String>::class.java
-            }
-        }
+    private fun markActionBuf(buf: ByteArray?): ByteArray? {
+        if (buf == null || buf.isEmpty()) return null
+        return ProtoEdit.prependString(buf, ACTION_CONTENT_FIELD, MARKER)
     }
 
-    private fun findField(clazz: Class<*>, name: String): java.lang.reflect.Field? {
+    private fun mergeAttrBuf(oldBuf: ByteArray, newBuf: ByteArray): ByteArray? {
+        val oldObj = parseSnsObject(oldBuf) ?: return null
+        val newObj = parseSnsObject(newBuf) ?: return null
+        val oldList = commentList(oldObj) ?: return null
+        val newList = commentList(newObj) ?: return null
+        if (oldList.isEmpty()) return null
+
+        val newKeys = HashSet<String>()
+        var changed = false
+        for (item in newList) {
+            val key = commentKey(item) ?: continue
+            newKeys.add(key)
+            val del = intField(item, "s", "f233756s", "DeleteFlag", "deleteFlag")
+            if (del != null && del != 0) {
+                clearDeleteFlag(item)
+                markCommentContent(item)
+                changed = true
+            }
+        }
+        for (old in oldList) {
+            val key = commentKey(old) ?: continue
+            if (!newKeys.add(key)) continue
+            markCommentContent(old)
+            clearDeleteFlag(old)
+            newList.add(old)
+            changed = true
+        }
+        if (!changed) return null
+        setIntField(newObj, newList.size, "CommentCount")
+        setIntField(newObj, newList.size, "CommentUserListCount")
+        return toByteArray?.invoke(newObj) as? ByteArray
+    }
+
+    private fun parseSnsObject(attr: ByteArray): Any? = runCatching {
+        val cls = snsObjectClass ?: return null
+        val obj = cls.getDeclaredConstructor().newInstance()
+        val parsed = parseFrom?.invoke(obj, attr) ?: obj
+        parsed
+    }.getOrNull()
+
+    @Suppress("UNCHECKED_CAST")
+    private fun commentList(snsObject: Any): MutableList<Any>? {
+        val field = SnsSqliteBridge.findField(snsObject.javaClass, "CommentUserList") ?: return null
+        field.isAccessible = true
+        return field.get(snsObject) as? MutableList<Any>
+    }
+
+    private fun commentKey(comment: Any): String? {
+        val user = stringField(comment, "d", "f233744d", "Username", "username", "UserName") ?: return null
+        val id = intField(comment, "m", "f233750m", "CommentId", "commentId", "i")?.takeIf { it != 0 }
+            ?: longField(comment, "r", "f233753r", "ClientId", "clientId")
+            ?: 0L
+        return "$user#$id"
+    }
+
+    private fun markCommentContent(comment: Any) {
+        val field = findStringField(comment.javaClass, "h", "f233748h", "Content", "content", "Desc") ?: return
+        field.isAccessible = true
+        val text = field.get(comment) as? String ?: ""
+        if (text.startsWith(MARKER)) return
+        field.set(comment, if (text.isEmpty()) MARKER else "$MARKER $text")
+    }
+
+    private fun clearDeleteFlag(comment: Any) {
+        val field = SnsSqliteBridge.findField(comment.javaClass, "s", "f233756s", "DeleteFlag", "deleteFlag") ?: return
+        if (field.type != Int::class.javaPrimitiveType && field.type != Integer::class.java) return
+        field.isAccessible = true
+        runCatching { field.setInt(comment, 0) }
+    }
+
+    private fun findStringField(clazz: Class<*>, vararg names: String): Field? {
         var c: Class<*>? = clazz
         while (c != null && c != Any::class.java) {
-            val field = runCatching { c!!.getDeclaredField(name) }.getOrNull()
-            if (field != null) return field
+            for (name in names) {
+                val f = runCatching { c!!.getDeclaredField(name) }.getOrNull() ?: continue
+                if (f.type == String::class.java) return f
+            }
             c = c.superclass
         }
         return null
+    }
+
+    private fun stringField(obj: Any, vararg names: String): String? {
+        val f = findStringField(obj.javaClass, *names) ?: return null
+        f.isAccessible = true
+        return f.get(obj) as? String
+    }
+
+    private fun intField(obj: Any, vararg names: String): Int? {
+        val f = SnsSqliteBridge.findField(obj.javaClass, *names) ?: return null
+        if (f.type != Int::class.javaPrimitiveType && f.type != Integer::class.java) return null
+        f.isAccessible = true
+        return (f.get(obj) as? Number)?.toInt()
+    }
+
+    private fun longField(obj: Any, vararg names: String): Long? {
+        val f = SnsSqliteBridge.findField(obj.javaClass, *names) ?: return null
+        if (f.type != Long::class.javaPrimitiveType && f.type != java.lang.Long::class.java) return null
+        f.isAccessible = true
+        return (f.get(obj) as? Number)?.toLong()
+    }
+
+    private fun setIntField(obj: Any, value: Int, vararg names: String) {
+        val f = SnsSqliteBridge.findField(obj.javaClass, *names) ?: return
+        if (f.type != Int::class.javaPrimitiveType && f.type != Integer::class.java) return
+        f.isAccessible = true
+        runCatching { f.setInt(obj, value) }
+    }
+
+    private fun toStringArray(value: Any?): Array<String>? {
+        val array = value as? Array<*> ?: return null
+        return Array(array.size) { array[it]?.toString() ?: "" }
     }
 }

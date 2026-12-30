@@ -66,6 +66,8 @@ object Symbols {
     var swipeContainerIntercept: Method? = null
     var chatFooterHide: Method? = null
     var sendMsgCtor: Constructor<*>? = null
+    var sendMsgParamClass: Class<*>? = null
+    var sendMsgParamFactory: Method? = null
     var netQueueGetter: Method? = null
     var netQueueEnqueue: Method? = null
     var msgStorageServiceClass: Class<*>? = null
@@ -109,6 +111,8 @@ object Symbols {
     var redirectMoveFile: Method? = null
     var redirectCopyFile: Method? = null
     var redirectAttachInfo: Method? = null
+    var screenshotBottomSheet: Method? = null
+    var screenshotActionOverlay: Method? = null
 
     fun aggregationReady(): Boolean =
         convStorageClass != null && convUpdateUnread != null && convQueryByParent != null &&

@@ -66,7 +66,6 @@ object HideMeTabItemsHook {
                         .onFailure { Log2.w("「我」页面精简异常：${it.message}", it) }
                 }
             })
-            Log2.i("「我」页面精简 hook 已安装")
         }.onFailure { Log2.w("「我」页面精简 hook 安装失败：${it.message}") }
     }
 

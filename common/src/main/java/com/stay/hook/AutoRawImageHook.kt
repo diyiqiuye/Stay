@@ -66,6 +66,5 @@ object AutoRawImageHook {
             }.onFailure { Log2.w("自动勾选原图 hook 预览页失败：${it.message}") }
         }
 
-        Log2.i("自动勾选原图 hook：$count 处")
     }
 }

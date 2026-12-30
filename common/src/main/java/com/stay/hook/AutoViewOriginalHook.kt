@@ -21,8 +21,8 @@ import java.util.WeakHashMap
 
 object AutoViewOriginalHook {
 
-    // 8.0.81 中文界面下图片按钮点击后会被 c1 改成「原图 1.2MB」，视频按钮是「查看原视频 1.2MB」，
-    // 所以必须同时匹配「原图 / 原视频」，不能只匹配「查看原图 / 查看原视频」。
+
+
     private val labels = listOf(
         "查看原图",
         "原图",
@@ -86,7 +86,6 @@ object AutoViewOriginalHook {
             }
         }
 
-        Log2.i("自动查看原图 hook：$count 处")
     }
 
     private fun hookAfter(method: Method, action: (HookParam) -> Unit) {
@@ -95,9 +94,7 @@ object AutoViewOriginalHook {
             Hooks.hookMethod(method, object : HookCallback() {
                 override fun afterHookedMethod(param: HookParam) {
                     if (!Prefs.autoViewOriginal()) return
-                    runCatching { action(param) }.onFailure {
-                        Log2.d { "自动查看原图异常：${it.message}" }
-                    }
+                    runCatching { action(param) }
                 }
             })
         }.onFailure { Log2.w("自动查看原图 hook 失败：${it.message}") }
@@ -128,7 +125,6 @@ object AutoViewOriginalHook {
         for (root in roots) {
             val target = findOriginalTarget(root, seen) ?: continue
             if (target.performClick()) {
-                Log2.i("自动查看原图：已点击 ${target.javaClass.simpleName}")
                 return true
             }
         }

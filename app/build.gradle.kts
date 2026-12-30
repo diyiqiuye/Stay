@@ -32,8 +32,8 @@ android {
         applicationId = "com.stay"
         minSdk = 31
         targetSdk = 34
-        versionCode = 105
-        versionName = "1.5"
+        versionCode = 106
+        versionName = "1.6"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
@@ -115,11 +115,9 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.runtime:runtime")
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended:1.7.8")
     implementation("top.yukonga.miuix.kmp:miuix-android:0.8.8")
     implementation("top.yukonga.miuix.kmp:miuix-icons:0.8.8")
-    implementation("io.github.itoseo:coui:17.0.2")
-    implementation("io.github.itoseo:coui-material3:17.0.2")
-    implementation("io.github.itoseo:coui-icons:17.0.2")
 }
 
 abstract class CompactGlasmioAssets : DefaultTask() {
@@ -204,7 +202,8 @@ val assembleStayModuleZip = tasks.register<Zip>("assembleStayModuleZip") {
     from(rootProject.file("app/src/main/jniLibs/arm64-v8a/libstay_hook.so")) {
         into("lib/arm64-v8a")
     }
-    from(rootProject.layout.projectDirectory.dir("zygisk/build/intermediates/merged_magisk/release/lib/arm64-v8a/libdexkit.so")) {
+    from(rootProject.layout.projectDirectory.dir("zygisk/build/intermediates/merged_magisk/release/lib/arm64-v8a")) {
+        include("*.so")
         into("lib/arm64-v8a")
     }
 }
@@ -214,7 +213,7 @@ val exportStayApk = tasks.register<Copy>("exportStayApk") {
     description = "Copy signed LSPosed Stay APK to module output directory"
     dependsOn("assembleLspRelease")
     from(lspReleaseApk) {
-        rename { "Stay-${stayVersionName}.apk" }
+        rename("app-lsp-release.apk", "Stay-${stayVersionName}.apk")
     }
     into(moduleOutputDir)
 }

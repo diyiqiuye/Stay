@@ -29,7 +29,6 @@ object TypingStatusHook {
                     param.result = -1
                 }
             })
-            Log2.i("[$TAG] installed ${method.declaringClass.name}.${method.name}")
         }.onFailure { Log2.w("[$TAG] hook failed: ${it.message}", it) }
     }
 }

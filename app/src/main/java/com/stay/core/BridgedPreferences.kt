@@ -95,12 +95,14 @@ class BridgedPreferences(private val local: SharedPreferences) : SharedPreferenc
         override fun commit(): Boolean {
             val localOk = writeTo(local, true, remote = false)
             val remoteOk = StayApp.remotePreferences()?.let { writeTo(it, true, remote = true) } ?: true
+            StayApp.notifyConfigChanged()
             return localOk && remoteOk
         }
 
         override fun apply() {
             writeTo(local, false, remote = false)
             StayApp.remotePreferences()?.let { writeTo(it, false, remote = true) }
+            StayApp.notifyConfigChanged()
         }
 
         private fun writeTo(prefs: SharedPreferences, commit: Boolean, remote: Boolean): Boolean {

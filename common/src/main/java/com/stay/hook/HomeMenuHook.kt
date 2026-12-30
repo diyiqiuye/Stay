@@ -49,7 +49,6 @@ object HomeMenuHook {
                         .onFailure { Log2.w("首页菜单点击异常：${it.message}", it) }
                 }
             })
-            Log2.i("首页菜单入口 hook 已安装")
         }.onFailure { Log2.w("首页菜单入口 hook 安装失败：${it.message}") }
     }
 
@@ -70,7 +69,6 @@ object HomeMenuHook {
             if (Looper.myLooper() == Looper.getMainLooper()) notify.run()
             else Handler(Looper.getMainLooper()).post(notify)
         }
-        Log2.i("首页菜单入口已注入：${dataClass.name}")
     }
 
     private fun onClick(param: HookParam) {

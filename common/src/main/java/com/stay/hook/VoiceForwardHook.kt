@@ -11,6 +11,7 @@ import com.stay.core.Core
 import com.stay.core.Log2
 import com.stay.core.Prefs
 import com.stay.dex.Descriptor
+import com.stay.dex.DexKit
 import com.stay.dex.DexKitLoader
 import com.stay.dex.Symbols
 import com.stay.core.HookCallback
@@ -61,20 +62,16 @@ object VoiceForwardHook {
         }
         hostVersion = runCatching { Core.readHostVersion() }.getOrDefault("")
         use70Logic = hostVersion.startsWith("8.0.70") || hostVersion.contains("(3060)")
-        val bridge = runCatching { DexKitBridge.create(loader, true) }.getOrNull() ?: run {
-            Log2.w("语音转发：DexKitBridge 创建失败")
+        val bridge = DexKit.get(loader) ?: run {
+            Log2.w("语音转发：DexKit 不可用")
             return
         }
         try {
             resolveVoice(loader, bridge)
             hookMenu(loader, bridge)
             hookActivityResult(loader)
-            Log2.i(
-                "语音转发 hook：version=$hostVersion, mode=${if (use70Logic) "8070" else "legacy"}, " +
-                    "menu=${voiceLogicClass != null}, setVoice=${setVoice != null}, scene=${sceneStart != null}",
-            )
-        } finally {
-            runCatching { bridge.close() }
+        } catch (t: Throwable) {
+            Log2.w("语音转发 hook 异常：${t.message}", t)
         }
     }
 
@@ -119,14 +116,6 @@ object VoiceForwardHook {
         if (use70Logic) {
             resolveVfs(loader, bridge)
         }
-        Log2.i(
-            "语音转发：version=$hostVersion mode=${if (use70Logic) "8070" else "legacy"}, " +
-                "voiceLogic=${voiceLogicClass?.name}, nameGen=${voiceNameGen?.name}, " +
-                "setVoice=${setVoice?.name}(${setVoice?.parameterTypes?.joinToString { it.simpleName }}), " +
-                "pathGen=${pathGen?.declaringClass?.name}.${pathGen?.name}, " +
-                "amr=${amrClass?.name}.${getAmrFullPath?.name}, scene=${sceneClass?.name}." +
-                "${sceneGetter?.name}, sceneRun=${sceneRun?.declaringClass?.name}.${sceneRun?.name}",
-        )
     }
 
     private fun resolveVfs(loader: ClassLoader, bridge: DexKitBridge) {
@@ -150,7 +139,6 @@ object VoiceForwardHook {
                 it.parameterTypes[1] == Boolean::class.javaPrimitiveType &&
                 it.returnType == OutputStream::class.java
         }
-        Log2.i("语音转发(70)：vfs=${clazz.name}, read=${vfsRead?.name}, write=${vfsWrite?.name}")
     }
 
     private fun resolvePathMethod(loader: ClassLoader, bridge: DexKitBridge): Method? {
@@ -179,10 +167,6 @@ object VoiceForwardHook {
     private fun hookMenu(loader: ClassLoader, bridge: DexKitBridge) {
         val createList = findMethods(bridge, "MicroMsg.ChattingItem", "msg is null!")
         val selectList = findMethods(bridge, "MicroMsg.ChattingItem", "context item select failed, null dataTag")
-        Log2.i(
-            "语音转发：create=${createList.size}(${createList.joinToString { "${it.declaringClass.substringAfterLast('.')}.${it.methodName}" }}), " +
-                "select=${selectList.size}(${selectList.joinToString { "${it.declaringClass.substringAfterLast('.')}.${it.methodName}" }})",
-        )
         var hooked = 0
         for (data in createList) {
             val method = data.resolve(loader) ?: continue
@@ -194,11 +178,6 @@ object VoiceForwardHook {
                         currentView = WeakReference(view)
                         val menuObj = param.args.getOrNull(0) ?: return
                         val msg = messageFromTag(view.tag)
-                        Log2.i(
-                            "语音转发菜单：${method.declaringClass.simpleName}.${method.name} " +
-                                "tag=${view.tag?.javaClass?.name} menu=${menuObj.javaClass.name} " +
-                                "msg=${msg?.javaClass?.name} type=${msg?.let { messageType(it) }}",
-                        )
                         if (msg == null || messageType(msg) != 34) return
                         val icon = runCatching {
                             view.context.getDrawable(android.R.drawable.ic_btn_speak_now)
@@ -241,7 +220,6 @@ object VoiceForwardHook {
                 1
             }.getOrDefault(0)
         }
-        Log2.i("语音转发：已 hook $hooked 个菜单方法")
     }
 
     private fun hookActivityResult(loader: ClassLoader) {
@@ -265,7 +243,6 @@ object VoiceForwardHook {
                         pendingImgPath = null
                         if (targets.isEmpty()) return
                         val activity = param.thisObject as? Activity ?: return
-                        Log2.i("语音转发：微信原生选择器返回 ${targets.size} 个联系人")
                         val names = targets.joinToString("、") { displayName(it) }
                         AlertDialog.Builder(activity)
                             .setTitle("语音转发")
@@ -275,7 +252,6 @@ object VoiceForwardHook {
                             .show()
                     }
                 })
-                Log2.i("语音转发：原生选择联系人结果 hook 已安装")
             }.onFailure { Log2.w("语音转发：hook onActivityResult 失败：${it.message}") }
         }
     }
@@ -291,7 +267,6 @@ object VoiceForwardHook {
                 putExtra("scene_from", 0)
             }
             activity.startActivityForResult(intent, REQ_SELECT_CONTACT)
-            Log2.i("语音转发：打开微信原生「选择一个聊天」界面")
         }.onFailure {
             Log2.w("语音转发：原生选择器启动失败，回退自定义选择器：${it.message}")
             showPicker(activity, imgPath, durationMs)
@@ -353,7 +328,7 @@ object VoiceForwardHook {
         Thread {
             targets.forEach {
                 runCatching { sendVoice(it, file.absolutePath, durationMs) }
-                    .onSuccess { ok -> Log2.i("语音转发结果：$it -> $ok") }
+                    
                     .onFailure { e -> Log2.w("语音转发到 $it 失败：${e.message}") }
             }
         }.start()
@@ -400,7 +375,6 @@ object VoiceForwardHook {
         dest.parentFile?.mkdirs()
         runCatching { File(sourcePath).copyTo(dest, overwrite = true) }
             .onFailure { Log2.w("语音转发：复制语音失败 ${it.message}（$sourcePath -> $destPath）"); return false }
-        Log2.i("语音转发：fileName=$fileName dest=$destPath size=${dest.length()}")
 
         val finalDuration = durationMs.coerceIn(1, 60_000)
         val ok = runCatching {
@@ -412,7 +386,6 @@ object VoiceForwardHook {
         }.onFailure { Log2.w("语音转发：setVoice 异常 ${it.message}") }.getOrDefault(false)
         if (!ok) Log2.w("语音转发：VoiceLogic.setVoice 返回 false，仍尝试启动发送服务")
         startSceneVoice()
-        Log2.i("语音转发：已提交 $fileName -> $toUser (setVoice=$ok)")
         return true
     }
 
@@ -441,7 +414,6 @@ object VoiceForwardHook {
             val setOk = invokeSetVoice(fileName, finalDuration)
             if (!setOk) Log2.w("语音转发(70)：setVoice 返回 false，仍尝试启动发送服务")
             startSceneVoice()
-            Log2.i("语音转发(70)：primary 已提交 fileName=$fileName dest=$destPath setVoice=$setOk")
             true
         }.onFailure {
             Log2.w("语音转发(70)：primary 失败：${it.message}")
@@ -456,7 +428,6 @@ object VoiceForwardHook {
             if (!dest.exists() || dest.length() <= 0L) error("复制语音文件失败：$fullPath")
             val setOk = invokeSetVoice(fileName, finalDuration)
             startSceneVoice()
-            Log2.i("语音转发(70)：fallback 已提交 fileName=$fileName fullPath=$fullPath setVoice=$setOk")
             true
         }.onFailure {
             Log2.e("语音转发(70)：fallback 失败", it)
@@ -553,10 +524,8 @@ object VoiceForwardHook {
             }
             if (sceneRun != null) {
                 sceneRun!!.invoke(service)
-                Log2.i("语音转发：SceneVoiceService.run 已调用")
             } else if (start.parameterTypes.size == 1) {
                 start.invoke(null, service)
-                Log2.i("语音转发：SceneVoiceService.start 已调用")
             }
         }.onFailure { Log2.w("语音转发：启动 SceneVoiceService 失败：${it.message}") }
     }

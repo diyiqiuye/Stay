@@ -21,7 +21,8 @@ public class StayEntry {
     public static void premain() {
         Log.i(TAG, "premain package=" + ZygoteLoader.getPackageName()
                 + " process=" + ZygoteLoader.getProcessName());
-        if (Core.HOST_PACKAGE.equals(ZygoteLoader.getProcessName())) {
+        String process = ZygoteLoader.getProcessName();
+        if (Core.INSTANCE.isSupportedProcess(process)) {
             ModuleLibs.INSTANCE.preload(ZygoteLoader.getModuleDir());
         }
     }

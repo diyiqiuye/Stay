@@ -878,7 +878,7 @@ internal object HomeQuickPanel {
                 (it as? Enum<*>)?.name == "USERINFO_NEW_BALANCE_LONG_SYNC"
             } ?: return null
             read.invoke(cache, key, null) as? Long
-        }.onFailure { Log2.d { "读取钱包余额失败：${it.message}" } }.getOrNull()
+        }.getOrNull()
     }
 
     private fun nextFallback(fromUserTap: Boolean): HitokotoItem {
@@ -909,7 +909,6 @@ internal object HomeQuickPanel {
             val detail = listOf(who, from).filter { it.isNotBlank() }.joinToString(" · ")
             HitokotoItem(text, if (detail.isBlank()) "一言 · 点击换一句" else "—— $detail")
         } catch (t: Throwable) {
-            Log2.d { "一言拉取失败：${t.message}" }
             null
         } finally {
             runCatching { conn?.disconnect() }

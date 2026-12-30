@@ -25,15 +25,13 @@ object DexKitLoader {
 
     private fun load(): Boolean {
         if (com.stay.core.ModuleLibs.dexKitLoaded) {
-            Log2.i("$LIB_NAME 已从模块预加载")
             return true
         }
 
         runCatching {
             System.loadLibrary("dexkit")
-            Log2.i("$LIB_NAME 已通过 System.loadLibrary 加载")
             return true
-        }.onFailure { Log2.d { "System.loadLibrary 加载 $LIB_NAME 不可用：${it.message}" } }
+        }
 
         val app = Core.app
         if (app == null) {
@@ -59,7 +57,6 @@ object DexKitLoader {
                         target.outputStream().use { output -> input.copyTo(output) }
                     }
                     System.load(target.absolutePath)
-                    Log2.i("$LIB_NAME 已从模块 APK 解出并加载（$abi）：${target.absolutePath}")
                     return true
                 }
             }
@@ -71,10 +68,9 @@ object DexKitLoader {
             val candidate = File(info.nativeLibraryDir, LIB_NAME)
             if (candidate.isFile) {
                 System.load(candidate.absolutePath)
-                Log2.i("$LIB_NAME 已从 nativeLibraryDir 加载：${candidate.absolutePath}")
                 return true
             }
-        }.onFailure { Log2.d { "nativeLibraryDir 方式不可用：${it.message}" } }
+        }
 
         Log2.e("$LIB_NAME 加载失败：DexKit 不可用，符号解析无法进行")
         return false

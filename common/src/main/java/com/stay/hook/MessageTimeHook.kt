@@ -56,10 +56,9 @@ object MessageTimeHook {
             Hooks.hookMethod(m, object : HookCallback() {
                 override fun afterHookedMethod(param: HookParam) {
                     runCatching { onBind(param) }
-                        .onFailure { Log2.d { "消息时间增强异常：${it.message}" } }
+                        
                 }
             })
-            Log2.i("消息时间增强 hook 已安装")
         }.onFailure { Log2.w("消息时间增强 hook 安装失败：${it.message}") }
     }
 

@@ -7,10 +7,14 @@ import android.content.SharedPreferences
 object Core {
 
     const val HOST_PACKAGE = "com.tencent.mm"
+    const val HOST_PUSH_PROCESS = "com.tencent.mm:push"
     const val MODULE_PACKAGE = "com.stay"
 
     const val PREFS_NAME = "anti_recall"
     const val MODULE_PREFS_NAME = "anti_recall_config"
+    const val WALLPAPER_PREFS_NAME = "anti_recall_wallpaper"
+    const val WALLPAPER_PREF_DATA = "data"
+    const val WALLPAPER_PREF_VERSION = "version"
 
     const val CUSTOM_AVATARS = "custom_avatars"
     const val CUSTOM_AVATAR_NAMES = "custom_avatar_names"
@@ -31,6 +35,7 @@ object Core {
     const val ACTION_CONVERSATIONS_RESULT = "com.stay.action.CONVERSATIONS_RESULT"
     const val EXTRA_CONVERSATIONS = "conversations"
     const val ACTION_RELOAD_CONVERSATION_FOLDERS = "com.stay.action.RELOAD_CONVERSATION_FOLDERS"
+    const val ACTION_CONFIG_CHANGED = "com.stay.action.CONFIG_CHANGED"
     const val ACTION_UPDATE_CONVERSATION_FOLDERS = "com.stay.action.UPDATE_CONVERSATION_FOLDERS"
     const val EXTRA_FOLDERS_JSON = "folders_json"
     const val CONVERSATION_FOLDERS_KEY = "conversation_folders"
@@ -58,12 +63,32 @@ object Core {
     var modulePath: String? = null
 
     @Volatile
+    var moduleDir: String? = null
+
+    @Volatile
     var hostVersion: String = "unknown"
         private set
 
     @Volatile
     var bootstrapped: Boolean = false
         private set
+
+    @Volatile
+    var processName: String = HOST_PACKAGE
+        private set
+
+    fun setProcessName(name: String) {
+        processName = name
+    }
+
+    fun isMainProcess(): Boolean = processName == HOST_PACKAGE
+
+    fun isPushProcess(): Boolean = processName == HOST_PUSH_PROCESS
+
+    fun isAppbrandProcess(): Boolean = processName.contains(":appbrand")
+
+    fun isSupportedProcess(name: String): Boolean =
+        name == HOST_PACKAGE || name == HOST_PUSH_PROCESS || name.contains(":appbrand")
 
     fun attachApplication(application: Application) {
         app = application

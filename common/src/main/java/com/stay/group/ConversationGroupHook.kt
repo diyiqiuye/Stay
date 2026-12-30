@@ -88,7 +88,6 @@ object ConversationGroupHook {
         if (enabled == lastEnabled) return
         lastEnabled = enabled
         if (enabled) {
-            Log2.i("对话分组已热开启")
             main.post {
                 activeFilter = GroupFilter.of(activeFilter.group.id)
                 clearCaches()
@@ -96,7 +95,6 @@ object ConversationGroupHook {
                 latestList?.get()?.let { GroupTabsHost.installOnList(it) }
             }
         } else {
-            Log2.i("对话分组已热关闭")
             main.post {
                 if (!activeFilter.group.isAll) {
                     activeFilter = GroupFilter.of(GroupStore.all().id)
@@ -131,7 +129,6 @@ object ConversationGroupHook {
                 Hooks.hookMethod(methods.getView, hookGetView())
             }.onFailure { Log2.w("hook 会话适配器失败：${it.message}") }
         }
-        Log2.i("对话分组过滤已安装：${resolved.map { it.getView.declaringClass.simpleName }}")
         return true
     }
 
@@ -186,7 +183,7 @@ object ConversationGroupHook {
                         val page = param.result ?: return
                         val rows = listFieldValue(page) ?: return
                         filterRows(rows)
-                    }.onFailure { Log2.d { "过滤会话分页失败：${it.message}" } }
+                    }
                 }
             })
             hooked++
@@ -201,7 +198,7 @@ object ConversationGroupHook {
                         val pending = param.args.getOrNull(0) ?: return
                         val rows = listFieldValue(pending) ?: return
                         filterRows(rows)
-                    }.onFailure { Log2.d { "过滤会话更新失败：${it.message}" } }
+                    }
                 }
             })
             hooked++
@@ -224,12 +221,12 @@ object ConversationGroupHook {
                     if (!Prefs.groupingEnabled()) return
                     val rv = param.thisObject ?: return
                     runCatching { adjustFooter.invoke(rv) }
-                        .onFailure { Log2.d { "预调整空 footer 失败：${it.message}" } }
+                        
                     val anchor = setSelectionWithOffsetMethod
                     if (pendingAnchor && anchor != null) {
                         pendingAnchor = false
                         runCatching { anchor.invoke(rv, 1) }
-                            .onFailure { Log2.d { "预锚定会话列表失败：${it.message}" } }
+                            
                     }
                 }
             })
@@ -237,7 +234,6 @@ object ConversationGroupHook {
         }
         if (hooked < 2) return false
         recyclerInstalled = true
-        Log2.i("对话分组 RecyclerView 数据源 hook 已安装：$hooked 处")
         return true
     }
 
@@ -258,10 +254,10 @@ object ConversationGroupHook {
                     val target = latestRecycler?.get() ?: return
                     val anchor = setSelectionWithOffsetMethod ?: return
                     runCatching { anchor.invoke(target, 1) }
-                        .onFailure { Log2.d { "预锚定会话列表失败：${it.message}" } }
+                        
                 }
             })
-        }.onFailure { Log2.d { "hook 会话适配器更新失败：${it.message}" } }
+        }
     }
 
     private fun findDeclared(clazz: Class<*>, name: String, predicate: (Method) -> Boolean): Method? {
@@ -408,7 +404,6 @@ object ConversationGroupHook {
                 if (cache != null) param.result = cache.visible.size
                 notifyDataChanged()
             } catch (t: Throwable) {
-                Log2.d { "getCount 回调异常：${t.message}" }
             }
         }
     }
@@ -432,7 +427,6 @@ object ConversationGroupHook {
                     param.args[0] = cache.visible[position]
                 }
             } catch (t: Throwable) {
-                Log2.d { "getView 回调异常：${t.message}" }
             }
         }
 
@@ -462,7 +456,6 @@ object ConversationGroupHook {
         activeFilter = GroupFilter.of(groupId)
         clearCaches()
         refresh()
-        Log2.i("对话分组切换到 ${activeFilter.group.id}（成员 ${activeFilter.members.size}）")
     }
 
     fun refresh() {
@@ -477,7 +470,7 @@ object ConversationGroupHook {
                 if (lists.isNotEmpty() && refreshAll != null) {
                     for (list in lists) {
                         runCatching { refreshAll.invoke(null, list, null, 1, null) }
-                            .onFailure { Log2.d { "刷新会话数据源失败：${it.message}" } }
+                            
                     }
                     return@runCatching
                 }
@@ -491,7 +484,7 @@ object ConversationGroupHook {
                         }
                     }
                 }
-            }.onFailure { Log2.d { "刷新会话列表失败：${it.message}" } }
+            }
         }
     }
 
@@ -550,10 +543,9 @@ object ConversationGroupHook {
                             param.result = null
                         }
                     } catch (t: Throwable) {
-                        Log2.d { "页脚点击拦截异常：${t.message}" }
                     }
                 }
             })
-        }.onFailure { Log2.d { "hook 列表点击失败：${it.message}" } }
+        }
     }
 }

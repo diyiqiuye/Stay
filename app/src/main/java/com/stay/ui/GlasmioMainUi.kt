@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -48,7 +49,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -96,6 +101,7 @@ internal sealed interface GlasmioRoute {
     data object Root : GlasmioRoute
     data class Category(val id: String) : GlasmioRoute
     data class Config(val key: String) : GlasmioRoute
+    data object EnabledFeatures : GlasmioRoute
     data object SecretFriends : GlasmioRoute
     data object HideContactsManager : GlasmioRoute
     data object MessageBlockManager : GlasmioRoute
@@ -103,6 +109,7 @@ internal sealed interface GlasmioRoute {
     data object CustomAvatars : GlasmioRoute
     data object UpdateSettings : GlasmioRoute
     data object AboutStay : GlasmioRoute
+    data object Wallpaper : GlasmioRoute
     data object UpdateHistory : GlasmioRoute
 }
 
@@ -176,6 +183,10 @@ internal fun GlasmioModuleHome(
                     onBack = { backStack.removeLastOrNull() },
                     onOpenRoute = { backStack.add(it) },
                 )
+                GlasmioRoute.EnabledFeatures -> GlasmioEnabledFeaturesPage(
+                    onBack = { backStack.removeLastOrNull() },
+                    onOpenRoute = { backStack.add(it) },
+                )
                 GlasmioRoute.SecretFriends -> GlasmioSecretFriendsPage(
                     onBack = { backStack.removeLastOrNull() },
                     onOpenRoute = { backStack.add(it) },
@@ -183,13 +194,11 @@ internal fun GlasmioModuleHome(
                 GlasmioRoute.HideContactsManager -> GlasmioContactSelectorPage(
                     title = stringResource(R.string.hide_contacts_selector_title),
                     prefsKey = Prefs.HIDDEN_CONTACTS,
-                    includeGroups = false,
                     onBack = { backStack.removeLastOrNull() },
                 )
                 GlasmioRoute.MessageBlockManager -> GlasmioContactSelectorPage(
                     title = stringResource(R.string.message_block_selector_title),
                     prefsKey = Prefs.MESSAGE_BLOCK_TALKERS,
-                    includeGroups = true,
                     onBack = { backStack.removeLastOrNull() },
                 )
                 GlasmioRoute.ConversationFolders -> GlasmioConversationFoldersPage(
@@ -205,6 +214,9 @@ internal fun GlasmioModuleHome(
                 GlasmioRoute.AboutStay -> GlasmioAboutStayPage(
                     onBack = { backStack.removeLastOrNull() },
                     onOpenRoute = { backStack.add(it) },
+                )
+                GlasmioRoute.Wallpaper -> GlasmioWallpaperPage(
+                    onBack = { backStack.removeLastOrNull() },
                 )
                 GlasmioRoute.UpdateHistory -> GlasmioUpdateHistoryPage(
                     onBack = { backStack.removeLastOrNull() },
@@ -342,15 +354,15 @@ private fun GlasmioHomePage(
                     showTopSeparator = false,
                 )
                 GlasmioListRow(
-                    title = "系统指纹",
-                    subtitle = Build.FINGERPRINT,
-                    leading = { SfIcon("fingerprint", contentDescription = null, size = 18.dp, tint = GlasmioTheme.colors.accent) },
-                )
-                GlasmioListRow(
                     title = stringResource(R.string.home_action_support_dev),
                     subtitle = stringResource(R.string.home_support_dev_summary),
                     leading = { SfIcon("heart.fill", contentDescription = null, size = 18.dp, tint = GlasmioTheme.colors.accent) },
                     onClick = { UrlOpener.open(context, "https://afdian.com/a/QiuYeStay") },
+                )
+                GlasmioListRow(
+                    title = "系统指纹",
+                    subtitle = Build.FINGERPRINT,
+                    leading = { SfIcon("fingerprint", contentDescription = null, size = 18.dp, tint = GlasmioTheme.colors.accent) },
                 )
             }
         }
@@ -383,6 +395,8 @@ private fun GlasmioFeaturesRoot(
     val context = LocalContext.current
     val prefs = remember(context) { uiModulePreferences(context) }
     val specs = remember { allFeatureSpecs() }
+    val mainSpecs = remember { mainFeatureSpecs() }
+    val enabledMainCount = mainSpecs.count { prefs.getBoolean(it.key, it.default) }
     val states = remember(specs) {
         mutableStateMapOf<String, Boolean>().apply {
             specs.forEach { put(it.key, prefs.getBoolean(it.key, it.default)) }
@@ -425,6 +439,24 @@ private fun GlasmioFeaturesRoot(
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
         }
+        if (!searching) {
+            item {
+                GlasmioGroupedList {
+                    GlasmioListRow(
+                        title = stringResource(R.string.feature_enabled_title),
+                        detail = "$enabledMainCount/${mainSpecs.size}",
+                        trailing = {
+                            GlasmioEnabledProgressRing(
+                                enabled = enabledMainCount,
+                                total = mainSpecs.size,
+                            )
+                        },
+                        showTopSeparator = false,
+                        onClick = { onOpenRoute(GlasmioRoute.EnabledFeatures) },
+                    )
+                }
+            }
+        }
         if (searching) {
             if (results.isEmpty() && !showSecretEntry && !showChatLayoutEntry) {
                 item {
@@ -438,7 +470,6 @@ private fun GlasmioFeaturesRoot(
                         GlasmioGroupedList {
                             GlasmioListRow(
                                 title = stringResource(R.string.chat_layout_title),
-                                subtitle = stringResource(R.string.chat_layout_desc),
                                 showTopSeparator = false,
                                 onClick = { onOpenRoute(GlasmioRoute.Config("chat_layout")) },
                             )
@@ -480,6 +511,8 @@ private fun GlasmioFeaturesRoot(
                                                     Prefs.CONVERSATION_AGGREGATION_ENABLED,
                                                     Prefs.CONVERSATION_ADD_TO_FOLDER_ENABLED,
                                                     -> onOpenRoute(GlasmioRoute.ConversationFolders)
+                                                    Prefs.CUSTOM_AVATAR_ENABLED -> onOpenRoute(GlasmioRoute.CustomAvatars)
+                                                    Prefs.MESSAGE_BLOCK_ENABLED -> onOpenRoute(GlasmioRoute.MessageBlockManager)
                                                     else -> onOpenRoute(GlasmioRoute.Config(spec.key))
                                                 }
                                             }
@@ -582,10 +615,22 @@ private fun GlasmioCategoryPage(
                     GlasmioGroupedList {
                         GlasmioListRow(
                             title = stringResource(R.string.chat_layout_title),
-                            subtitle = stringResource(R.string.chat_layout_desc),
                             leading = { SfIcon("rectangle.3.group", contentDescription = null, size = 20.dp, tint = GlasmioTheme.colors.accent) },
                             showTopSeparator = false,
                             onClick = { onOpenRoute(GlasmioRoute.Config("chat_layout")) },
+                        )
+                    }
+                }
+            }
+            if (category.id == CATEGORY_BEAUTIFY) {
+                item {
+                    GlasmioGroupedList {
+                        GlasmioListRow(
+                            title = stringResource(R.string.wallpaper_title),
+                            subtitle = stringResource(R.string.wallpaper_desc),
+                            leading = { SfIcon("photo.on.rectangle", contentDescription = null, size = 20.dp, tint = GlasmioTheme.colors.accent) },
+                            showTopSeparator = false,
+                            onClick = { onOpenRoute(GlasmioRoute.Wallpaper) },
                         )
                     }
                 }
@@ -608,7 +653,7 @@ private fun GlasmioCategoryPage(
 }
 
 @Composable
-private fun GlasmioFeatureRow(
+internal fun GlasmioFeatureRow(
     spec: FeatureSpec,
     checked: Boolean,
     showTopSeparator: Boolean,
@@ -618,7 +663,25 @@ private fun GlasmioFeatureRow(
     subtitleOverride: String? = null,
 ) {
     val title = stringResource(spec.titleRes)
-    val description = subtitleOverride ?: stringResource(featureDescriptionRes(spec))
+    val context = LocalContext.current
+    val prefs = remember(context) { uiModulePreferences(context) }
+    val selectorCountText = when (spec.key) {
+        Prefs.HIDE_CONTACTS_MANAGE -> stringResource(
+            R.string.selector_selected_count,
+            prefs.getStringSet(Prefs.HIDDEN_CONTACTS, emptySet())?.size ?: 0,
+        )
+        Prefs.MESSAGE_BLOCK_ENABLED -> stringResource(
+            R.string.selector_selected_count,
+            prefs.getStringSet(Prefs.MESSAGE_BLOCK_TALKERS, emptySet())?.size ?: 0,
+        )
+        Prefs.CUSTOM_AVATAR_ENABLED -> stringResource(
+            R.string.selector_avatar_set_count,
+            uiReadAvatarMap(prefs).size,
+        )
+        else -> null
+    }
+    val baseDescription = subtitleOverride ?: stringResource(featureDescriptionRes(spec))
+    val description = if (selectorCountText == null) baseDescription else "$baseDescription · $selectorCountText"
     val colors = GlasmioTheme.colors
     val icon: @Composable () -> Unit = {
         Icon(
@@ -661,6 +724,105 @@ private fun GlasmioFeatureRow(
             onClick = { onCheckedChange(!checked) },
             showTopSeparator = showTopSeparator,
         )
+    }
+}
+
+@Composable
+private fun GlasmioEnabledProgressRing(enabled: Int, total: Int) {
+    val progress = if (total > 0) (enabled.toFloat() / total).coerceIn(0f, 1f) else 0f
+    val accent = Color(0xFF34C759)
+    val track = GlasmioTheme.colors.secondaryContent.copy(alpha = 0.22f)
+    Canvas(Modifier.size(22.dp)) {
+        val strokeWidth = 2.5.dp.toPx()
+        val inset = strokeWidth / 2f
+        val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
+        val topLeft = Offset(inset, inset)
+        drawArc(
+            color = track,
+            startAngle = -90f,
+            sweepAngle = 360f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+        )
+        if (progress > 0f) {
+            drawArc(
+                color = accent,
+                startAngle = -90f,
+                sweepAngle = 360f * progress,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+            )
+        }
+    }
+}
+
+@Composable
+private fun GlasmioEnabledFeaturesPage(
+    onBack: () -> Unit,
+    onOpenRoute: (GlasmioRoute) -> Unit,
+) {
+    val context = LocalContext.current
+    val prefs = remember(context) { uiModulePreferences(context) }
+    val specs = remember { mainFeatureSpecs() }
+    val states = remember(specs) {
+        mutableStateMapOf<String, Boolean>().apply {
+            specs.forEach { put(it.key, prefs.getBoolean(it.key, it.default)) }
+        }
+    }
+    fun setFeature(spec: FeatureSpec, checked: Boolean) {
+        states[spec.key] = checked
+        prefs.edit().putBoolean(spec.key, checked).apply()
+    }
+    val enabled = specs.filter { states[it.key] == true }
+    GlasmioPinnedListPage(
+        title = stringResource(R.string.feature_enabled_title),
+        onNavigateBack = onBack,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        if (enabled.isEmpty()) {
+            item {
+                Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) {
+                    Text(stringResource(R.string.feature_enabled_empty), color = GlasmioTheme.colors.secondaryContent)
+                }
+            }
+        } else {
+            item {
+                GlasmioGroupedList {
+                    enabled.forEachIndexed { index, spec ->
+                        val needsConfig = featureNeedsConfig(spec.key)
+                        GlasmioFeatureRow(
+                            spec = spec,
+                            checked = states[spec.key] ?: spec.default,
+                            showTopSeparator = index != 0,
+                            onCheckedChange = { setFeature(spec, it) },
+                            onOpenConfig = when {
+                                spec.key == Prefs.HIDE_CONTACTS_MANAGE -> {
+                                    { onOpenRoute(GlasmioRoute.HideContactsManager) }
+                                }
+                                needsConfig -> {
+                                    {
+                                        when (spec.key) {
+                                            Prefs.CONVERSATION_AGGREGATION_ENABLED,
+                                            Prefs.CONVERSATION_ADD_TO_FOLDER_ENABLED,
+                                            -> onOpenRoute(GlasmioRoute.ConversationFolders)
+                                            Prefs.CUSTOM_AVATAR_ENABLED -> onOpenRoute(GlasmioRoute.CustomAvatars)
+                                            Prefs.MESSAGE_BLOCK_ENABLED -> onOpenRoute(GlasmioRoute.MessageBlockManager)
+                                            Prefs.HIDE_CONTACTS_ENABLED -> onOpenRoute(GlasmioRoute.SecretFriends)
+                                            else -> onOpenRoute(GlasmioRoute.Config(spec.key))
+                                        }
+                                    }
+                                }
+                                else -> null
+                            },
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

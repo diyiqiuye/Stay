@@ -13,11 +13,19 @@ object Prefs {
     const val MOMENTS_ORIGINAL = "moments_original"
     const val MOMENTS_FAKE_LIKES = "moments_fake_likes"
     const val MOMENTS_COMMENTS_ANTI = "moments_comments_anti"
+    const val MOMENTS_FORWARD = "moments_forward"
+    const val MOMENTS_DETAILS = "moments_details"
+    const val MOMENTS_DETAILS_TEXT = "moments_details_text"
+    const val MOMENTS_DETAILS_TIME = "moments_details_time"
+    const val MOMENTS_DETAILS_HIDE_GROUP = "moments_details_hide_group"
     const val BIZ_MESSAGE_LIST = "biz_message_list"
     const val VOICE_FORWARD = "voice_forward"
     const val AUTO_RAW_IMAGE = "auto_raw_image"
     const val AUTO_VIEW_ORIGINAL = "auto_view_original"
     const val FORCE_NOTIFY_UNLIMITED = "force_notify_unlimited"
+    const val NOTIFICATION_REPLY_ENABLED = "notification_reply_enabled"
+    const val NOTIFICATION_REPLY_CLOSE_ON_SEND = "notification_reply_close_on_send"
+    const val NOTIFICATION_REPLY_MARK_READ = "notification_reply_mark_read"
     const val NOTICE_ENABLED = "notice_enabled"
     const val NOTICE_DIM = "notice_dim"
     const val NOTICE_BADGE = "notice_badge"
@@ -39,6 +47,8 @@ object Prefs {
     const val MESSAGE_TIME_CENTERED = "message_time_centered"
 
     const val SWIPE_OPS_ENABLED = "swipe_ops_enabled"
+    const val EDIT_MESSAGE = "edit_message"
+    const val SEND_MEDIA_GROUP = "send_media_group"
     const val SWIPE_OPS_REPEAT = "swipe_ops_repeat_enabled"
     const val SWIPE_OPS_STICKER = "swipe_ops_sticker_enabled"
     const val SWIPE_OPS_IMAGE = "swipe_ops_image_enabled"
@@ -121,6 +131,7 @@ object Prefs {
     const val HOME_QUICK_PANEL_ACT_ADD_FRIEND = "home_quick_panel_act_add_friend"
     const val HOME_QUICK_PANEL_ACT_MOMENTS = "home_quick_panel_act_moments"
     const val HOME_QUICK_PANEL_LONG_PRESS_FOLD = "home_quick_panel_long_press_fold"
+    const val HOME_QUICK_PANEL_LONG_PRESS_ACTION = "home_quick_panel_long_press_action"
 
     const val HIDE_CONTACTS_ENABLED = "hide_contacts_enabled"
     const val HIDDEN_CONTACTS = "hidden_contacts"
@@ -161,9 +172,20 @@ object Prefs {
     const val REMOVE_OFFICIAL_ACCOUNT_ADS = "remove_official_account_ads"
     const val REMOVE_ARTICLE_ADS = "remove_article_ads"
     const val DISABLE_PAT = "disable_pat"
+    const val DISABLE_SHARE_SCREENSHOT_TOAST = "disable_share_screenshot_toast"
+    const val GAME_EMOJI_ENABLED = "game_emoji_enabled"
+    const val SKIP_REWARDED_ADS = "skip_rewarded_ads"
+    const val FAKE_SCAN_CAMERA = "fake_scan_camera"
+    const val WALLPAPER_ENABLED = "wallpaper_enabled"
+    const val WALLPAPER_VERSION = "wallpaper_version"
+    const val WALLPAPER_DATA = "wallpaper_data"
+    const val WALLPAPER_ALPHA = "wallpaper_alpha"
     const val DISABLE_HOST_HOT_UPDATES = "disable_host_hot_updates"
 
     const val DEFAULT_LABEL = "对方撤回了一条消息"
+    const val DEFAULT_MOMENTS_DETAILS_TEXT = "\$时间"
+    const val DEFAULT_MOMENTS_DETAILS_TIME = "yyyy-MM-dd HH:mm:ss"
+    const val DEFAULT_MOMENTS_DETAILS_TIME_COLOR = "#FF64B5F6"
 
     const val BADGE_TYPE_ICON = "icon"
     const val BADGE_TYPE_TEXT = "text"
@@ -184,7 +206,7 @@ object Prefs {
 
     private val REMOTE_SET_KEYS = setOf(HIDDEN_CONTACTS, MESSAGE_BLOCK_TALKERS, RECALL_RECORDS)
 
-    /** Serialize a Set preference as a JSON array string for LSPosed remote prefs. */
+     
     fun encodeRemoteValue(value: Any?): Any? {
         if (value !is Set<*>) return value
         val array = org.json.JSONArray()
@@ -193,7 +215,7 @@ object Prefs {
     }
 
     fun setRemoteSnapshot(values: Map<String, Any?>) {
-        remoteMap = values.mapValues { (key, value) ->
+        remoteMap = values.filterKeys { it != WALLPAPER_DATA }.mapValues { (key, value) ->
             if (key in REMOTE_SET_KEYS && value is String) {
                 runCatching {
                     val array = org.json.JSONArray(value)
@@ -221,13 +243,37 @@ object Prefs {
     fun momentsOriginal(): Boolean = getBool(MOMENTS_ORIGINAL, false)
     fun momentsFakeLikes(): Boolean = getBool(MOMENTS_FAKE_LIKES, false)
     fun momentsCommentsAnti(): Boolean = getBool(MOMENTS_COMMENTS_ANTI, false)
+    fun momentsForward(): Boolean = getBool(MOMENTS_FORWARD, false)
+    fun momentsDetails(): Boolean = getBool(MOMENTS_DETAILS, false)
+    fun momentsDetailsText(): String {
+        val stored = getString(MOMENTS_DETAILS_TEXT)?.takeIf { it.isNotBlank() } ?: return DEFAULT_MOMENTS_DETAILS_TEXT
+        val migrated = stored
+            .replace("\$originalText", "\$原始时间")
+            .replace("\$time", "\$时间")
+            .replace("\$type", "\$类型")
+            .replace("\$snsId", "\$动态ID")
+            .replace("\$userName", "\$名称")
+        return if (migrated == "\$时间 | \$原始时间") DEFAULT_MOMENTS_DETAILS_TEXT else migrated
+    }
+    fun momentsDetailsTime(): String =
+        getString(MOMENTS_DETAILS_TIME)?.takeIf { it.isNotBlank() } ?: DEFAULT_MOMENTS_DETAILS_TIME
+    fun momentsDetailsHideGroup(): Boolean = getBool(MOMENTS_DETAILS_HIDE_GROUP, false)
+    fun momentsDetailsColorKey(token: String, dark: Boolean): String =
+        "moments_details_color_${token}_${if (dark) "dark" else "light"}"
+    fun momentsDetailsColor(token: String, dark: Boolean): String? =
+        getString(momentsDetailsColorKey(token, dark))?.takeIf { it.isNotBlank() }
+            ?: if (token == "time") DEFAULT_MOMENTS_DETAILS_TIME_COLOR else null
     fun bizMessageList(): Boolean = getBool(BIZ_MESSAGE_LIST, false)
     fun voiceForward(): Boolean = getBool(VOICE_FORWARD, false)
     fun autoRawImage(): Boolean = getBool(AUTO_RAW_IMAGE, false)
     fun autoViewOriginal(): Boolean = getBool(AUTO_VIEW_ORIGINAL, false)
     fun forceNotifyUnlimited(): Boolean = getBool(FORCE_NOTIFY_UNLIMITED, false)
+    fun notificationReplyEnabled(): Boolean = getBool(NOTIFICATION_REPLY_ENABLED, false)
+    fun notificationReplyCloseOnSend(): Boolean = getBool(NOTIFICATION_REPLY_CLOSE_ON_SEND, true)
+    fun notificationReplyMarkRead(): Boolean = getBool(NOTIFICATION_REPLY_MARK_READ, true)
     fun anyMomentsEnhancement(): Boolean =
-        momentsAds() || momentsOriginal() || momentsFakeLikes() || momentsCommentsAnti()
+        momentsAds() || momentsOriginal() || momentsFakeLikes() || momentsCommentsAnti() ||
+            momentsForward() || momentsDetails()
     fun noticeEnabled(): Boolean = getBool(NOTICE_ENABLED, false)
     fun noticeDim(): Boolean = getBool(NOTICE_DIM, true)
     fun noticeBadge(): Boolean = getBool(NOTICE_BADGE, true)
@@ -259,6 +305,13 @@ object Prefs {
     fun wechatRebuildMenu(): Boolean = getBool(WECHAT_REBUILD_MENU, false)
     fun homeQuickPanelEnabled(): Boolean = getBool(HOME_QUICK_PANEL_ENABLED, false)
     fun homeQuickPanelLongPressFold(): Boolean = getBool(HOME_QUICK_PANEL_LONG_PRESS_FOLD, true)
+    fun homeQuickPanelLongPressAction(): HomeQuickPanelLongPressAction =
+        HomeQuickPanelLongPressAction.fromStored(getString(HOME_QUICK_PANEL_LONG_PRESS_ACTION))
+            ?: if (getBool(HOME_QUICK_PANEL_LONG_PRESS_FOLD, true)) {
+                HomeQuickPanelLongPressAction.OPEN_FOLDED
+            } else {
+                HomeQuickPanelLongPressAction.NONE
+            }
 
     fun fakeLocationEnabled(): Boolean = getBool(FAKE_LOCATION_ENABLED, false)
     fun fakeLocationLat(): Float = getFloat(FAKE_LOCATION_LAT, DEFAULT_FAKE_LOCATION_LAT)
@@ -296,6 +349,14 @@ object Prefs {
     fun removeOfficialAccountAds(): Boolean = getBool(REMOVE_OFFICIAL_ACCOUNT_ADS, false)
     fun removeArticleAds(): Boolean = getBool(REMOVE_ARTICLE_ADS, false)
     fun disablePat(): Boolean = getBool(DISABLE_PAT, false)
+    fun disableShareScreenshotToast(): Boolean = getBool(DISABLE_SHARE_SCREENSHOT_TOAST, false)
+    fun gameEmojiEnabled(): Boolean = getBool(GAME_EMOJI_ENABLED, false)
+    fun skipRewardedAds(): Boolean = getBool(SKIP_REWARDED_ADS, false)
+    fun fakeScanCamera(): Boolean = getBool(FAKE_SCAN_CAMERA, false)
+    fun wallpaperEnabled(): Boolean = getBool(WALLPAPER_ENABLED, false)
+    fun wallpaperVersion(): Int = getInt(WALLPAPER_VERSION, 0)
+    fun wallpaperData(): String = getString(WALLPAPER_DATA).orEmpty()
+    fun wallpaperAlpha(): Float = getFloat(WALLPAPER_ALPHA, 0.15f).coerceIn(0.10f, 0.50f)
     fun disableHostHotUpdates(): Boolean = getBool(DISABLE_HOST_HOT_UPDATES, false)
 
     fun messageTimeEnabled(): Boolean = getBool(MESSAGE_TIME_ENABLED, false)
@@ -314,6 +375,8 @@ object Prefs {
     fun messageTimeCentered(): Boolean = getBool(MESSAGE_TIME_CENTERED, false)
 
     fun swipeOpsEnabled(): Boolean = getBool(SWIPE_OPS_ENABLED, false)
+    fun editMessage(): Boolean = getBool(EDIT_MESSAGE, false)
+    fun sendMediaGroup(): Boolean = getBool(SEND_MEDIA_GROUP, true)
     fun swipeOpsRepeatEnabled(): Boolean = getBool(SWIPE_OPS_REPEAT, true)
     fun swipeOpsStickerEnabled(): Boolean = getBool(SWIPE_OPS_STICKER, true)
     fun swipeOpsImageEnabled(): Boolean = getBool(SWIPE_OPS_IMAGE, true)

@@ -15,11 +15,22 @@ object ModuleLibs {
     var dexKitLoaded: Boolean = false
         private set
 
+    @Volatile
+    var glasmioLoaded: Boolean = false
+        private set
+
+    @Volatile
+    var graphicsPathLoaded: Boolean = false
+        private set
+
     fun preload(moduleDir: String?) {
         if (moduleDir.isNullOrBlank()) return
+        Core.moduleDir = moduleDir
         val libDir = File(moduleDir, "lib/arm64-v8a")
         stayHookLoaded = load(File(libDir, "libstay_hook.so"), "libstay_hook.so")
         dexKitLoaded = load(File(libDir, "libdexkit.so"), "libdexkit.so")
+        glasmioLoaded = load(File(libDir, "libglasmio_liquid_menu_sdf.so"), "libglasmio_liquid_menu_sdf.so")
+        graphicsPathLoaded = load(File(libDir, "libandroidx.graphics.path.so"), "libandroidx.graphics.path.so")
     }
 
     private fun load(file: File, name: String): Boolean = runCatching {

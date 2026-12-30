@@ -15,7 +15,6 @@ object Resolver {
         if (Prefs.getString(Prefs.DEX_CACHE_TAG) == tag) {
             val cached = readCached()
             if (load(cl, cached) && validate()) {
-                Log2.i("符号解析：命中缓存（$tag）")
                 return
             }
             Log2.w("符号缓存校验未通过，重新解析")
@@ -27,7 +26,6 @@ object Resolver {
         if (found.isNotEmpty()) {
             val stale = SymbolKeys.ALL.filter { it !in found && Prefs.getString(it) != null }
             stale.forEach { Prefs.putString(it, null) }
-            if (stale.isNotEmpty()) Log2.i("清理上一版本遗留符号：$stale")
             found.forEach { (k, v) -> Prefs.putString(k, v) }
             if (SymbolKeys.CORE.all { found.containsKey(it) } && validate()) {
                 Prefs.putString(Prefs.DEX_CACHE_TAG, tag)
@@ -35,7 +33,6 @@ object Resolver {
         }
 
         if (validate()) {
-            Log2.i("符号解析完成：${Symbols.summary()}")
         } else {
             Log2.e("核心符号校验未通过：${Symbols.summary()}")
         }
@@ -88,6 +85,8 @@ object Resolver {
         SymbolKeys.SWIPE_CONTAINER_INTERCEPT -> Symbols.swipeContainerIntercept != null
         SymbolKeys.CHAT_FOOTER_HIDE -> Symbols.chatFooterHide != null
         SymbolKeys.SEND_MSG_CTOR -> Symbols.sendMsgCtor != null
+        SymbolKeys.SEND_MSG_PARAM -> Symbols.sendMsgParamClass != null
+        SymbolKeys.SEND_MSG_FACTORY -> Symbols.sendMsgParamFactory != null
         SymbolKeys.NET_QUEUE_GETTER -> Symbols.netQueueGetter != null
         SymbolKeys.NET_QUEUE_ENQUEUE -> Symbols.netQueueEnqueue != null
         SymbolKeys.MSG_STORAGE_SERVICE -> Symbols.msgStorageServiceClass != null
@@ -131,6 +130,8 @@ object Resolver {
         SymbolKeys.REDIRECT_MOVE_FILE -> Symbols.redirectMoveFile != null
         SymbolKeys.REDIRECT_COPY_FILE -> Symbols.redirectCopyFile != null
         SymbolKeys.REDIRECT_ATTACH_INFO -> Symbols.redirectAttachInfo != null
+        SymbolKeys.SCREENSHOT_BOTTOM_SHEET -> Symbols.screenshotBottomSheet != null
+        SymbolKeys.SCREENSHOT_ACTION_OVERLAY -> Symbols.screenshotActionOverlay != null
         else -> false
     }
 
@@ -139,13 +140,13 @@ object Resolver {
 
         fun method(key: String): java.lang.reflect.Method? = map[key]?.let { desc ->
             runCatching { Descriptor(desc).method(cl) }
-                .onFailure { Log2.d { "解析 $key 失败：$desc（${it.message}）" } }
+                
                 .getOrNull()
         }
 
         fun ctor(key: String): java.lang.reflect.Constructor<*>? = map[key]?.let { desc ->
             runCatching { Descriptor(desc).constructor(cl) }
-                .onFailure { Log2.d { "解析 $key 失败：$desc（${it.message}）" } }
+                
                 .getOrNull()
         }
 
@@ -190,6 +191,8 @@ object Resolver {
         Symbols.swipeContainerIntercept = method(SymbolKeys.SWIPE_CONTAINER_INTERCEPT)
         Symbols.chatFooterHide = method(SymbolKeys.CHAT_FOOTER_HIDE)
         Symbols.sendMsgCtor = ctor(SymbolKeys.SEND_MSG_CTOR)
+        Symbols.sendMsgParamClass = cls(SymbolKeys.SEND_MSG_PARAM)
+        Symbols.sendMsgParamFactory = method(SymbolKeys.SEND_MSG_FACTORY)
         Symbols.netQueueGetter = method(SymbolKeys.NET_QUEUE_GETTER)
         Symbols.netQueueEnqueue = method(SymbolKeys.NET_QUEUE_ENQUEUE)
         Symbols.msgStorageServiceClass = cls(SymbolKeys.MSG_STORAGE_SERVICE)
@@ -233,6 +236,8 @@ object Resolver {
         Symbols.redirectMoveFile = method(SymbolKeys.REDIRECT_MOVE_FILE)
         Symbols.redirectCopyFile = method(SymbolKeys.REDIRECT_COPY_FILE)
         Symbols.redirectAttachInfo = method(SymbolKeys.REDIRECT_ATTACH_INFO)
+        Symbols.screenshotBottomSheet = method(SymbolKeys.SCREENSHOT_BOTTOM_SHEET)
+        Symbols.screenshotActionOverlay = method(SymbolKeys.SCREENSHOT_ACTION_OVERLAY)
 
         return Symbols.coreReady()
     }
@@ -242,7 +247,8 @@ object Resolver {
             SymbolKeys.XML_PARSER, SymbolKeys.SQLITE_WRAPPER,
             SymbolKeys.PLUS_MENU_ITEM_DATA, SymbolKeys.PLUS_MENU_ITEM_WRAPPER,
             SymbolKeys.CONV_STORAGE, SymbolKeys.TRANSFORM_COMPONENT, SymbolKeys.CHATTING_CONTEXT,
-            SymbolKeys.MSG_INFO_CLASS, SymbolKeys.VOICE_LOGIC_CLASS -> cl.loadClass(value)
+            SymbolKeys.MSG_INFO_CLASS, SymbolKeys.VOICE_LOGIC_CLASS,
+            SymbolKeys.SEND_MSG_PARAM -> cl.loadClass(value)
             else -> {
                 val d = Descriptor(value)
                 if (d.name == "<init>") d.constructor(cl) else d.method(cl)
@@ -275,15 +281,9 @@ object Resolver {
         val out = LinkedHashMap<String, String>()
         if (needed.isEmpty()) return out
 
-        if (!DexKitLoader.ensureLoaded()) {
-            Log2.e("libdexkit.so 不可用，跳过本地扫描")
-            return out
-        }
-
-        val bridge = try {
-            DexKitBridge.create(cl, true)
-        } catch (t: Throwable) {
-            Log2.e("DexKitBridge 创建失败", t)
+        val bridge = DexKit.get(cl)
+        if (bridge == null) {
+            Log2.e("DexKit 不可用，跳过本地扫描")
             return out
         }
 
@@ -865,6 +865,34 @@ object Resolver {
                 }
             }
 
+            if (SymbolKeys.SEND_MSG_PARAM in needed || SymbolKeys.SEND_MSG_FACTORY in needed) {
+                val paramClass = bridge.findMethod {
+                    matcher {
+                        usingStrings("executeByPPC() called with: content size = ")
+                    }
+                }.firstOrNull()?.className ?: bridge.findMethod {
+                    matcher {
+                        usingStrings("MicroMsg.SendMsgCgiFactory")
+                        returnType = "void"
+                    }
+                }.firstOrNull()?.className
+                if (paramClass != null) {
+                    out[SymbolKeys.SEND_MSG_PARAM] = paramClass
+                    if (SymbolKeys.SEND_MSG_FACTORY in needed) {
+                        bridge.findMethod {
+                            matcher {
+                                modifiers = Modifier.STATIC
+                                paramTypes("java.lang.String")
+                                returnType = paramClass
+                            }
+                        }.firstOrNull()?.let {
+                            out[SymbolKeys.SEND_MSG_FACTORY] =
+                                Descriptor.of(it.className, it.methodName, it.methodSign)
+                        }
+                    }
+                }
+            }
+
             if (SymbolKeys.NET_QUEUE_GETTER in needed || SymbolKeys.NET_QUEUE_ENQUEUE in needed) {
                 val queue = bridge.findClass {
                     searchPackages("com.tencent.mm.modelbase")
@@ -1439,6 +1467,35 @@ object Resolver {
                 }
             }
 
+            if (SymbolKeys.SCREENSHOT_BOTTOM_SHEET in needed) {
+                runCatching {
+                    bridge.findMethod {
+                        searchPackages("com.tencent.mm.ui.feature.api.screenshot")
+                        matcher {
+                            usingEqStrings(
+                                "MicroMsg.ScreenShotShareService",
+                                "initImageBottomSheet, getTopActivity failed",
+                            )
+                        }
+                    }.firstOrNull()?.let {
+                        out[SymbolKeys.SCREENSHOT_BOTTOM_SHEET] =
+                            Descriptor.of(it.className, it.methodName, it.methodSign)
+                    }
+                }
+            }
+
+            if (SymbolKeys.SCREENSHOT_ACTION_OVERLAY in needed) {
+                runCatching {
+                    bridge.findMethod {
+                        searchPackages("com.tencent.mm.ui.screenshot.action")
+                        matcher { usingEqStrings("com.tencent.mm/.ScreenShotActionDrawing") }
+                    }.firstOrNull()?.let {
+                        out[SymbolKeys.SCREENSHOT_ACTION_OVERLAY] =
+                            Descriptor.of(it.className, it.methodName, it.methodSign)
+                    }
+                }
+            }
+
             if (SymbolKeys.MSG_INFO_CLASS in needed || SymbolKeys.MSG_INFO_IS_TRANSFORMED in needed ||
                 SymbolKeys.VOICE_MARK_PLAYED in needed
             ) {
@@ -1498,8 +1555,6 @@ object Resolver {
 
         } catch (t: Throwable) {
             Log2.e("DexKit 扫描异常", t)
-        } finally {
-            runCatching { bridge.close() }
         }
         return out
     }

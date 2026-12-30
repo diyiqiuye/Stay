@@ -73,7 +73,6 @@ object FakeLocationHook {
             }
             pickDriftPoint()
             val interval = Prefs.fakeLocationRandomIntervalSec()
-            Log2.d { "[$TAG] drift lat=$driftLat lng=$driftLng next=${interval}s" }
             mainHandler.postDelayed(this, interval * 1000L)
         }
     }
@@ -114,7 +113,6 @@ object FakeLocationHook {
         val interval = Prefs.fakeLocationRandomIntervalSec()
         if (interval != lastIntervalSec) {
             lastIntervalSec = interval
-            Log2.i("[$TAG] random interval=${interval}s")
         }
         mainHandler.postDelayed(driftRunnable, interval * 1000L)
     }
@@ -171,12 +169,6 @@ object FakeLocationHook {
         hookLocationCallback(Symbols.fakeLocationDefaultManager, 1, "DefaultTencentLocationManager")
         hookAppGridGetView(Symbols.fakeLocationAppGridGetView)
         hookRedirectUi(loader)
-        Log2.i(
-            "[$TAG] installed listener=${Symbols.fakeLocationListener?.name}, " +
-                "wgs84=${Symbols.fakeLocationListenerWgs84?.name}, " +
-                "defaultManager=${Symbols.fakeLocationDefaultManager?.name}, " +
-                "appGrid=${Symbols.fakeLocationAppGridGetView?.name}",
-        )
     }
 
     private fun hookLocationCallback(method: Method?, locationArgIndex: Int, label: String) {
@@ -218,7 +210,6 @@ object FakeLocationHook {
 
         hookCoordinateGetter(latitudeMethod, true)
         hookCoordinateGetter(longitudeMethod, false)
-        Log2.i("[$TAG] hooked ${locationClass.name} getLatitude/getLongitude")
     }
 
     private fun hookCoordinateGetter(method: Method, latitude: Boolean) {
@@ -462,7 +453,6 @@ object FakeLocationHook {
                             Log2.w("[$TAG] failed to parse KLocationIntent")
                             broadcastResult(null, null)
                         } else {
-                            Log2.i("[$TAG] native picker result lat=${parsed.first} lng=${parsed.second}")
                             broadcastResult(parsed.first, parsed.second)
                         }
                     }

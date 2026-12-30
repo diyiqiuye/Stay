@@ -140,9 +140,6 @@ internal fun MiuixConversationFoldersDialog(
     var members by remember(show) { mutableStateOf(emptySet<String>()) }
     var selectFields by remember(show) { mutableStateOf("") }
     var whereClause by remember(show) { mutableStateOf("") }
-    var conversations by remember(show) { mutableStateOf(emptyList<Pair<String, String>>()) }
-    var pickerLoading by remember(show) { mutableStateOf(false) }
-    var pickerRequest by remember(show) { mutableIntStateOf(0) }
 
     fun refresh() {
         folders = uiConversationFolders(context)
@@ -154,20 +151,6 @@ internal fun MiuixConversationFoldersDialog(
             addToFolder = prefs.getBoolean(Prefs.CONVERSATION_ADD_TO_FOLDER_ENABLED, true)
             openConfig = prefs.getBoolean(Prefs.CONVERSATION_ADD_TO_FOLDER_OPEN_CONFIG, false)
             refresh()
-        }
-    }
-
-    LaunchedEffect(page, pickerRequest) {
-        if (page == MiuixFolderPage.PICKER) {
-            pickerLoading = true
-            conversations = emptyList()
-            uiFetchConversations(context) { list ->
-                pickerLoading = false
-                conversations = list
-                if (list.isEmpty()) {
-                    Toast.makeText(context, R.string.conversation_folders_load_empty, Toast.LENGTH_SHORT).show()
-                }
-            }
         }
     }
 
@@ -197,8 +180,28 @@ internal fun MiuixConversationFoldersDialog(
             if (editing == null) R.string.conversation_folders_create_title
             else R.string.conversation_folders_edit_title,
         )
-        MiuixFolderPage.PICKER -> stringResource(R.string.conversation_folders_picker_title, members.size)
+        MiuixFolderPage.PICKER -> stringResource(R.string.selector_title_folder_members)
         MiuixFolderPage.DELETE -> stringResource(R.string.conversation_folders_delete_title)
+    }
+
+    if (show && page == MiuixFolderPage.PICKER) {
+        MiuixSelectorOverlay(
+            show = true,
+            onDismiss = { page = MiuixFolderPage.EDITOR },
+        ) {
+            UnifiedContactSelector(
+                style = UiStyle.MIUIX,
+                title = stringResource(R.string.selector_title_folder_members),
+                source = ContactSelectorSource.CONVERSATIONS,
+                selected = members,
+                onToggle = { username, checked ->
+                    members = if (checked) members + username else members - username
+                },
+                onBack = { page = MiuixFolderPage.EDITOR },
+                emptyText = stringResource(R.string.conversation_folders_load_empty),
+            )
+        }
+        return
     }
 
     SuperDialog(
@@ -413,44 +416,7 @@ internal fun MiuixConversationFoldersDialog(
                     )
                 }
 
-                MiuixFolderPage.PICKER -> {
-                    if (pickerLoading) {
-                        BasicComponent(title = stringResource(R.string.conversation_folders_loading))
-                    } else if (conversations.isEmpty()) {
-                        BasicComponent(title = stringResource(R.string.conversation_folders_load_empty))
-                        TextButton(
-                            text = stringResource(R.string.avatar_retry),
-                            onClick = { pickerRequest++ },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    } else {
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            conversations.forEachIndexed { index, (username, display) ->
-                                BasicComponent(
-                                    title = display,
-                                    summary = username,
-                                    endActions = {
-                                        Switch(
-                                            checked = username in members,
-                                            onCheckedChange = { checked ->
-                                                members = if (checked) members + username else members - username
-                                            },
-                                        )
-                                    },
-                                )
-                                if (index != conversations.lastIndex) {
-                                    HorizontalDivider(Modifier.padding(start = 16.dp))
-                                }
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    TextButton(
-                        text = stringResource(R.string.conversation_folders_confirm),
-                        onClick = { page = MiuixFolderPage.EDITOR },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+                MiuixFolderPage.PICKER -> Unit
 
                 MiuixFolderPage.DELETE -> {
                     val target = editing

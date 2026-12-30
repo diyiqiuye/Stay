@@ -3,17 +3,16 @@ package com.stay.liquidglass.hook.adapters.wechat
 import android.os.Build
 import android.view.View
 import android.view.WindowInsets
-import com.stay.core.Log2
 import kotlin.math.roundToInt
 
-/**
- * Device-specific chat layout tuning.
- *
- * On PHN110/OP55F3L1 (OnePlus Open with OPPO Find N3 firmware), hiding the gesture
- * indicator ("小白条") changes navigation bar insets and makes the chat input box
- * jump. Freeze the navigation height at the value observed when the indicator is
- * present so the composer gap stays constant.
- */
+ 
+
+
+
+
+
+
+
 internal object WeChatChatDeviceTuning {
 
     val isPhn110: Boolean =
@@ -41,7 +40,6 @@ internal object WeChatChatDeviceTuning {
         val fallback = (24f * view.resources.displayMetrics.density).roundToInt().coerceAtLeast(1)
         if (!loggedFallback) {
             loggedFallback = true
-            Log2.i("[WeChatChatTuning] PHN110 nav height fallback=${fallback}px")
         }
         return fallback
     }

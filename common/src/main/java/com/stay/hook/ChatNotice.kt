@@ -72,7 +72,6 @@ object ChatNotice {
                         guard("onBind") { onBind(param) }
                     }
                 })
-                Log2.i("聊天消息绑定 hook 已安装")
             }.onFailure { Log2.w("hook 消息绑定失败：${it.message}") }
         } ?: Log2.w("未解析到聊天消息绑定方法，撤回提示不可用")
 
@@ -83,7 +82,7 @@ object ChatNotice {
                         guard("onRecycled") { onRecycled(param) }
                     }
                 })
-            }.onFailure { Log2.d { "hook 消息回收失败：${it.message}" } }
+            }
         }
     }
 
@@ -92,7 +91,6 @@ object ChatNotice {
         val targets = synchronized(bindings) {
             bindings.entries.filter { it.value.talker == talker && it.value.serverId == serverId }
         }
-        Log2.d { "撤回刷新：talker=$talker svrId=$serverId bindings=${bindings.size} targets=${targets.size}" }
         targets.forEach { (view, msg) ->
             view.postOnAnimation {
                 guard("refresh") {
@@ -107,7 +105,6 @@ object ChatNotice {
         val holder = param.args.getOrNull(0) ?: return
         val row = rowViewOf(holder) ?: return
         val msg = MessageInfo.find(param.args.getOrNull(1), 2) ?: return
-        Log2.d { "撤回绑定：row=${row.javaClass.simpleName} msg=$msg" }
 
         bindings[row] = msg
         row.postOnAnimation {
@@ -156,7 +153,6 @@ object ChatNotice {
     }
 
     private fun applyStyle(row: View, msg: MessageInfo) {
-        Log2.d { "撤回样式应用：talker=${msg.talker} svrId=${msg.serverId} dim=${Prefs.noticeDim()} badge=${Prefs.noticeBadge()}" }
 
         val content = findMessageContent(row)
 
@@ -170,7 +166,6 @@ object ChatNotice {
             attachBadge(row, msg, content ?: row)
         }
 
-        Log2.d { "已上色：talker=${msg.talker} svrId=${msg.serverId} anchor=${content?.javaClass?.simpleName}" }
     }
 
     private fun clearStyle(row: View) {

@@ -100,6 +100,7 @@ internal object WeChatAdapter : TargetAdapter {
             "chat composer glass" to { WeChatChatComposerGlass.install(loader) },
             "chat attachment card" to { WeChatChatAttachmentCard.install(loader) },
             "chat header touch feedback" to { WeChatChatConversationHeader.installTouchObserver() },
+            "top title touch feedback" to { WeChatTopActions.installTouchObserver() },
             "chat message menu glass" to { WeChatMessageMenuGlass.install() },
             "folder header glass insets" to { WeChatFolderHeaderGlass.install(loader) },
             "chat text bubble corners" to { WeChatMessageBubbleCorners.install(loader) },

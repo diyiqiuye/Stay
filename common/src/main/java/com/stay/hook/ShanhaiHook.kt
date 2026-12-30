@@ -58,7 +58,6 @@ object ShanhaiHook {
                 }
             }
         }
-        Log2.i("XmlParser hook：$count 处")
     }
 
     private fun onXmlParsed(param: HookParam) {
@@ -80,7 +79,6 @@ object ShanhaiHook {
             Log2.w("撤回通知缺少 newmsgid")
             return
         }
-        Log2.d { "命中撤回通知：svrId=$newMsgId" }
 
         val row = Db.findMessage(newMsgId)
 
@@ -94,14 +92,12 @@ object ShanhaiHook {
         }
 
         if (row.isSelfSender && !Prefs.recallOutgoing()) {
-            Log2.d { "自己撤回且未开启出站拦截，交回微信处理" }
             return
         }
 
         result[TYPE_KEY] = null
 
         if (RecallStore.record(row.talker, row.serverId)) {
-            Log2.i("已拦截撤回：talker=${row.talker} svrId=${row.serverId} self=${row.isSelfSender}")
         }
         ChatNotice.refresh(row.talker, row.serverId)
     }
@@ -153,7 +149,6 @@ object ShanhaiHook {
             })
         }.onFailure { Log2.w("hook onGYNetEnd 失败：${it.message}") }
 
-        Log2.i("撤回场景 hook 已安装")
     }
 
     private fun onRevokeSceneEnd(param: HookParam) {
@@ -165,7 +160,6 @@ object ShanhaiHook {
         val errType = param.args.getOrNull(1) as? Int ?: return
         val errCode = param.args.getOrNull(2) as? Int ?: return
         if (errType != 0 || errCode != 0) {
-            Log2.d { "撤回场景失败（errType=$errType errCode=$errCode），交回微信" }
             return
         }
         if (!msg.isSelfSender) return
@@ -188,7 +182,6 @@ object ShanhaiHook {
 
         param.result = null
         if (RecallStore.record(msg.talker, msg.serverId)) {
-            Log2.i("已保留自己撤回的消息：$msg")
         }
         ChatNotice.refresh(msg.talker, msg.serverId)
     }
@@ -198,7 +191,6 @@ object ShanhaiHook {
         val instance = msg.instance
         val flag = Refl.intField(instance, "F")
         if ((flag and 4) != 0 && setIntField(instance, "F", flag and 4.inv())) {
-            Log2.d { "已清除自己撤回标记：msgId=${msg.localId}" }
         }
         runCatching {
             val serviceGet = Symbols.serviceGet ?: return@runCatching
@@ -211,7 +203,7 @@ object ShanhaiHook {
             val sync = findMessageSyncMethod(storage.javaClass, instance) ?: return@runCatching
             sync.isAccessible = true
             sync.invoke(storage, msg.localId, instance, true)
-        }.onFailure { Log2.d { "同步自己撤回原消息失败：${it.message}" } }
+        }
     }
 
     private fun findMessageSyncMethod(storageClass: Class<*>, message: Any): java.lang.reflect.Method? {

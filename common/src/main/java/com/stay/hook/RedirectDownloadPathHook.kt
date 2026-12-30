@@ -45,8 +45,8 @@ object RedirectDownloadPathHook {
         installed = true
         var count = 0
 
-        // Capture x7.b("attachment") result so we know WeChat's private attachment dir.
-        // Do not modify it: WeChat must keep writing to its own writable directory.
+
+
         Symbols.redirectDownloadFile?.let { method ->
             runCatching {
                 Hooks.hookMethod(method, object : HookCallback() {
@@ -62,8 +62,8 @@ object RedirectDownloadPathHook {
             }.onFailure { Log2.w("[$TAG] hook attachment dir failed: ${it.message}") }
         } ?: Log2.w("[$TAG] symbol attachment dir missing")
 
-        // k0.v(long, talker, msgXml, downloadPath) calls k0.w synchronously.
-        // Pass msgXml to k0.w via ThreadLocal so k0.w can derive the display file name.
+
+
         Symbols.redirectInitAttach?.let { method ->
             runCatching {
                 Hooks.hookMethod(method, object : HookCallback() {
@@ -84,9 +84,9 @@ object RedirectDownloadPathHook {
             }.onFailure { Log2.w("[$TAG] hook init attach failed: ${it.message}") }
         } ?: Log2.w("[$TAG] symbol init attach missing")
 
-        // k0.w(destPath, msgId, talker, ...) inserts the attachment DB record.
-        // Keep WeChat's own private path intact; only remember where the completed
-        // file should be exported afterwards.
+
+
+
         Symbols.redirectInsertAttach?.let { method ->
             runCatching {
                 Hooks.hookMethod(method, object : HookCallback() {
@@ -96,15 +96,14 @@ object RedirectDownloadPathHook {
                         if (!looksLikeWechatAttachPath(currentPath)) return
                         val targetName = resolveTargetName(pendingMsgXml.get(), currentPath)
                         pendingTargets[normalizePath(currentPath)] = targetName
-                        Log2.i("[$TAG] track download path=$currentPath name=$targetName")
                     }
                 })
                 count++
             }.onFailure { Log2.w("[$TAG] hook insert attach failed: ${it.message}") }
         } ?: Log2.w("[$TAG] symbol insert attach missing")
 
-        // WeChat moves the finished temp file into its attachment dir through d7.x / d7.c.
-        // Hook after completion and export a copy to the user's chosen directory.
+
+
         Symbols.redirectMoveFile?.let { method ->
             runCatching {
                 Hooks.hookMethod(method, object : HookCallback() {
@@ -132,8 +131,8 @@ object RedirectDownloadPathHook {
             }.onFailure { Log2.w("[$TAG] hook copy file failed: ${it.message}") }
         } ?: Log2.w("[$TAG] symbol copy file missing")
 
-        // Repair old attachment records whose path was rewritten to the public
-        // download directory by previous builds. WeChat cannot write there directly.
+
+
         Symbols.redirectAttachInfo?.let { method ->
             runCatching {
                 Hooks.hookMethod(method, object : HookCallback() {
@@ -149,7 +148,6 @@ object RedirectDownloadPathHook {
             }.onFailure { Log2.w("[$TAG] hook attach info failed: ${it.message}") }
         } ?: Log2.w("[$TAG] symbol attach info missing")
 
-        Log2.i("[$TAG] installed hooks=$count")
     }
 
     private fun cacheAttachmentDir(dir: String) {
@@ -183,13 +181,11 @@ object RedirectDownloadPathHook {
         }
 
         val saveDir = DownloadRedirectConfig.configuredDir()
-        Log2.i("[$TAG] export start ${source.name} -> $saveDir")
         exportExecutor.execute {
             val ok = runCatching { exportFile(source, targetName, saveDir) }
                 .onFailure { Log2.w("[$TAG] export exception: ${it.message}", it) }
                 .getOrDefault(false)
             if (ok) {
-                Log2.i("[$TAG] export success ${source.name} -> $saveDir/$targetName")
             } else {
                 Log2.w("[$TAG] export failed ${source.name} -> $saveDir/$targetName")
             }
@@ -347,7 +343,6 @@ object RedirectDownloadPathHook {
         }
         if (!writeStringField(record, "field_fileFullPath", internalPath)) return
         pendingTargets[normalizePath(internalPath)] = fileName
-        Log2.i("[$TAG] repair attach path -> $internalPath")
     }
 
     private fun readStringField(target: Any, name: String): String? {

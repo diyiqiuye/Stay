@@ -15,7 +15,10 @@ rm -rf /data/adb/stay
 for user_root in /data/user/*; do
   [ -d "$user_root/com.tencent.mm" ] || continue
   rm -f "$user_root/com.tencent.mm/files/stay_config.xml"
+  rm -f "$user_root/com.tencent.mm/files/stay_wallpaper.img"
   rm -f "$user_root/com.tencent.mm/files/stay_active"
+  rm -f "$user_root/com.tencent.mm/files/stay_module.apk"
+  rm -f "$user_root/com.tencent.mm/files/.stay_module.stamp"
   rm -f "$user_root/com.tencent.mm/files/antirecall_diag.txt"
   rm -f "$user_root/com.tencent.mm/shared_prefs/anti_recall.xml"
   rm -f "$user_root/com.tencent.mm/shared_prefs/anti_recall.xml.bak"

@@ -34,14 +34,9 @@ object AutoSpeechToTextHook {
                 override fun afterHookedMethod(param: HookParam) {
                     if (!Prefs.autoSpeechToTextEnabled()) return
                     runCatching { handle(param) }
-                        .onFailure { Log2.d { "[$TAG] handle failed: ${it.message}" } }
+                        
                 }
             })
-            Log2.i(
-                "[$TAG] installed transform=${Symbols.transformComponentClass?.name}, " +
-                    "context=${Symbols.chattingContextClass?.name}, api=${Symbols.apiManagerGetApi?.name}, " +
-                    "transformed=${Symbols.msgInfoIsTransformed?.name}, played=${Symbols.voiceMarkPlayed?.name}",
-            )
         }.onFailure { Log2.w("[$TAG] hook failed: ${it.message}", it) }
     }
 

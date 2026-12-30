@@ -4,11 +4,16 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.BitmapFactory
 import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -48,7 +54,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -84,6 +92,7 @@ import io.github.neoruaa.glasmio.ui.GlasmioSlider
 import io.github.neoruaa.glasmio.ui.GlasmioSwitch
 import io.github.neoruaa.glasmio.ui.GlasmioTextField
 import com.stay.core.DownloadRedirectConfig
+import com.stay.core.HomeQuickPanelLongPressAction
 import org.json.JSONArray
 import java.io.File
 import java.util.UUID
@@ -149,6 +158,7 @@ internal fun GlasmioConfigPage(
     val prefs = remember(context) { uiModulePreferences(context) }
     val spec = remember(key) { allFeatureSpecs().firstOrNull { it.key == key } }
     val title = spec?.let { stringResource(it.titleRes) } ?: when (key) {
+        "chat_layout" -> stringResource(R.string.chat_layout_title)
         Prefs.HIDE_CONTACTS_ENABLED, Prefs.HIDE_CONTACTS_MANAGE -> stringResource(R.string.feature_hide_contacts)
         else -> stringResource(R.string.feature_settings_entry)
     }
@@ -157,10 +167,13 @@ internal fun GlasmioConfigPage(
         Prefs.SWIPE_OPS_ENABLED -> GlasmioSwipeOpsPage(title, onBack)
         Prefs.REDIRECT_DOWNLOAD_PATH_ENABLED -> GlasmioRedirectDownloadPage(title, onBack)
         Prefs.NOTICE_ENABLED -> GlasmioNoticePage(title, onBack)
+        Prefs.MOMENTS_DETAILS -> GlasmioMomentsDetailsPage(title, onBack)
+        Prefs.BIZ_MESSAGE_LIST -> GlasmioBizMessagePage(title, onBack)
         Prefs.GROUPING_ENABLED -> GlasmioGroupingPage(title, onBack)
         Prefs.MODIFY_FRIENDS_COUNT_ENABLED -> GlasmioModifyFriendsCountPage(title, onBack)
         Prefs.LIQUID_GLASS_ENABLED -> GlasmioLiquidGlassPage(title, onBack)
         Prefs.HOME_QUICK_PANEL_ENABLED -> GlasmioHomeQuickPanelPage(title, onBack)
+        Prefs.NOTIFICATION_REPLY_ENABLED -> GlasmioNotificationReplyPage(title, onBack)
         Prefs.CENTER_PROFILE_CARD_ENABLED -> GlasmioCenterProfilePage(title, onBack)
         Prefs.HIDE_ME_TAB_ENABLED -> GlasmioHideMePage(title, onBack)
         Prefs.ROUND_AVATAR_ENABLED -> GlasmioRoundAvatarPage(title, onBack)
@@ -297,6 +310,234 @@ private fun GlasmioMessageTimePage(title: String, onBack: () -> Unit) {
 }
 
 @Composable
+private fun GlasmioMomentsDetailsPage(title: String, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember(context) { uiModulePreferences(context) }
+    var textFormat by remember { mutableStateOf(Prefs.momentsDetailsText()) }
+    var timeFormat by remember { mutableStateOf(Prefs.momentsDetailsTime()) }
+    var hideGroup by remember { mutableStateOf(prefs.getBoolean(Prefs.MOMENTS_DETAILS_HIDE_GROUP, false)) }
+    val lightColors = remember {
+        mutableStateMapOf<String, String>().apply {
+            MOMENTS_DETAILS_COLOR_FIELDS.forEach { (key, _) ->
+                put(key, Prefs.momentsDetailsColor(key, false).orEmpty())
+            }
+        }
+    }
+    val darkColors = remember {
+        mutableStateMapOf<String, String>().apply {
+            MOMENTS_DETAILS_COLOR_FIELDS.forEach { (key, _) ->
+                put(key, Prefs.momentsDetailsColor(key, true).orEmpty())
+            }
+        }
+    }
+    var editingTarget by remember { mutableStateOf<MomentColorTarget?>(null) }
+    var editingDraft by remember { mutableStateOf("") }
+    fun save() {
+        val editor = prefs.edit()
+            .putString(Prefs.MOMENTS_DETAILS_TEXT, textFormat)
+            .putString(Prefs.MOMENTS_DETAILS_TIME, timeFormat)
+            .putBoolean(Prefs.MOMENTS_DETAILS_HIDE_GROUP, hideGroup)
+        MOMENTS_DETAILS_COLOR_FIELDS.forEach { (key, _) ->
+            editor.putString(Prefs.momentsDetailsColorKey(key, false), lightColors[key].orEmpty())
+            editor.putString(Prefs.momentsDetailsColorKey(key, true), darkColors[key].orEmpty())
+        }
+        editor.apply()
+    }
+    fun applyColor(target: MomentColorTarget, value: String) {
+        if (target.dark) darkColors[target.key] = value else lightColors[target.key] = value
+        save()
+    }
+    val target = editingTarget
+    if (target != null) {
+        val labelRes = MOMENTS_DETAILS_COLOR_FIELDS.firstOrNull { it.first == target.key }?.second
+        val pickerTitle = (labelRes?.let { stringResource(it) }.orEmpty()) + " · " +
+            stringResource(if (target.dark) R.string.moments_details_color_dark else R.string.moments_details_color_light)
+        GlasmioAlertDialog(
+            onDismissRequest = { editingTarget = null },
+            title = pickerTitle,
+            buttons = listOf(
+                GlasmioAlertButtonSpec(
+                    stringResource(R.string.message_time_cancel),
+                    { editingTarget = null },
+                    role = GlasmioAlertButtonRole.Cancel,
+                ),
+                GlasmioAlertButtonSpec(
+                    stringResource(R.string.message_time_save),
+                    {
+                        applyColor(target, editingDraft.trim())
+                        editingTarget = null
+                    },
+                ),
+            ),
+            content = {
+                MomentColorSwatchGrid(
+                    selected = editingDraft,
+                    outline = GlasmioTheme.colors.secondaryContent.copy(alpha = 0.35f),
+                    accent = GlasmioTheme.colors.accent,
+                    onPick = { picked ->
+                        applyColor(target, picked)
+                        editingTarget = null
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+                Spacer(Modifier.height(8.dp))
+                GlasmioButton(
+                    onClick = {
+                        applyColor(target, "")
+                        editingTarget = null
+                    },
+                    size = GlasmioButtonSize.Small,
+                ) { Text(stringResource(R.string.moments_details_color_default), fontSize = 12.sp) }
+                Spacer(Modifier.height(8.dp))
+                GlasmioTextField(
+                    value = editingDraft,
+                    onValueChange = { editingDraft = it },
+                    placeholder = stringResource(R.string.moments_details_color_custom),
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(R.string.moments_details_color_hint),
+                    fontSize = 12.sp,
+                    color = GlasmioTheme.colors.secondaryContent,
+                )
+            },
+        )
+    }
+    GlasmioPinnedListPage(
+        title = title,
+        onNavigateBack = onBack,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item { GlasmioCardTitle(stringResource(R.string.moments_details_text)) }
+        item {
+            GlasmioGroupedList {
+                GlasmioPreferenceEntry(
+                    title = { Text(stringResource(R.string.moments_details_text)) },
+                    showTopSeparator = false,
+                    content = {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            GlasmioTextField(
+                                value = textFormat,
+                                onValueChange = { textFormat = it; save() },
+                                placeholder = Prefs.DEFAULT_MOMENTS_DETAILS_TEXT,
+                            )
+                            Text(
+                                stringResource(R.string.moments_details_placeholders),
+                                fontSize = 12.sp,
+                                color = GlasmioTheme.colors.secondaryContent,
+                            )
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                MOMENTS_DETAILS_PLACEHOLDERS.forEach { (_, token) ->
+                                    GlasmioButton(
+                                        onClick = { textFormat += token; save() },
+                                        size = GlasmioButtonSize.Small,
+                                    ) { Text(token, fontSize = 12.sp) }
+                                }
+                            }
+                        }
+                    },
+                )
+            }
+        }
+        item { GlasmioCardTitle(stringResource(R.string.moments_details_time)) }
+        item {
+            GlasmioGroupedList {
+                GlasmioPreferenceEntry(
+                    title = { Text(stringResource(R.string.moments_details_time)) },
+                    showTopSeparator = false,
+                    content = {
+                        GlasmioTextField(
+                            value = timeFormat,
+                            onValueChange = { timeFormat = it; save() },
+                            placeholder = Prefs.DEFAULT_MOMENTS_DETAILS_TIME,
+                        )
+                    },
+                )
+            }
+        }
+        item { GlasmioCardTitle(stringResource(R.string.moments_details_colors)) }
+        item {
+            GlasmioGroupedList {
+                MOMENTS_DETAILS_COLOR_FIELDS.forEachIndexed { index, (key, labelRes) ->
+                    val label = stringResource(labelRes)
+                    val lightValue = lightColors[key].orEmpty()
+                    val darkValue = darkColors[key].orEmpty()
+                    GlasmioListRow(
+                        title = label + " · " + stringResource(R.string.moments_details_color_light),
+                        subtitle = lightValue.ifBlank { stringResource(R.string.moments_details_color_default_value) },
+                        leading = {
+                            MomentColorPreview(
+                                value = lightValue,
+                                outline = GlasmioTheme.colors.secondaryContent.copy(alpha = 0.35f),
+                            )
+                        },
+                        showTopSeparator = index != 0,
+                        onClick = {
+                            editingDraft = lightValue
+                            editingTarget = MomentColorTarget(key, false)
+                        },
+                    )
+                    GlasmioListRow(
+                        title = label + " · " + stringResource(R.string.moments_details_color_dark),
+                        subtitle = darkValue.ifBlank { stringResource(R.string.moments_details_color_default_value) },
+                        leading = {
+                            MomentColorPreview(
+                                value = darkValue,
+                                outline = GlasmioTheme.colors.secondaryContent.copy(alpha = 0.35f),
+                            )
+                        },
+                        showTopSeparator = true,
+                        onClick = {
+                            editingDraft = darkValue
+                            editingTarget = MomentColorTarget(key, true)
+                        },
+                    )
+                }
+            }
+        }
+        item {
+            GlasmioGroupedList {
+                GlasmioSettingSwitch(
+                    title = stringResource(R.string.moments_details_hide_group),
+                    description = stringResource(R.string.moments_details_hide_group_summary),
+                    checked = hideGroup,
+                    showTopSeparator = false,
+                ) { hideGroup = it; save() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlasmioBizMessagePage(title: String, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember(context) { uiModulePreferences(context) }
+    var enabled by remember { mutableStateOf(prefs.getBoolean(Prefs.BIZ_MESSAGE_LIST, false)) }
+    GlasmioPinnedListPage(
+        title = title,
+        onNavigateBack = onBack,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item {
+            GlasmioGroupedList {
+                GlasmioSettingSwitch(
+                    title = stringResource(R.string.feature_biz_message_list),
+                    description = stringResource(R.string.desc_biz_message_list),
+                    checked = enabled,
+                    showTopSeparator = false,
+                ) {
+                    enabled = it
+                    prefs.edit().putBoolean(Prefs.BIZ_MESSAGE_LIST, it).apply()
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun GlasmioSwipeOpsPage(title: String, onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember(context) { uiModulePreferences(context) }
@@ -379,6 +620,51 @@ private fun GlasmioRedirectDownloadPage(title: String, onBack: () -> Unit) {
                     },
                     modifier = Modifier.weight(1f),
                 ) { Text(stringResource(R.string.redirect_download_path_restore_default)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlasmioNotificationReplyPage(title: String, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember(context) { uiModulePreferences(context) }
+    var enabled by remember { mutableStateOf(prefs.getBoolean(Prefs.NOTIFICATION_REPLY_ENABLED, false)) }
+    var closeOnSend by remember { mutableStateOf(prefs.getBoolean(Prefs.NOTIFICATION_REPLY_CLOSE_ON_SEND, true)) }
+    var markRead by remember { mutableStateOf(prefs.getBoolean(Prefs.NOTIFICATION_REPLY_MARK_READ, true)) }
+    GlasmioPinnedListPage(title = title, onNavigateBack = onBack, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            GlasmioGroupedList {
+                GlasmioSettingSwitch(
+                    title = stringResource(R.string.feature_notification_reply),
+                    description = stringResource(R.string.desc_notification_reply),
+                    checked = enabled,
+                    showTopSeparator = false,
+                ) {
+                    enabled = it
+                    prefs.edit().putBoolean(Prefs.NOTIFICATION_REPLY_ENABLED, it).apply()
+                }
+            }
+        }
+        item {
+            GlasmioGroupedList {
+                GlasmioSettingSwitch(
+                    title = stringResource(R.string.notification_reply_close_on_send),
+                    description = stringResource(R.string.notification_reply_close_on_send_summary),
+                    checked = closeOnSend,
+                    showTopSeparator = false,
+                ) {
+                    closeOnSend = it
+                    prefs.edit().putBoolean(Prefs.NOTIFICATION_REPLY_CLOSE_ON_SEND, it).apply()
+                }
+                GlasmioSettingSwitch(
+                    title = stringResource(R.string.notification_reply_mark_read),
+                    description = stringResource(R.string.notification_reply_mark_read_summary),
+                    checked = markRead,
+                ) {
+                    markRead = it
+                    prefs.edit().putBoolean(Prefs.NOTIFICATION_REPLY_MARK_READ, it).apply()
+                }
             }
         }
     }
@@ -569,13 +855,30 @@ private fun GlasmioHomeQuickPanelPage(title: String, onBack: () -> Unit) {
         }
         item { GlasmioCardTitle(stringResource(R.string.home_quick_panel_section_gestures)) }
         item {
-            GlasmioGroupedList {
-                GlasmioSettingSwitch(
-                    stringResource(R.string.home_quick_panel_long_press_fold),
-                    stringResource(R.string.home_quick_panel_long_press_fold_summary),
-                    settings.longPressFold,
-                    false,
-                ) { save(settings.copy(longPressFold = it)) }
+            GlasmioCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.home_quick_panel_long_press_action), fontSize = 14.sp)
+                    Text(
+                        stringResource(R.string.home_quick_panel_long_press_action_summary),
+                        fontSize = 12.sp,
+                        color = GlasmioTheme.colors.secondaryContent,
+                    )
+                    GlasmioSegmentedControl(
+                        items = listOf(
+                            HomeQuickPanelLongPressAction.OPEN_FOLDED to homeQuickPanelLongPressActionShortLabel(HomeQuickPanelLongPressAction.OPEN_FOLDED),
+                            HomeQuickPanelLongPressAction.TOGGLE_PINNED to homeQuickPanelLongPressActionShortLabel(HomeQuickPanelLongPressAction.TOGGLE_PINNED),
+                            HomeQuickPanelLongPressAction.NONE to homeQuickPanelLongPressActionShortLabel(HomeQuickPanelLongPressAction.NONE),
+                        ),
+                        selected = settings.longPressAction,
+                        onSelected = { save(settings.copy(longPressAction = it)) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        homeQuickPanelLongPressActionSummary(settings.longPressAction),
+                        fontSize = 12.sp,
+                        color = GlasmioTheme.colors.secondaryContent,
+                    )
+                }
             }
         }
     }
@@ -840,8 +1143,8 @@ private fun GlasmioFakeLocationPage(title: String, onBack: () -> Unit) {
 private fun GlasmioChatLayoutPage(title: String, onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember(context) { uiModulePreferences(context) }
-    var topMargin by remember { mutableStateOf(Prefs.chatTopBarSideMarginDp()) }
-    var bottomMargin by remember { mutableStateOf(Prefs.chatBottomBarSideMarginDp()) }
+    var topMargin by remember { mutableStateOf(prefs.getFloat(Prefs.CHAT_TOP_BAR_SIDE_MARGIN_DP, 8f).coerceIn(0f, 24f)) }
+    var bottomMargin by remember { mutableStateOf(prefs.getFloat(Prefs.CHAT_BOTTOM_BAR_SIDE_MARGIN_DP, 8f).coerceIn(0f, 24f)) }
     fun save() {
         prefs.edit()
             .putFloat(Prefs.CHAT_TOP_BAR_SIDE_MARGIN_DP, topMargin)
@@ -849,14 +1152,6 @@ private fun GlasmioChatLayoutPage(title: String, onBack: () -> Unit) {
             .apply()
     }
     GlasmioPinnedListPage(title = title, onNavigateBack = onBack) {
-        item {
-            Text(
-                stringResource(R.string.chat_layout_desc),
-                fontSize = 12.sp,
-                color = GlasmioTheme.colors.secondaryContent,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-        }
         item {
             GlasmioCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(vertical = 6.dp)) {
@@ -882,89 +1177,15 @@ private fun GlasmioChatLayoutPage(title: String, onBack: () -> Unit) {
 internal fun GlasmioContactSelectorPage(
     title: String,
     prefsKey: String,
-    includeGroups: Boolean,
     onBack: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val prefs = remember(context) { uiModulePreferences(context) }
-    var contacts by remember { mutableStateOf<List<AvatarContact>>(emptyList()) }
-    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var query by remember { mutableStateOf("") }
-    var requestNonce by remember { mutableIntStateOf(0) }
-    fun persist(next: Set<String>) {
-        selected = next
-        prefs.edit().putStringSet(prefsKey, next).apply()
-    }
-    DisposableEffect(requestNonce) {
-        val requestId = UUID.randomUUID().toString()
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(ctx: Context, intent: Intent) {
-                if (intent.getStringExtra(Core.EXTRA_REQUEST_ID) != requestId) return
-                val raw = intent.getStringExtra(Core.EXTRA_CONTACTS) ?: return
-                contacts = runCatching {
-                    val array = JSONArray(raw)
-                    buildList {
-                        for (i in 0 until array.length()) {
-                            val item = array.optJSONObject(i) ?: continue
-                            val username = item.optString("username")
-                            if (username.isBlank()) continue
-                            add(AvatarContact(username, item.optString("display").ifBlank { username }))
-                        }
-                    }
-                }.getOrDefault(emptyList())
-            }
-        }
-        val filter = IntentFilter(Core.ACTION_CONTACTS_RESULT)
-        if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
-        else @Suppress("DEPRECATION") context.registerReceiver(receiver, filter)
-        val request = Intent(Core.ACTION_REQUEST_CONTACTS)
-            .setPackage(Core.HOST_PACKAGE)
-            .putExtra(Core.EXTRA_REQUEST_ID, requestId)
-        if (includeGroups) request.putExtra(Core.EXTRA_CONTACTS_INCLUDE_GROUPS, true)
-        context.sendBroadcast(request)
-        onDispose { runCatching { context.unregisterReceiver(receiver) } }
-    }
-    LaunchedEffect(Unit) {
-        selected = prefs.getStringSet(prefsKey, emptySet())?.toSet() ?: emptySet()
-        requestNonce++
-    }
-    val filtered = remember(query, contacts, selected) {
-        val matched = if (query.isBlank()) contacts else contacts.filter { it.display.contains(query, true) || it.username.contains(query, true) }
-        sortedContactList(matched, selected)
-    }
-    GlasmioPinnedListPage(title = title, onNavigateBack = onBack, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item {
-            GlasmioTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = stringResource(R.string.avatar_search),
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-        }
-        if (filtered.isEmpty()) {
-            item { Text(stringResource(R.string.avatar_no_contacts), color = GlasmioTheme.colors.secondaryContent, modifier = Modifier.padding(16.dp)) }
-        } else {
-            item {
-                GlasmioGroupedList {
-                    filtered.forEachIndexed { index, contact ->
-                        val checked = contact.username in selected
-                        GlasmioPreferenceEntry(
-                            title = { Text(contact.display, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            description = contact.username,
-                            trailingContent = {
-                                GlasmioSwitch(
-                                    checked = checked,
-                                    onCheckedChange = { next -> persist(if (next) selected + contact.username else selected - contact.username) },
-                                )
-                            },
-                            onClick = { persist(if (checked) selected - contact.username else selected + contact.username) },
-                            showTopSeparator = index != 0,
-                        )
-                    }
-                }
-            }
-        }
-    }
+    UnifiedContactSelector(
+        style = UiStyle.GLASMIO,
+        title = title,
+        source = ContactSelectorSource.CONTACTS,
+        prefsKey = prefsKey,
+        onBack = onBack,
+    )
 }
 
 @Composable
@@ -981,9 +1202,7 @@ internal fun GlasmioConversationFoldersPage(onBack: () -> Unit) {
     var members by remember { mutableStateOf<Set<String>>(emptySet()) }
     var sqlSelect by remember { mutableStateOf("") }
     var sqlWhere by remember { mutableStateOf("") }
-    var conversations by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var showPicker by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { uiFetchConversations(context) { conversations = it } }
     fun reload() { folders = uiConversationFolders(context) }
     fun closeEditor() {
         editing = null
@@ -997,6 +1216,20 @@ internal fun GlasmioConversationFoldersPage(onBack: () -> Unit) {
         sqlSelect = folder?.selectFields.orEmpty()
         sqlWhere = folder?.whereClause.orEmpty()
         showEditor = true
+    }
+    if (showPicker) {
+        UnifiedContactSelector(
+            style = UiStyle.GLASMIO,
+            title = stringResource(R.string.selector_title_folder_members),
+            source = ContactSelectorSource.CONVERSATIONS,
+            selected = members,
+            onToggle = { username, checked ->
+                members = if (checked) members + username else members - username
+            },
+            onBack = { showPicker = false },
+            emptyText = stringResource(R.string.conversation_folders_load_empty),
+        )
+        return
     }
     GlasmioPinnedListPage(
         title = stringResource(R.string.feature_conversation_aggregation),
@@ -1050,7 +1283,6 @@ internal fun GlasmioConversationFoldersPage(onBack: () -> Unit) {
                         onClick = {
                             reload()
                             uiReloadConversationFoldersIndex(context)
-                            uiFetchConversations(context) { conversations = it }
                         },
                         modifier = Modifier.weight(1f),
                     ) { Text(stringResource(R.string.conversation_folders_reload)) }
@@ -1145,118 +1377,17 @@ internal fun GlasmioConversationFoldersPage(onBack: () -> Unit) {
             }
         }
     }
-    if (showPicker) {
-        GlasmioPinnedListPage(title = stringResource(R.string.conversation_folders_picker_title, members.size), onNavigateBack = { showPicker = false }) {
-            if (conversations.isEmpty()) {
-                item { Text(stringResource(R.string.conversation_folders_loading), modifier = Modifier.padding(16.dp)) }
-            } else {
-                item {
-                    GlasmioGroupedList {
-                        conversations.forEachIndexed { index, (username, display) ->
-                            val checked = username in members
-                            GlasmioPreferenceEntry(
-                                title = { Text(display, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                description = username,
-                                trailingContent = {
-                                    GlasmioSwitch(checked = checked, onCheckedChange = { next ->
-                                        members = if (next) members + username else members - username
-                                    })
-                                },
-                                onClick = { members = if (checked) members - username else members + username },
-                                showTopSeparator = index != 0,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
 
 @Composable
 internal fun GlasmioCustomAvatarPage(onBack: () -> Unit) {
-    val context = LocalContext.current
-    val prefs = remember(context) { uiModulePreferences(context) }
-    var contacts by remember { mutableStateOf<List<AvatarContact>>(emptyList()) }
-    var query by remember { mutableStateOf("") }
-    var avatars by remember { mutableStateOf(uiReadAvatarMap(prefs)) }
-    var names by remember { mutableStateOf(uiReadAvatarNames(prefs)) }
-    DisposableEffect(Unit) {
-        val requestId = UUID.randomUUID().toString()
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(ctx: Context, intent: Intent) {
-                if (intent.getStringExtra(Core.EXTRA_REQUEST_ID) != requestId) return
-                val raw = intent.getStringExtra(Core.EXTRA_CONTACTS) ?: return
-                contacts = runCatching {
-                    val array = JSONArray(raw)
-                    buildList {
-                        for (i in 0 until array.length()) {
-                            val item = array.optJSONObject(i) ?: continue
-                            val username = item.optString("username")
-                            if (username.isBlank()) continue
-                            add(AvatarContact(username, item.optString("display").ifBlank { username }))
-                        }
-                    }
-                }.getOrDefault(emptyList())
-            }
-        }
-        val filter = IntentFilter(Core.ACTION_CONTACTS_RESULT)
-        if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
-        else @Suppress("DEPRECATION") context.registerReceiver(receiver, filter)
-        context.sendBroadcast(
-            Intent(Core.ACTION_REQUEST_CONTACTS)
-                .setPackage(Core.HOST_PACKAGE)
-                .putExtra(Core.EXTRA_REQUEST_ID, requestId),
-        )
-        onDispose { runCatching { context.unregisterReceiver(receiver) } }
-    }
-    val filtered = remember(query, contacts) {
-        if (query.isBlank()) contacts else contacts.filter { it.display.contains(query, true) || it.username.contains(query, true) }
-    }
-    GlasmioPinnedListPage(title = stringResource(R.string.feature_custom_avatar), onNavigateBack = onBack, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item {
-            GlasmioTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = stringResource(R.string.avatar_search),
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-        }
-        if (filtered.isEmpty()) {
-            item { Text(stringResource(R.string.avatar_no_contacts), color = GlasmioTheme.colors.secondaryContent, modifier = Modifier.padding(16.dp)) }
-        } else {
-            item {
-                GlasmioGroupedList {
-                    filtered.forEachIndexed { index, contact ->
-                        val hasAvatar = avatars.containsKey(contact.username)
-                        GlasmioListRow(
-                            title = contact.display,
-                            subtitle = if (hasAvatar) "已设置自定义头像" else contact.username,
-                            showTopSeparator = index != 0,
-                            onClick = {
-                                val intent = Intent(context, AvatarPickerActivity::class.java)
-                                    .putExtra(Core.EXTRA_AVATAR_USERNAME, contact.username)
-                                    .putExtra(Core.EXTRA_AVATAR_DISPLAY, contact.display)
-                                context.startActivity(intent)
-                            },
-                            trailing = if (hasAvatar) {
-                                {
-                                    Box(
-                                        Modifier.size(28.dp).clip(CircleShape).clickable {
-                                            uiRemoveCustomAvatar(context, contact.username)
-                                            avatars = uiReadAvatarMap(prefs)
-                                            names = uiReadAvatarNames(prefs)
-                                        },
-                                        contentAlignment = Alignment.Center,
-                                    ) { SfIcon("trash.fill", contentDescription = null, size = 16.dp, tint = GlasmioTheme.colors.destructive) }
-                                }
-                            } else null,
-                        )
-                    }
-                }
-            }
-        }
-    }
+    UnifiedContactSelector(
+        style = UiStyle.GLASMIO,
+        title = stringResource(R.string.selector_title_avatar),
+        source = ContactSelectorSource.CONTACTS,
+        avatarMode = true,
+        onBack = onBack,
+    )
 }
 
 @Composable
@@ -1552,6 +1683,121 @@ internal fun GlasmioUpdateHistoryPage(onBack: () -> Unit) {
                             onClick = { release.htmlUrl.takeIf { it.isNotBlank() }?.let { UrlOpener.open(context, it) } },
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun GlasmioWallpaperPage(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember(context) { uiModulePreferences(context) }
+    var enabled by remember { mutableStateOf(prefs.getBoolean(Prefs.WALLPAPER_ENABLED, false)) }
+    var alpha by remember { mutableStateOf(prefs.getFloat(Prefs.WALLPAPER_ALPHA, 0.15f).coerceIn(0.10f, 0.50f)) }
+    var revision by remember { mutableIntStateOf(0) }
+    val file = remember(revision) { uiWallpaperFile(context) }
+    val preview = remember(revision) {
+        if (file.isFile) runCatching { BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() }.getOrNull() else null
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            val ok = uiSaveWallpaper(context, uri)
+            Toast.makeText(
+                context,
+                if (ok) R.string.wallpaper_saved else R.string.wallpaper_save_failed,
+                Toast.LENGTH_SHORT,
+            ).show()
+            if (ok) {
+                enabled = true
+                revision++
+            }
+        }
+    }
+    fun launchPicker() {
+        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+    GlasmioPinnedListPage(
+        title = stringResource(R.string.wallpaper_title),
+        onNavigateBack = onBack,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item {
+            GlasmioGroupedList {
+                GlasmioSettingSwitch(
+                    title = stringResource(R.string.wallpaper_enable_title),
+                    description = stringResource(R.string.wallpaper_enable_summary),
+                    checked = enabled,
+                    showTopSeparator = false,
+                ) { checked ->
+                    if (checked && !file.isFile) {
+                        launchPicker()
+                    } else {
+                        enabled = checked
+                        uiSetWallpaperEnabled(context, checked)
+                        revision++
+                    }
+                }
+            }
+        }
+        item {
+            GlasmioCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                if (preview != null) {
+                    Image(
+                        bitmap = preview,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(200.dp)
+                            .clip(RoundedCornerShape(18.dp)),
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(120.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.wallpaper_empty),
+                            color = GlasmioTheme.colors.secondaryContent,
+                            fontSize = 13.sp,
+                        )
+                    }
+                }
+            }
+        }
+        item {
+            GlasmioCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                Column(Modifier.padding(vertical = 6.dp)) {
+                    GlasmioSliderRow(
+                        title = stringResource(R.string.wallpaper_alpha_title),
+                        valueText = "${(alpha * 100).roundToInt()}%",
+                        value = alpha,
+                        range = 0.10f..0.50f,
+                    ) {
+                        alpha = it.coerceIn(0.10f, 0.50f)
+                        uiSetWallpaperAlpha(context, alpha)
+                    }
+                }
+            }
+        }
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                GlasmioButton(onClick = { launchPicker() }, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.wallpaper_pick))
+                }
+                GlasmioButton(
+                    onClick = {
+                        uiClearWallpaper(context)
+                        enabled = false
+                        revision++
+                    },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(R.string.wallpaper_clear))
                 }
             }
         }

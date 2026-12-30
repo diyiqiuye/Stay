@@ -48,8 +48,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.itos.coui.icons.CouiIcons
-import com.itos.coui.layout.CouiPageDefaults
 import com.stay.R
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapListener
@@ -102,7 +100,6 @@ internal fun FakeLocationOsmPickerDialog(
     onLocationSelected: (Double, Double) -> Unit,
 ) {
     val context = LocalContext.current
-    val style = remember(context) { UiStyleStore.read(context) }
     val dark = isSystemInDarkTheme()
     val colors = MiuixTheme.colorScheme
     val palette = PickerPalette(
@@ -112,7 +109,7 @@ internal fun FakeLocationOsmPickerDialog(
         summary = colors.onSurface.copy(alpha = 0.6f),
         accent = colors.primary,
     )
-    val pinIcon = if (style == UiStyle.MIUIX) MiuixIcons.Location else CouiIcons.Filled.Location
+    val pinIcon = MiuixIcons.Location
     val materialColors = remember(dark) {
         if (dark) darkColorScheme() else lightColorScheme()
     }

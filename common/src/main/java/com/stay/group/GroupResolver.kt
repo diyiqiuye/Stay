@@ -57,7 +57,6 @@ object GroupResolver {
 
     private fun query(sql: String): Set<String> =
         runCatching { Db.queryStrings(sql) }.getOrElse {
-            Log2.d { "分组查询失败：${it.message}" }
             emptySet()
         }.toSet()
 
@@ -94,7 +93,6 @@ object GroupResolver {
     fun unreadByUsername(): Map<String, Unread> {
         runCatching { readUnread(SQL_UNREAD_CONTAINERS) }.getOrNull()?.let { return it }
         runCatching { readUnread(SQL_UNREAD_BASE) }.getOrNull()?.let { return it }
-        Log2.d { "未读查询没有可用通道" }
         return emptyMap()
     }
 
@@ -258,7 +256,6 @@ object GroupResolver {
                         "WHERE r.username IN ($list)"
                 )
             }.getOrElse { error ->
-                Log2.d { "chatroom 表不可用，退回普通查询：${error.message}" }
                 runCatching {
                     Db.queryRows(
                         "SELECT r.username AS username, r.conRemark AS remark, r.nickname AS nickname " +
@@ -278,7 +275,6 @@ object GroupResolver {
 
     private fun rowsOf(sql: String): List<ConversationRow> {
         val rows = runCatching { Db.queryRows(sql) }.getOrElse {
-            Log2.d { "成员清单查询失败：${it.message}" }
             return emptyList()
         }
         return rows.mapNotNull { row ->
